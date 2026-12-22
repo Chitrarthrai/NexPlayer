@@ -1,0 +1,57 @@
+package neel.nex.player.modules.watchstats;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+import neel.nex.player.modules.host.ModuleHost;
+import neel.nex.player.modules.host.NexModulePlayerControls;
+
+/** Watch Stats guards: contract-only imports, no network, no player
+ *  buttons or menu rows. */
+public class WatchStatsGuardTest {
+    static File file(String path) {
+        File f = new File(path);
+        if (!f.exists()) f = new File("../" + path);
+        assertTrue(path, f.exists());
+        return f;
+    }
+
+    static String read(File f) throws Exception {
+        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+    }
+
+    static File[] sources() {
+        File[] fs = file("modules-src/watchstats/java/neel/nex/player/modules/watchstats")
+                .listFiles((d, n) -> n.endsWith(".java"));
+        assertTrue(fs != null && fs.length > 0);
+        return fs;
+    }
+
+    @Test public void contractOnlyAndNoNetwork() throws Exception {
+        for (File f : sources()) {
+            String s = read(f);
+            assertTrue(f.getName(), s.split("\n", -1).length < 599);
+            assertFalse(f.getName(), s.contains("java.net."));
+            for (String line : s.split("\n")) {
+                if (line.startsWith("import neel.nex.player.")) {
+                    assertTrue(line, line.startsWith("import neel.nex.player.modules.host."));
+                }
+            }
+        }
+    }
+
+    @Test public void listensButAddsNoButtons() {
+        Object m = new WatchStatsModule();
+        assertTrue(m instanceof ModuleHost.PlayerEvents);
+        assertTrue(m instanceof ModuleHost.PlayerScreenEvents);
+        assertFalse(m instanceof NexModulePlayerControls);
+        assertNull(((WatchStatsModule) m).itemMenuLabel());
+    }
+}
