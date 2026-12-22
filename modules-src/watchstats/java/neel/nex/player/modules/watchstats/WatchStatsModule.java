@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.os.SystemClock;
 import android.view.View;
 
+import java.lang.ref.WeakReference;
 import java.util.TimeZone;
 
 import neel.nex.player.modules.host.ModuleHost;
@@ -19,6 +20,7 @@ public final class WatchStatsModule implements NexModule,
     private DayStore store;
     private Recorder recorder;
     private long duration;
+    private WeakReference<StatsScreen> screen = new WeakReference<>(null);
 
     @Override public void onLoad(ModuleHost h) {
         host = h;
@@ -56,10 +58,15 @@ public final class WatchStatsModule implements NexModule,
 
     // ---- screen ----
     @Override public View createScreen(Activity activity) {
-        return new View(activity);
+        StatsScreen s = StatsScreen.create(activity, host, store(activity));
+        screen = new WeakReference<>(s);
+        return s.view;
     }
 
-    @Override public void onScreenResume() {}
+    @Override public void onScreenResume() {
+        StatsScreen s = screen.get();
+        if (s != null) s.refresh();
+    }
     @Override public void onScreenPause() {}
     @Override public boolean onBackPressed() { return false; }
     @Override public void onActivityResult(int requestCode, int resultCode, Intent data) {}

@@ -74,4 +74,12 @@ public class StatsTest {
         long midnight = 1798050600000L; // 2026-12-24 00:00 IST
         assertEquals(Stats.epochDay(midnight - MIN, ist) + 1, Stats.epochDay(midnight + MIN, ist));
     }
+
+    @Test public void screenTexts() {
+        assertEquals("Watch 10 minutes a day to start a streak", StatsScreen.streakText(0, 0));
+        assertEquals("No streak now \u00B7 best 4", StatsScreen.streakText(0, 4));
+        assertEquals("5-day streak \u00B7 best 12", StatsScreen.streakText(5, 12));
+        assertEquals("1 episode", StatsScreen.count(1, "episode"));
+        assertEquals("0 videos", StatsScreen.count(0, "video"));
+    }
 }

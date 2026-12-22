@@ -54,4 +54,13 @@ public class WatchStatsGuardTest {
         assertFalse(m instanceof NexModulePlayerControls);
         assertNull(((WatchStatsModule) m).itemMenuLabel());
     }
+
+    @Test public void screenIsRealAndDeletesAskFirst() throws Exception {
+        String dir = "modules-src/watchstats/java/neel/nex/player/modules/watchstats/";
+        assertTrue(read(file(dir + "WatchStatsModule.java")).contains("StatsScreen.create("));
+        String s = read(file(dir + "StatsScreen.java"));
+        assertTrue(s.contains("from your stats? Its hours are removed too."));
+        assertTrue(s.contains("Reset all stats?"));
+        assertTrue(s.contains("Music, Vault and hidden folders aren't counted."));
+    }
 }

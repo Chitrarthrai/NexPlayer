@@ -10,7 +10,7 @@ import java.util.TreeMap;
 /** Day records in module-private SharedPreferences: one JSON string per
  *  day ("d" + day number), plus the "paused" switch. */
 final class DayStore implements Days {
-    private static final String PREFS = "nexplayer_watchstats";
+    static final String PREFS = "nexplayer_watchstats";
     private static final String PAUSED = "paused";
 
     private final SharedPreferences prefs;
@@ -61,6 +61,16 @@ final class DayStore implements Days {
         e.apply();
     }
 
+    /** Reset: every day goes, the on/off switch stays as it is. */
+    void clearDays() {
+        SharedPreferences.Editor e = prefs.edit();
+        for (String k : prefs.getAll().keySet()) {
+            if (!k.equals(PAUSED)) e.remove(k);
+        }
+        e.apply();
+    }
+
+    /** The module is being deleted: nothing stays. */
     void wipe() {
         prefs.edit().clear().commit();
     }
