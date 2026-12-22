@@ -1,5 +1,10 @@
 # NexPlayer changelog (phone)
 
+## Unreleased (modules only, no app update)
+
+### Added
+- New official module: Watch Stats. Hours watched per week, month, year and all time, top shows and streaks. Works on NexPlayer 5.3.0. Videos only; Vault and hidden folders are never counted, and everything stays on the phone.
+
 ## 5.3.0 — 21 Dec 2026 (versionCode 79)
 
 APK: `nexplayer-v5.3.0-release.apk` — 45,610,042 bytes,

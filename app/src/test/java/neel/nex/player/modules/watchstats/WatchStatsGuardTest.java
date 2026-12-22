@@ -63,4 +63,20 @@ public class WatchStatsGuardTest {
         assertTrue(s.contains("Reset all stats?"));
         assertTrue(s.contains("Music, Vault and hidden folders aren't counted."));
     }
+
+    @Test public void packScriptAndArtwork() throws Exception {
+        String s = read(file("tools/pack-watchstats-nx.sh"));
+        assertTrue(s.contains("\"id\": \"neel.nex.watchstats\""));
+        assertTrue(s.contains("\"version\": \"1.0.0\""));
+        assertTrue(s.contains("\"minHost\": 79"));
+        assertTrue(s.contains("\"signing\": 2"));
+        assertTrue(s.contains("\"permissions\": [\"player-events\"]"));
+        assertTrue(s.contains("\"entry\": \"" + WatchStatsModule.class.getName() + "\""));
+        assertFalse(s.contains("\"features\""));
+        assertTrue(s.contains("12-watch-stats"));
+        assertTrue(s.contains("watch-stats-1.0.0.nx"));
+        assertTrue(s.contains("vault-signing-private.pem"));
+        String art = read(file("modules-src/watchstats/make_art.py"));
+        assertTrue(art.contains("icon.png") && art.contains("banner.png"));
+    }
 }
