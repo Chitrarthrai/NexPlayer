@@ -79,4 +79,17 @@ public class WatchStatsGuardTest {
         String art = read(file("modules-src/watchstats/make_art.py"));
         assertTrue(art.contains("icon.png") && art.contains("banner.png"));
     }
+
+    @Test public void deletingDoesNotClaimFilesWereRestored() throws Exception {
+        String s = read(file("modules-src/watchstats/java/neel/nex/player/modules/watchstats/"
+                + "WatchStatsModule.java"));
+        assertTrue(s.contains("return new int[]{0, 0};"));
+    }
+
+    /** The accent is too faint on the Dimm theme's cards. */
+    @Test public void barsUseTheReadableAccent() throws Exception {
+        String s = read(file("modules-src/watchstats/java/neel/nex/player/modules/watchstats/"
+                + "StatsScreen.java"));
+        assertTrue(s.contains("period.bars(stats, today), p.focus,"));
+    }
 }

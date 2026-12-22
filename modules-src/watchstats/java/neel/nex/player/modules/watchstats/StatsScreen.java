@@ -91,7 +91,7 @@ final class StatsScreen {
         streak.setPadding(0, StatsUi.dp(a, 2), 0, StatsUi.dp(a, 12));
         card.addView(streak);
 
-        BarsView bars = new BarsView(a, period.bars(stats, today), p.accent,
+        BarsView bars = new BarsView(a, period.bars(stats, today), p.focus,
                 StatsUi.alpha(p.secondary, 0x33), p.secondary);
         bars.setContentDescription(period.title + ": " + total);
         card.addView(bars, new LinearLayout.LayoutParams(

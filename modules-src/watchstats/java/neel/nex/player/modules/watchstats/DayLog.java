@@ -43,8 +43,11 @@ final class DayLog {
         s.files.add(file);
     }
 
+    /** Only for a show with time on this day: after a reset or a removal
+     *  a finish must not bring back an empty row. */
     void addFinished(String show, String file) {
-        show(show).finished.add(file);
+        Show s = shows.get(key(show));
+        if (s != null) s.finished.add(file);
     }
 
     void removeShow(String show) {

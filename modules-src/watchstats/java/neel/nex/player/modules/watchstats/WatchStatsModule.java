@@ -18,7 +18,7 @@ public final class WatchStatsModule implements NexModule,
 
     private ModuleHost host;
     private DayStore store;
-    private Recorder recorder;
+    private Sessions<Activity> sessions;
     private long duration;
     private WeakReference<StatsScreen> screen = new WeakReference<>(null);
 
@@ -44,16 +44,21 @@ public final class WatchStatsModule implements NexModule,
     /** Counting starts here, not in onStart: the host skips this call
      *  while Modules are switched off. */
     @Override public void onPlayerScreenStart(Activity player, String uri, String title) {
-        if (recorder == null) recorder = new Recorder(store(player));
-        recorder.start(uri, duration);
+        if (sessions == null) {
+            sessions = new Sessions<>(store(player), new Sessions.Probe<Activity>() {
+                @Override public long position(Activity p) { return host.playerPosition(p); }
+                @Override public boolean destroyed(Activity p) { return p.isDestroyed(); }
+            });
+        }
+        sessions.start(player, uri, duration);
     }
 
     @Override public void onPosition(long posMs) {
-        if (recorder != null) recorder.position(posMs, SystemClock.elapsedRealtime(), today());
+        if (sessions != null) sessions.position(posMs, SystemClock.elapsedRealtime(), today());
     }
 
     @Override public void onStop(long posMs, boolean completed) {
-        if (recorder != null) recorder.stop(posMs, completed, today());
+        if (sessions != null) sessions.stop(posMs, completed);
     }
 
     // ---- screen ----
@@ -82,7 +87,7 @@ public final class WatchStatsModule implements NexModule,
     @Override public int[] onRemove(Activity activity, ModuleHost.Progress progress,
                                     String[] errorOut) {
         store(activity).wipe();
-        return new int[]{1, 0};
+        return new int[]{0, 0};
     }
 
     @Override public void lock() {}

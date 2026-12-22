@@ -39,7 +39,7 @@ public class RecorderTest {
         play(1, 1);
         assertEquals(1, days.writes);
         play(9, 1);
-        r.stop(pos, false, 1);
+        r.stop(pos, false);
         assertEquals(39_000, days.get(1).totalMs());
         assertEquals(2, days.writes);
         assertEquals("Dark", days.get(1).shows.get("dark").name);
@@ -49,7 +49,7 @@ public class RecorderTest {
         r.start(EP, LEN);
         play(11, 1);
         play(5, 2);
-        r.stop(pos, false, 2);
+        r.stop(pos, false);
         assertEquals(10_000, days.get(1).totalMs());
         assertEquals(5_000, days.get(2).totalMs());
     }
@@ -57,7 +57,7 @@ public class RecorderTest {
     @Test public void excludedFileWritesNothing() {
         r.start("http://127.0.0.1:4000/token", LEN);
         play(60, 1);
-        r.stop(LEN, true, 1);
+        r.stop(LEN, true);
         assertTrue(days.saved.isEmpty());
     }
 
@@ -65,7 +65,7 @@ public class RecorderTest {
         days.paused = true;
         r.start(EP, LEN);
         play(60, 1);
-        r.stop(LEN, true, 1);
+        r.stop(LEN, true);
         assertTrue(days.saved.isEmpty());
     }
 
@@ -74,7 +74,7 @@ public class RecorderTest {
         play(11, 1);
         days.paused = true;
         play(60, 1);
-        r.stop(LEN, true, 1);
+        r.stop(LEN, true);
         assertEquals(10_000, days.get(1).totalMs());
         assertEquals(0, days.get(1).finished());
     }
@@ -82,11 +82,11 @@ public class RecorderTest {
     @Test public void finishedNearTheEnd() {
         r.start(EP, LEN);
         play(5, 1);
-        r.stop(LEN * 80 / 100, false, 1);
+        r.stop(LEN * 80 / 100, false);
         assertEquals(0, days.get(1).finished());
         r.start(EP, LEN);
         play(5, 1);
-        r.stop(LEN * 95 / 100, false, 1);
+        r.stop(LEN * 95 / 100, false);
         assertEquals(1, days.get(1).finished());
     }
 
@@ -94,28 +94,28 @@ public class RecorderTest {
         long film = 120 * 60_000;
         r.start(EP, film);
         play(5, 1);
-        r.stop(film - 4 * 60_000, false, 1);
+        r.stop(film - 4 * 60_000, false);
         assertEquals(0, days.get(1).finished());
         r.start(EP, film);
         play(5, 1);
-        r.stop(film - 2 * 60_000, false, 1);
+        r.stop(film - 2 * 60_000, false);
         assertEquals(1, days.get(1).finished());
     }
 
     @Test public void unknownLengthFinishesOnlyWhenCompleted() {
         r.start(EP, 0);
         play(5, 1);
-        r.stop(pos, false, 1);
+        r.stop(pos, false);
         assertEquals(0, days.get(1).finished());
         r.start(EP, 0);
         play(5, 1);
-        r.stop(pos, true, 1);
+        r.stop(pos, true);
         assertEquals(1, days.get(1).finished());
     }
 
     @Test public void completedWithNothingWatchedIsNotFinished() {
         r.start(EP, LEN);
-        r.stop(LEN, true, 1);
+        r.stop(LEN, true);
         assertTrue(days.saved.isEmpty());
     }
 
@@ -124,7 +124,30 @@ public class RecorderTest {
         play(31, 1);
         days.saved.clear();
         play(10, 1);
-        r.stop(pos, false, 1);
+        r.stop(pos, false);
+        assertEquals(10_000, days.get(1).totalMs());
+    }
+
+    @Test public void finishCountsOnTheDayItWasWatched() {
+        r.start(EP, LEN);
+        play(5, 1);
+        r.stop(LEN * 96 / 100, false);
+        assertEquals(1, days.get(1).finished());
+        assertTrue(days.get(2).isEmpty());
+    }
+
+    @Test public void finishAfterAResetLeavesNoEmptyShow() {
+        r.start(EP, LEN);
+        play(31, 1);
+        days.saved.clear();
+        r.stop(LEN, true);
+        assertTrue(days.get(1).isEmpty());
+    }
+
+    @Test public void startingAnotherFileKeepsTheTimeSoFar() {
+        r.start(EP, LEN);
+        play(11, 1);
+        r.start("/storage/emulated/0/Lost/1.mkv", LEN);
         assertEquals(10_000, days.get(1).totalMs());
     }
 }
