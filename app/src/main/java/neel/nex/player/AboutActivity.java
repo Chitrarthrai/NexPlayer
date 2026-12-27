@@ -26,7 +26,8 @@ import java.io.OutputStream;
 /** About screen — 4.1 redesign (docs/DESIGN_SPEC.md §4.19). The version
  *  is still set DYNAMICALLY at runtime (v11 fix 6) from
  *  BuildConfig.VERSION_NAME / VERSION_CODE, so About can never go stale.
- *  Rows: What's new, Check for updates (opens the Updates module when
+ *  Rows: Version (current versionName, static), Check for updates
+ *  (opens the Updates module when
  *  installed, else the GitHub releases page), Open-source licenses,
  *  Share debug log (shares a copy
  *  of cache/vlc.log after a warning, since the log can hold logins;
@@ -42,6 +43,7 @@ public class AboutActivity extends ThemedActivity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_about);
+        AppIcons.showCurrentRound(findViewById(R.id.appIcon));
         cleanupSharedLog();
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
 
@@ -59,8 +61,7 @@ public class AboutActivity extends ThemedActivity {
         ((TextView) findViewById(R.id.tvVersion)).setText(
                 getString(R.string.about_version, version, BuildConfig.VERSION_CODE));
 
-        row(R.id.rowWhatsNew, R.string.about_whats_new, version,
-                v -> info(R.string.about_whats_new, R.string.about_whats_new_text));
+        staticRow(R.id.rowVersion, R.string.about_version_label, version);
         row(R.id.rowUpdates, R.string.about_updates,
                 updatesModuleLoaded() ? "" : getString(R.string.about_update_github),
                 v -> onUpdatesTap());
@@ -71,6 +72,16 @@ public class AboutActivity extends ThemedActivity {
                 v -> shareLog());
         row(R.id.rowSaveLog, R.string.about_log_save, "Downloads",
                 v -> saveLog());
+    }
+
+    /** Static information row: no arrow, ripple, focus or popup. */
+    private void staticRow(int id, int label, String value) {
+        View row = row(id, label, value, null);
+        row.setOnClickListener(null);
+        row.setClickable(false);
+        row.setFocusable(false);
+        row.setBackground(null);
+        row.findViewById(R.id.rowChevron).setVisibility(View.GONE);
     }
 
     private View row(int id, int label, String value, View.OnClickListener tap) {

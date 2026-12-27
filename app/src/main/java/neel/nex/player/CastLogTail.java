@@ -3,6 +3,7 @@ package neel.nex.player;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Tail filter for the cast instance's file log
  *  (cache/cast-vlc.log, 5.4.9, docs/CAST_HARD_PLAN.md §22).
@@ -19,6 +20,12 @@ final class CastLogTail {
     static final int MAX_LINES = 12;
     static final int MAX_CHARS = 1500;
     static final int MAX_LINE_CHARS = 240;
+
+    // Hoisted: clean() runs per log line of the tail scan.
+    private static final Pattern USERINFO =
+            Pattern.compile("://\\S+@(?=[^/\\s]*(?:/|\\s|$))");
+    private static final Pattern SECRET_VALUE = Pattern.compile(
+            "(?i)(--smb-pwd|--smb-user|password|passwd|pwd|token|secret)=\\S*");
 
     private static final String[] KEYWORDS = {
             "chromecast", "sout", "transcode", "error"};
@@ -88,12 +95,8 @@ final class CastLogTail {
             sb.append(c >= 0x20 && c != 0x7f ? c : ' ');
         }
         String line = sb.toString().trim();
-        line = line.replaceAll("://\\S+@(?=[^/\\s]*(?:/|\\s|$))",
-                "://***@");
-        line = line.replaceAll(
-                "(?i)(--smb-pwd|--smb-user|password|passwd|pwd"
-                        + "|token|secret)=\\S*",
-                "$1=***");
+        line = USERINFO.matcher(line).replaceAll("://***@");
+        line = SECRET_VALUE.matcher(line).replaceAll("$1=***");
         if (line.length() > MAX_LINE_CHARS)
             line = line.substring(0, MAX_LINE_CHARS).trim() + "…";
         return line;

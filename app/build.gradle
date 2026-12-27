@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'neel.nex.player'
-    compileSdk 34
+    compileSdk 36
     // VAPT/size: an installed NDK lets the build strip debug symbols
     // from bundled native libs (libc++_shared.so arm64 shipped unstripped).
     ndkVersion '29.0.14206865'
@@ -58,9 +58,9 @@ android {
         // player controls/events, listing hook, settings page) and the
         // signature-v2 verifier. Modules using them declare
         // "minHost": 77, so 5.0.x refuses them with a clear message.
-        versionCode 109
+        versionCode 110
         // Phone test of the Updates module: -PtestVersionName=5.0.0
-        versionName project.findProperty('testVersionName') ?: '6.0.4'
+        versionName project.findProperty('testVersionName') ?: '7.0.0'
         // libVLC AAR ships native libs for arm64-v8a, armeabi-v7a, x86, x86_64.
         // Ship only the two ARM ABIs to keep the APK lean on phones/TVs.
         ndk {
@@ -166,15 +166,11 @@ android {
         unitTests.returnDefaultValues = true
     }
 
-    // Size: one APK per CPU type (each carries a single libVLC, about
-    // half the size) plus the universal APK, which installs anywhere
-    // and is the one handed to VAPT testers.
+    // Universal APK only (Neel, 26 Dec 2026): no per-ABI split APKs;
+    // the single APK carries both ARM ABIs via abiFilters above.
     splits {
         abi {
-            enable true
-            reset()
-            include 'arm64-v8a', 'armeabi-v7a'
-            universalApk true
+            enable false
         }
     }
 
@@ -202,10 +198,10 @@ dependencies {
     implementation 'androidx.media:media:1.7.0'
     implementation 'androidx.biometric:biometric:1.1.0'
     // 5.4.6: Cast via libVLC renderer; no Google Cast SDK.
-    // VLC engine — prebuilt libVLC 3.6.5 AAR (VLC 3.6.x, LGPL).
+    // VLC engine — prebuilt libVLC 3.7.8 AAR (VLC 3.7.x, LGPL).
     // Keeps VLC codecs, subtitles, SMB access and hardware decoding
     // without a native VLC build.
-    implementation 'org.videolan.android:libvlc-all:3.6.5'
+    implementation 'org.videolan.android:libvlc-all:3.7.8'
     // SMB2/3 client for browsing the router share (JCIFS-ng).
     implementation 'eu.agno3.jcifs:jcifs-ng:2.1.10'
 

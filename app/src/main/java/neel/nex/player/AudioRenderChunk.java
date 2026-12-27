@@ -204,11 +204,24 @@ abstract class AudioRenderChunk extends AudioBackdropChunk {
         setPlayIcon(s.playing);
     }
 
-    /** Real quality badges from the snapshot (format/lossless, bit
-     *  depth, sample rate, bitrate) as a stretched grid filling
-     *  the panel width. Hidden until at least one real value is
-     *  known — never a placeholder, never the previous track's
-     *  badges (they arrive inside the same snapshot as the title). */
+    /** Real quality metadata from the snapshot (format/lossless,
+     *  bit depth, sample rate, bitrate) as ONE quiet strip.
+     *  Hidden until at least one real value is known — never a
+     *  placeholder, never the previous track's values (they
+     *  arrive inside the same snapshot as the title).
+     *
+     *  26 Dec 2026 redesign: four stretched dark chips read as
+     *  a dashboard tile grid outweighing the artist/album above
+     *  them, every value shouting at the same volume, and the
+     *  lead chip's accent border was near-invisible over light
+     *  covers. One soft dark surface instead, hierarchy from
+     *  type: the lead value (FLAC \u00b7 Lossless) bold white,
+     *  the rest medium in a quieter tone, a slim accent bar for
+     *  identity. The dark backing stays — white text on the
+     *  glass panel alone is ~2.0-2.6:1 over a bright cover;
+     *  on this strip it is ~5.9:1 (rest ~4.6:1), AA in every
+     *  theme and over light or dark art. Long values wrap to a
+     *  second line instead of clipping. */
     protected void syncQualityBadges(java.util.ArrayList<String> badges) {
         if (qualityRow == null) return;
         qualityRow.removeAllViews();
@@ -217,29 +230,67 @@ abstract class AudioRenderChunk extends AudioBackdropChunk {
             return;
         }
         float density = getResources().getDisplayMetrics().density;
-        for (int i = 0; i < badges.size(); i++) {
-            TextView chip = new TextView(this);
-            chip.setText(badges.get(i));
-            chip.setTextSize(11f);
-            chip.setTypeface(Typeface.DEFAULT_BOLD);
-            chip.setGravity(Gravity.CENTER);
-            chip.setSingleLine(true);
-            chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            // Format cell leads in the theme accent (deep coral in
-            // Dimm, blue in White/Dark — same attr as the seek
-            // bar); the measured values stay neutral on the glass.
-            chip.setTextColor(i == 0 ? accentColor : 0xFFE8EAED);
-            chip.setBackgroundResource(R.drawable.audio_badge_bg);
-            chip.setPadding(Math.round(8 * density), Math.round(6 * density),
-                    Math.round(8 * density), Math.round(6 * density));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) lp.setMarginStart(Math.round(8 * density));
-            lp.bottomMargin = Math.round(8 * density);
-            chip.setLayoutParams(lp);
-            qualityRow.addView(chip);
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        strip.setGravity(Gravity.CENTER_VERTICAL);
+        android.graphics.drawable.GradientDrawable bg =
+                new android.graphics.drawable.GradientDrawable();
+        bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(16f * density);
+        bg.setColor(0x80101418);
+        bg.setStroke(Math.max(1, Math.round(density)), 0x40FFFFFF);
+        strip.setBackground(bg);
+        strip.setPadding(Math.round(14 * density), Math.round(10 * density),
+                Math.round(14 * density), Math.round(10 * density));
+
+        View bar = new View(this);
+        android.graphics.drawable.GradientDrawable barBg =
+                new android.graphics.drawable.GradientDrawable();
+        barBg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        barBg.setCornerRadius(2f * density);
+        barBg.setColor(accentColor);
+        bar.setBackground(barBg);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                Math.max(2, Math.round(3 * density)),
+                LinearLayout.LayoutParams.MATCH_PARENT);
+        barLp.setMarginEnd(Math.round(10 * density));
+        bar.setLayoutParams(barLp);
+        strip.addView(bar);
+
+        android.text.SpannableStringBuilder text =
+                new android.text.SpannableStringBuilder();
+        text.append(badges.get(0));
+        int leadEnd = text.length();
+        for (int i = 1; i < badges.size(); i++) {
+            text.append("  \u00b7  ").append(badges.get(i));
         }
+        text.setSpan(new android.text.style.ForegroundColorSpan(0xFFFFFFFF),
+                0, leadEnd, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),
+                0, leadEnd, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new android.text.style.RelativeSizeSpan(1.04f),
+                0, leadEnd, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (text.length() > leadEnd) {
+            text.setSpan(new android.text.style.ForegroundColorSpan(0xFFD6D9DE),
+                    leadEnd, text.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(12.5f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tv.setLineSpacing(0f, 1.25f);
+        tv.setFontFeatureSettings("tnum");
+        tv.setContentDescription(text.toString());
+        strip.addView(tv, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = 0;
+        strip.setLayoutParams(lp);
+        qualityRow.addView(strip);
         qualityRow.setVisibility(View.VISIBLE);
     }
 

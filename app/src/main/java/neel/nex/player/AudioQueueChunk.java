@@ -181,6 +181,7 @@ abstract class AudioQueueChunk extends AudioServiceStateChunk {
         trackGen++;
         metadataReady = false;
         knownLengthMs = 0;
+        if (index != currentIndex) smbLegacyUriRetry = false;
         currentIndex = index;
         playUri = queueUris.get(index);
         historyKey = SmbClient.stripCredentials(playUri);
@@ -211,7 +212,18 @@ abstract class AudioQueueChunk extends AudioServiceStateChunk {
         // start-at-0-then-seek blip. History semantics unchanged:
         // resumePosition() still decides (finished = -1 = from 0).
         pendingResumeMs = history.resumePosition(historyKey);
-        Media media = new Media(libVLC, toUri(SmbHostResolver.toVlc(playUri)));
+        String mediaUriText = (!smbLegacyUriRetry && playUri != null
+                && playUri.startsWith("smb://"))
+                ? SmbClient.stripCredentials(playUri) : playUri;
+        Media media = new Media(libVLC, toUri(SmbHostResolver.toVlc(mediaUriText)));
+        if (!smbLegacyUriRetry && playUri != null
+                && playUri.startsWith("smb://")) {
+            try {
+                for (String opt : SmbClient.smbCredentialOptions(smbUser, smbPass)) {
+                    media.addOption(opt);
+                }
+            } catch (Exception ignored) {}
+        }
         if (pendingResumeMs > 0) {
             try {
                 media.addOption(String.format(Locale.US,

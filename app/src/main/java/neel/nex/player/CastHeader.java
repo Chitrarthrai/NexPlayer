@@ -50,6 +50,18 @@ final class CastHeader {
                        boolean onPlayer) {
         if (activity == null || button == null) return;
         synchronized (SLOTS) {
+            // Prune here too, not only in refreshAll: with Cast
+            // never used refreshAll may never run, and one dead
+            // slot per opened screen would pile up for the life
+            // of the process.
+            Iterator<Slot> it = SLOTS.iterator();
+            while (it.hasNext()) {
+                Slot s = it.next();
+                Activity sa = s.activity.get();
+                if (sa == null || s.button.get() == null
+                        || sa.isFinishing() || sa.isDestroyed())
+                    it.remove();
+            }
             boolean known = false;
             for (Slot s : SLOTS)
                 if (s.button.get() == button) known = true;

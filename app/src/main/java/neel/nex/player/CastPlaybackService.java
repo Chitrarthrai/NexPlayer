@@ -8,7 +8,6 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.IBinder;
 import android.support.v4.media.MediaMetadataCompat;
@@ -363,8 +362,7 @@ public class CastPlaybackService extends Service {
         if (CastNotify.artwork != null)
             return CastNotify.artwork;
         try {
-            return BitmapFactory.decodeResource(
-                    getResources(), R.mipmap.ic_launcher);
+            return AppIcons.currentRoundBitmap(this);
         } catch (Exception e) {
             return null;
         }

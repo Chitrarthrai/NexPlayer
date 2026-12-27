@@ -63,7 +63,7 @@ final class CastScreen {
         r.activity = a;
         r.host = host;
         r.mod = mod;
-        ModuleHost.Palette p = CastUi.orDefault(
+        ModuleHost.Palette p = CastUi.orDefault(a,
                 host == null ? null : host.palette(a));
         r.palette = p;
         r.paletteKey = paletteKey(p);
@@ -246,7 +246,7 @@ final class CastScreen {
     static void update(FrameLayout holder, CastHostState mod) {
         if (!(holder.getTag() instanceof Refs)) return;
         Refs r = (Refs) holder.getTag();
-        ModuleHost.Palette p = CastUi.orDefault(
+        ModuleHost.Palette p = CastUi.orDefault(r.activity,
                 r.host == null ? null : r.host.palette(r.activity));
         if (!paletteKey(p).equals(r.paletteKey)) {
             build(r.activity, r.host, mod, holder,

@@ -139,6 +139,9 @@ delete Themes module restores previous theme + default
 launcher icon; startup reconciles alias after app updates.
 Modules, data, Vault/SMB untouched. Akatsuki 1.0.1: blur 65,
 shuriken refresh+launcher, cloud Modules tab.
+7.0.0 supersedes the launcher part above: Settings > Icons is
+the user's own Stock/Simple/Aurora choice; theme launcherAlias
+is inert compatibility and can never change/reset that icon.
 
 5.0.18-test: neutral NexPlayer Theme builder (additive v1, no
 contract bump; signed themes/Vault unchanged). Host adds

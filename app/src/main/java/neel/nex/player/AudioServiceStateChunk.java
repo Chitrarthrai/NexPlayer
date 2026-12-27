@@ -210,6 +210,9 @@ abstract class AudioServiceStateChunk extends Service {
     protected String smbDomain = "";
     protected boolean forceSmb1 = false;
     protected boolean smbRetryDone = false;
+    /** Bare SMB URI + credential options first; one legacy
+     *  password-in-URI retry on error (see PlayerStateChunk). */
+    protected boolean smbLegacyUriRetry = false;
     protected String historyKey;
     protected String libVlcError;
 

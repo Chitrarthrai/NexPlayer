@@ -29,15 +29,30 @@ final class CastDialogs {
     private static AlertDialog displaysDialog;
 
     private static ModuleHost.Palette palette(Activity a, ModuleHost host) {
-        return CastUi.orDefault(host == null ? null : host.palette(a));
+        return CastUi.orDefault(a, host == null ? null : host.palette(a));
     }
 
     static boolean displays(Activity a, ModuleHost host,
             CastHostState mod, Runnable onDismiss) {
-        if (a == null || a.isFinishing()
-                || (displaysDialog != null
-                        && displaysDialog.isShowing()))
-            return false; // single-instance
+        if (a == null || a.isFinishing() || a.isDestroyed())
+            return false;
+        if (displaysDialog != null && displaysDialog.isShowing()) {
+            // A dialog left showing on a destroyed activity
+            // (rotation) keeps isShowing() true forever: it
+            // would block every later Displays tap and hold
+            // the dead activity. Dismiss that stale one first.
+            android.content.Context owner =
+                    displaysDialog.getContext();
+            if (owner instanceof Activity
+                    && (((Activity) owner).isFinishing()
+                        || ((Activity) owner).isDestroyed())) {
+                try { displaysDialog.dismiss(); }
+                catch (Exception ignored) {}
+                displaysDialog = null;
+            } else {
+                return false; // single-instance
+            }
+        }
         ModuleHost.Palette p = palette(a, host);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -107,7 +122,10 @@ final class CastDialogs {
             i.putExtra(PlayerActivity.EXTRA_URI, CastNotify.uri);
             i.putExtra(PlayerActivity.EXTRA_TITLE,
                     CastNotify.title);
-            try { a.startActivity(i); }
+            try {
+                a.startActivity(i);
+                a.overridePendingTransition(0, 0);
+            }
             catch (Exception ignored) {}
         });
 

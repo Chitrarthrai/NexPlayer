@@ -1,5 +1,53 @@
 # NexPlayer changelog (phone)
 
+## 7.0.0 — 27 Dec 2026 (versionCode 110)
+
+APK: `nexplayer-v7.0.0-release.apk` — 48,289,224 bytes,
+SHA-256 `461e758e3889238a864487083cdf4370707262264b123af3dc621bc281a10690`.
+Universal APK only (arm64-v8a + armeabi-v7a), release-signed v2+v3.
+Installs over 6.0.4; settings, history, saved logins and modules carry over.
+
+### Added
+- App icon picker: Settings > Appearance > Icons — Stock (default),
+  Simple Light/Dark, Aurora Light/Dark; preview, Apply restarts,
+  launcher and in-app icon change together. [added]
+- SMB signing (Smart/On/Off) switches live, no restart or reopen. [added]
+- About shows a plain Version row with the current version. [added]
+
+### Fixed
+- Playback engine libVLC 3.6.5 → 3.7.8 (AGP 8.13.0, compileSdk 36). [modified]
+- Video start: tiny/rotated/padded picture and rotation glitches gone. [fixed]
+- Fit/Fill/16:9 after seeking no longer freezes the picture. [fixed]
+- Smoother playback: refresh-rate matching, single resume seek,
+  animated controls, saving moved off the UI thread. [fixed]
+- Folder open animation mirrors Back; no black sheet on forward. [fixed]
+- SMB sign-in simple again: login alone, shares listed directly. [fixed]
+- Forget saved SMB login is instant, no restart needed. [fixed]
+- SMB passwords no longer inside playback addresses or logs. [fixed]
+- Sign-in boxes standard 56dp with Show/Hide inside the field. [fixed]
+- FLAC/lossless badge readable; every page follows the theme. [fixed]
+- Cast still recognises TVs saved before the engine update. [fixed]
+- Copy signing follows the setting per transfer: Smart fast,
+  Sign On signed, Sign Off fast. [fixed]
+- Leaks fixed (DLNA, module screens, SMB server, subtitles,
+  thumbnails); a broken module cannot crash the app. [fixed]
+- Aurora icon glyph brightened slightly; in-app icon always
+  circle-cropped, picker keeps the rounded square. [fixed]
+
+### Removed
+- Extra SMB share-list page and share-name popups. [removed]
+- Guest-first probing before sign-in. [removed]
+- Old cloud/shuriken launcher icons. [removed]
+- "What's new" popup in About. [removed]
+- Dead and duplicated code throughout. [removed]
+
+### Kept
+- All 10 official modules compatible, no `.nx` rebuild needed. [kept]
+- Security/VAPT hardening kept and improved, incl. sign-in dialog
+  window guard; encrypted logins, no plain-text fallback. [kept/fixed]
+- Smart resume, history, track memory, badges, background copies,
+  themes and player controls unchanged. [kept]
+
 ## 6.0.4 — 24 Dec 2026 (versionCode 109)
 
 APK: `nexplayer-v6.0.4-release.apk` — 47,622,098 bytes,

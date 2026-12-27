@@ -292,6 +292,7 @@ final class ApkIconLoader {
                     && b.getHeight() > 0 && b.getHeight() <= ICON_PX * 2) {
                 return b;
             }
+            if (b != null) b.recycle();
             disk.delete(); // corrupt cache entry: re-extract below
         }
         Bitmap bmp;
