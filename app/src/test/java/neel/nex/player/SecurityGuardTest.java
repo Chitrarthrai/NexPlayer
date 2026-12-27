@@ -392,6 +392,82 @@ public class SecurityGuardTest {
         assertTrue(audio.contains(gate));
     }
 
+    @Test public void saveServerDoesNotRecordNetworkIdentity() throws Exception {
+        // Saving a login (pre-verification dialog, or the automatic
+        // onResume share re-listing re-save) must not trust the
+        // current network for auto-auth; only explicit user-connect
+        // sites record identity. The verified shares-listing save
+        // is deliberately NOT a recording site either: that listing
+        // also re-runs automatically on resume, so its success does
+        // not prove the user chose to connect on this network.
+        String prefs = read(
+                "src/main/java/neel/nex/player/PrefsServersChunk.java");
+        assertFalse(prefs.contains("recordNetworkIdentity"));
+        String signIn = read(
+                "src/main/java/neel/nex/player/BrowserSignInChunk.java");
+        assertFalse(signIn.contains("recordNetworkIdentity"));
+    }
+
+    @Test public void moduleCredsGatedByHomeNetwork() throws Exception {
+        // Module credential paths obey the same home-network gate
+        // as Home Continue: a module read / smb-login handout is
+        // automatic credential use, never on a foreign network.
+        String details = read(
+                "src/main/java/neel/nex/player/MediaDetailsReader.java");
+        int gate = details.indexOf("SecUtil.trustedForAutoAuth(");
+        int creds = details.indexOf("prefs.credsFor(");
+        assertTrue(gate >= 0 && creds > gate);
+        String bridge = read("src/main/java/neel/nex/player/HostBridge.java");
+        String body = bridge.substring(
+                bridge.indexOf("public SmbLogin smbLogin("));
+        int bGate = body.indexOf("SecUtil.trustedForAutoAuth(context, host)");
+        int bCreds = body.indexOf("credsFor(host)");
+        assertTrue(bGate >= 0 && bCreds > bGate);
+    }
+
+    @Test public void legacyPasswordUriRetryOnlyBeforePlaying()
+            throws Exception {
+        // The password-in-URI fallback is for a start-up failure
+        // only: never after Playing, and never when the play URI
+        // carries no userinfo to fall back to.
+        String player = read(
+                "src/main/java/neel/nex/player/PlayerStartChunk.java");
+        assertTrue(player.contains(
+                "if (!smbLegacyUriRetry && !reachedPlaying"));
+        assertTrue(player.contains("reachedPlaying = true;"));
+        assertTrue(player.contains(
+                "!playUri.equals(\n                                        SmbClient.stripCredentials(playUri))"));
+        // The audio service has the identical retry and the
+        // identical gate: pre-Playing only, userinfo required.
+        String audio = read(
+                "src/main/java/neel/nex/player/AudioEngineChunk.java");
+        assertTrue(audio.contains(
+                "if (!smbLegacyUriRetry && !reachedPlaying"));
+        assertTrue(audio.contains("reachedPlaying = true;"));
+        assertTrue(audio.contains(
+                "!playUri.equals(\n                                    SmbClient.stripCredentials(playUri))"));
+        String queue = read(
+                "src/main/java/neel/nex/player/AudioQueueChunk.java");
+        assertTrue(queue.contains(
+                "if (!smbLegacyUriRetry) reachedPlaying = false;"));
+    }
+
+    @Test public void guestFirstClearedForCredentialedListing()
+            throws Exception {
+        // A stale guest-first flag must not survive into a
+        // credentialed listing, where it would suppress the
+        // proven-auth-failure wipe of a bad saved login.
+        String misc = read(
+                "src/main/java/neel/nex/player/BrowserMiscChunk.java");
+        assertTrue(misc.contains(
+                "smbUser = saved[0]; smbPass = saved[1];\n"
+                        + "                // A credentialed listing"));
+        String signIn = read(
+                "src/main/java/neel/nex/player/BrowserSignInChunk.java");
+        assertTrue(signIn.contains(
+                "if (smbUser != null && !smbUser.isEmpty()) guestFirstAttempt = false;"));
+    }
+
     @Test public void jsonSizeCap() {
         StringBuilder b = new StringBuilder("[");
         for (int i = 0; i < JsonBackupChunk.MAX_JSON_CHARS; i++) b.append('1');

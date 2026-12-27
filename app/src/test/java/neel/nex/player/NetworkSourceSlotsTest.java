@@ -180,6 +180,34 @@ public class NetworkSourceSlotsTest {
         assertEquals(null, NetworkSourceSlots.lastError);
     }
 
+    /** A module forwarding an untrusted server's sub-entries cannot
+     *  list public/file/.apk URIs into the browser (TV parity). */
+    @Test public void listBlockingDropsUntrustedSubEntries() {
+        listing = Arrays.asList(
+                entry("Episode 3", "video"),
+                new neel.nex.player.modules.host.ModuleHost.LanEntry(
+                        "Public", "http://8.8.8.8/x.mp4", "video", 0, 1),
+                new neel.nex.player.modules.host.ModuleHost.LanEntry(
+                        "Local", "file:///sdcard/x.mp4", "video", 0, 1),
+                new neel.nex.player.modules.host.ModuleHost.LanEntry(
+                        "Host", "http://example.com/x.mp4", "video", 0, 1),
+                new neel.nex.player.modules.host.ModuleHost.LanEntry(
+                        "Smb", "smb://192.168.1.41/share/x.mp4", "video", 0, 1),
+                new neel.nex.player.modules.host.ModuleHost.LanEntry(
+                        "Login", "http://user@192.168.1.41/x.mp4", "video", 0, 1),
+                new neel.nex.player.modules.host.ModuleHost.LanEntry(
+                        "Tls", "https://192.168.1.41/x.mp4", "video", 0, 1),
+                new neel.nex.player.modules.host.ModuleHost.LanEntry(
+                        "update", "http://192.168.1.41/update.apk", "video", 0, 1),
+                new neel.nex.player.modules.host.ModuleHost.LanEntry(
+                        "update.apk", "http://192.168.1.41/MediaItems/22", "video", 0, 1));
+        List<NetworkSourceSlots.Entry> act = active(new NetworkSourceSlots.Entry("neel.nex.dlna", lan(),
+                source("a", "servers", null, false)));
+        List<MediaItem> out = NetworkSourceSlots.listBlocking(act, "neel.nex.dlna", "upnp://192.168.1.41/x", 1000, NOW, null);
+        assertEquals(1, out.size());
+        assertEquals("Episode 3", out.get(0).name);
+    }
+
     @Test public void listBlockingErrorPassedThrough() {
         listingError = "Can't reach this server";
         listing = new ArrayList<>(); // calls back: empty + error

@@ -333,6 +333,70 @@ public class NxPackageTest {
         assertRefused(zip(nx), "a present v2 signature must verify");
     }
 
+    /** Zip-bomb guard: caps are decided per entry before
+     *  decompression, so a small .nx cannot inflate entries
+     *  toward 64 MiB each and OOM the host. */
+    @Test public void entryCapsBoundDecompression() {
+        assertEquals(NxPackage.MAX_MANIFEST_BYTES,
+                NxPackage.entryCap("manifest.json", 0));
+        assertEquals(NxPackage.MAX_ICON_BYTES,
+                NxPackage.entryCap("icon.png", 0));
+        assertEquals(NxPackage.MAX_BANNER_BYTES,
+                NxPackage.entryCap("banner.png", 0));
+        assertEquals(NxPackage.MAX_KEY_OR_SIG_BYTES,
+                NxPackage.entryCap("signature.bin", 0));
+        assertEquals(NxPackage.MAX_KEY_OR_SIG_BYTES,
+                NxPackage.entryCap("signature-v2.bin", 0));
+        assertEquals(NxPackage.MAX_KEY_OR_SIG_BYTES,
+                NxPackage.entryCap("publickey.der", 0));
+        assertEquals(NxPackage.MAX_BYTES,
+                NxPackage.entryCap("classes.dex", 0));
+        assertEquals(NxPackage.MAX_BYTES,
+                NxPackage.MAX_UNPACKED_BYTES);
+        assertEquals(NxPackage.MAX_ASSET_BYTES,
+                NxPackage.entryCap("assets/a.png", 0));
+        assertEquals(1024, NxPackage.entryCap("assets/a.png",
+                NxPackage.MAX_ASSETS_TOTAL - 1024));
+        assertEquals(0, NxPackage.entryCap("assets/a.png",
+                NxPackage.MAX_ASSETS_TOTAL));
+        assertEquals(-1, NxPackage.entryCap("evil.dex", 0));
+        assertEquals(-1, NxPackage.entryCap("assets/../evil", 0));
+        assertEquals(-1, NxPackage.entryCap(null, 0));
+    }
+
+    @Test public void oversizeEntriesRefused() throws Exception {
+        Map<String, byte[]> icon = new LinkedHashMap<>();
+        icon.put("icon.png", new byte[NxPackage.MAX_ICON_BYTES + 1]);
+        assertRefused(zip(icon), "oversize icon must be refused");
+
+        Map<String, byte[]> manifest = new LinkedHashMap<>();
+        manifest.put("manifest.json",
+                new byte[NxPackage.MAX_MANIFEST_BYTES + 1]);
+        assertRefused(zip(manifest), "oversize manifest must be refused");
+
+        Map<String, byte[]> sig = new LinkedHashMap<>();
+        sig.put("signature.bin",
+                new byte[NxPackage.MAX_KEY_OR_SIG_BYTES + 1]);
+        assertRefused(zip(sig), "oversize signature must be refused");
+
+        Map<String, byte[]> unknown = new LinkedHashMap<>();
+        unknown.put("evil.bin", new byte[1024 * 1024]);
+        assertRefused(zip(unknown), "unexpected entry must be refused");
+
+        Map<String, byte[]> assets = new LinkedHashMap<>();
+        assets.put("assets/a.bin", new byte[NxPackage.MAX_ASSET_BYTES]);
+        assets.put("assets/b.bin", new byte[NxPackage.MAX_ASSET_BYTES]);
+        assets.put("assets/c.bin", new byte[1]);
+        assertRefused(zip(assets), "assets past the total must be refused");
+    }
+
+    @Test public void tooManyEntriesRefused() throws Exception {
+        Map<String, byte[]> many = new LinkedHashMap<>();
+        for (int i = 0; i <= NxPackage.MAX_ENTRIES; i++)
+            many.put("assets/a" + i + ".bin", new byte[1]);
+        assertRefused(zip(many), "entry-count flood must be refused");
+    }
+
     @Test public void v2RequiredButStrippedRefused() throws Exception {
         KeyPair kp = KeyPairGenerator.getInstance("RSA").generateKeyPair();
         Map<String, byte[]> e = entries(kp, manifest(",\"signing\":2"));
