@@ -92,7 +92,7 @@ Dependencies to check for CVEs:
 
 | Library | Version | Note |
 |---|---|---|
-| `org.videolan.android:libvlc-all` | 3.6.5 | media parsing is the largest attack surface |
+| `org.videolan.android:libvlc-all` | 3.7.8 | media parsing is the largest attack surface |
 | `eu.agno3.jcifs:jcifs-ng` | 2.1.10 | SMB browse/login |
 | `com.hierynomus:smbj` | 0.14.0 | SMB copy engine (pulls BouncyCastle) |
 | `androidx.security:security-crypto` | 1.1.0-alpha06 | alpha; read-only legacy import |
@@ -104,7 +104,7 @@ Dependencies to check for CVEs:
 |---|---|---|---|
 | `org.bouncycastle:bcprov-jdk18on` 1.79 | smbj 0.14.0 (1.79), jcifs-ng 2.1.10 (1.76) | CVE-2025-14813 (critical, GOST CTR keystream reuse), CVE-2026-8763 (critical, name-constraints bypass), CVE-2026-13506 (high, ASN.1 nesting-depth reset), CVE-2026-5598 (high, timing channel), CVE-2026-0636 (moderate, LDAP injection) | **Fixed:** `app/build.gradle` pins 1.87 with a dependency constraint (all five fixed in 1.85+). The SMB stacks use BC for NTLM/MD4/AES-CMAC, not GOST, LDAP or X.509 path checks, so none was reachable, but scanners flag the version |
 
-No advisories for libVLC 3.6.5, jcifs-ng 2.1.10, smbj 0.14.0, security-crypto, tink-android 1.8.0, gson 2.8.9 or the AndroidX libraries at the time of the check. libVLC's native codecs are not covered by Maven advisories: VideoLAN security bulletins for VLC 3.0.x still need checking by hand before the freeze.
+Advisory check originally done for libVLC 3.6.5; re-check required for 3.7.8. No advisories then for libVLC, jcifs-ng 2.1.10, smbj 0.14.0, security-crypto, tink-android 1.8.0, gson 2.8.9 or the AndroidX libraries at the time of the check. libVLC's native codecs are not covered by Maven advisories: VideoLAN security bulletins for VLC 3.0.x still need checking by hand before the freeze.
 
 ### A5. Builds
 
@@ -153,7 +153,7 @@ Most of what remains sits inside the bundled libraries (jcifs-ng, SMBJ, libVLC, 
 | Permissions `USE_BIOMETRIC`, `USE_FINGERPRINT` (scan 3) | Info | Library | Merged from `androidx.biometric` for the Vault unlock; `USE_FINGERPRINT` is the deprecated pre-API 28 alias. See R15 |
 | Behaviour: location (`p004f/v`) | Info | False positive | AppCompat's automatic night-mode manager (`AppCompatDelegateImpl$AutoBatteryNightModeManager`, `TwilightManager`). No location permission is held |
 | Behaviour: SMS inbox, hide app icon (`S/b`, `S/g`) | Info | False positive | androidx ProfileInstaller (`DeviceProfileWriter`, `ProfileInstallerInitializer`) |
-| Behaviour: hide app icon (`s0/O3`, scan 3) | Info | By design | `ThemeLauncher` enables one launcher alias and disables the others when the user picks an icon theme. The app always keeps exactly one launcher entry |
+| Behaviour: hide app icon (`s0/O3`, scan 3) | Info | By design | `AppIcons` enables one of the five user icon aliases and disables the others when the user applies Settings > Icons. The app always keeps exactly one launcher entry |
 | Behaviour: WiFi info, network ID, IP address (`s0/I1`, scan 3) | Info | By design | `HostBridge.networkState` reads the device's own LAN address so the SMB server module can bind to it (A7) |
 | Behaviour: compressed bitmap to JSON (`s0/S0`, scan 3) | Info | False positive | Generic rule on `FileCopier`; no bitmap is serialised to JSON |
 | Behaviour: SMS/call log/calendar queries (`s0/G0`, `s0/R0`) | Info | False positive | Generic `ContentResolver` rule on `DataWipe` and `FileCopier`, which query MediaStore. No SMS, call-log or calendar permission is held |
@@ -174,7 +174,7 @@ Neel's 5.0.21 adds `.nx` modules: zip packages with `manifest.json`, `classes.de
 | Module "permissions" | Declared in the manifest and shown to the user, but **not enforced**: module code runs in the app's process with all of its permissions and data. The ModuleKit docs and `MODULE_BOUNDARY.md` now say so plainly (contract, not a sandbox) instead of calling modules "isolated" | `HostBridge` |
 | Official modules checked (14 Dec) | `vault-1.0.3.nx` (`57bc4a24…`) and `nexplayer-theme-1.0.3.nx` (`c0fe93c0…`) from the public NexPlayerModules repo: signature valid, key fingerprint `029233af…` (official), shapes pass. The ModuleKit repo holds no private keys in any commit | NexPlayerModules, NexplayerModuleDevelopmentKit |
 | New exported entry | `NxInstallActivity` takes `.nx` files by VIEW (`content`/`file`, `BROWSABLE`) and SEND. It only shows the verified module; installing needs a tap, and nothing installs while the Modules tab is off | manifest |
-| Launcher aliases | `LauncherDefault`/`Shuriken`/`Cloud` aliases of `MainActivity` (exported, launcher only) so themes can switch the icon | manifest, `ThemeLauncher` |
+| Launcher aliases | Five Stock/Simple/Aurora aliases of `MainActivity` (exported, launcher only) for the user's Settings > Icons choice; module themes cannot switch it | manifest, `AppIcons` |
 | Vault | Per-file AES-256 key wrapped by a Keystore key; AES-GCM chunks with index-bound AAD. Playback decrypts through a loopback server on `127.0.0.1`, random port, 128-bit token in the path | `modules-src/vault` |
 | Vault unlock | `BiometricPrompt` with `BIOMETRIC_WEAK` and **no `CryptoObject`**: the unlock is an event, and the Keystore key isn't bound to biometric auth. A hooking tool (Frida) can fire the success callback | `HostBridge` (residual R15) |
 | SMB server module | SMB2 server on port 1445, bound only to the Wi-Fi LAN address (never `0.0.0.0` or mobile data); rejects peers outside the subnet before any protocol bytes; connection cap; **read-only by default** | `modules-src/smbserver` |
@@ -240,7 +240,7 @@ MobSF scan 3 flagged the new exported activities but raised no dynamic code load
 
 | Component | Exported | Guard |
 |---|---|---|
-| `MainActivity` + launcher aliases `LauncherDefault`, `LauncherShuriken`, `LauncherCloud` | yes | launcher only; one alias enabled at a time |
+| `MainActivity` + five Stock/Simple/Aurora launcher aliases | yes | launcher only; one alias enabled at a time |
 | `OpenWithActivity` | yes | accepts `ACTION_VIEW` `content`/`file` URIs with video/audio types only; forwards only the URI, type and read grant; strips all extras |
 | `NxInstallActivity` | yes | accepts `.nx` by VIEW (`content`/`file`, browsable) and SEND; verifies the signature before showing anything; installs only on a user tap and only when Modules is on |
 | everything else | no | n/a |

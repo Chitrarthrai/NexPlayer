@@ -18,12 +18,11 @@ new ModuleHost.ThemeSpec.Builder(themeId, name, palette)
     .navModulesIcon("cloud.png")
     // .navHomeIcon(...) .navVideosIcon(...) .navNetworkIcon(...)
     // .navSettingsIcon(...) — each optional, "" = host icon
-    .launcherAlias(ModuleHost.ThemeSpec.LAUNCHER_SHURIKEN)
     .build();
 ```
 
 The pre-5.0.16 `ThemeSpec` constructor still works (blur mode,
-intensity 35, no icon slots, default launcher), so installed
+intensity 35, no icon slots), so installed
 theme modules need no rebuild.
 
 ## What the host does with it
@@ -55,37 +54,27 @@ theme modules need no rebuild.
   host icons.
 - **Remove / delete**: removing the theme, picking a built-in
   theme in Settings, or deleting the Themes module restores the
-  previous host theme **and** the default launcher icon.
+  previous host theme. It never changes the launcher icon.
   Applied themes and installed modules survive app updates
-  (state in private `files/module-theme`, excluded from
-  backup); startup reconciles the launcher alias after updates.
+  (state in private `files/module-theme`, excluded from backup).
 
-## Launcher icon — the honest limit
+## Launcher icon — user choice only
 
-Android launcher icons must be resources inside the APK, so a
-`.nx` can **never** supply its own launcher bitmap. The host
-predeclares generic activity-alias slots with host-drawn icon
-resources (adaptive-icon vectors on API 26+, PNGs below):
-
-| `launcherAlias` | Alias | Icon |
-|---|---|---|
-| `default` | `.LauncherDefault` | normal NexPlayer icon |
-| `shuriken` | `.LauncherShuriken` | host-drawn shuriken |
-| `cloud` | `.LauncherCloud` | host-drawn red cloud |
-
-The theme only *choices* among these slots. Exactly one alias
-is enabled at a time (chosen one enabled first, then the rest
-disabled, `DONT_KILL_APP` so switching never kills the player;
-some launchers refresh the icon with a delay). A new launcher
-shape needs a host update adding a slot — that is an Android
-platform limit, not a NexPlayer choice.
+Since 7.0.0 the launcher icon belongs to the user:
+Settings > Icons offers Stock (default), Simple Light, Simple
+Dark, Aurora Light and Aurora Dark, all host APK resources.
+Apply switches exactly one activity-alias and restarts NexPlayer;
+the same choice is used for in-app stock-icon surfaces. A `.nx`
+can never supply its own launcher bitmap, and the legacy
+`launcherAlias` ThemeSpec field/constants are inert compatibility
+only — `normalizeLauncher` always returns `default`.
 
 ## Akatsuki (reference maker)
 
 `modules-src/themes/`, packed by `tools/pack-themes-nx.sh` as
 `akatsuki-theme-1.0.1.nx`: blur mode at intensity 65, red-moon
 wallpaper, shuriken refresh icon, cloud Modules-tab icon,
-shuriken launcher slot, other nav tabs keep host icons.
+other nav tabs keep host icons.
 Artwork is personal-use fan art inside that `.nx` only.
 
 ## NexPlayer Theme — neutral builder (5.0.18-test)
