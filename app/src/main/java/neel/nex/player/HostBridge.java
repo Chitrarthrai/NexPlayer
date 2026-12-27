@@ -138,6 +138,9 @@ public final class HostBridge implements ModuleHost {
         i.putExtra(PlayerActivity.EXTRA_VAULT, vault);
         i.putExtra(PlayerActivity.EXTRA_FROM_START, true);
         activity.startActivity(i);
+        // Jump-cut into the player: no exit slide of this
+        // page over the rotating landscape window.
+        activity.overridePendingTransition(0, 0);
     }
 
     @Override public void pickMediaFiles(Activity activity, int requestCode) {

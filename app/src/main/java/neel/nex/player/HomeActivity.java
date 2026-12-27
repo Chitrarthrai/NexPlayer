@@ -37,6 +37,7 @@ public class HomeActivity extends HomeContinueChunk {
         super.onCreate(savedInstanceState);
         ModuleAppEvents.appStarted(this);
         setContentView(R.layout.activity_home);
+        AppIcons.showCurrentRound(findViewById(R.id.headerLogo));
         UpdatesMovedNote.maybeShow(this);
         prefs = new Prefs(this);
         history = new HistoryStore(this);

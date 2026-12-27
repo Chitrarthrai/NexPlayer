@@ -644,16 +644,40 @@ final class CastVlcEngine implements CastBridge.Backend,
             RendererItem item = items.get(deviceId);
             String id = deviceId;
             if (item == null) {
-                // Tolerate a bare name from older module state.
+                // Tolerate a bare name from older module state, and
+                // libVLC 3.7.8 mDNS names that now embed the model:
+                // a stored pre-3.7.8 "name|type" id still matches
+                // when the type is identical and the stored name is
+                // the whole new name or a space-delimited part of
+                // it (model prefix/suffix). Exact map hit above
+                // stays first, so matching ids are unchanged.
+                String storedName = deviceId;
+                String storedType = null;
+                int bar = deviceId.lastIndexOf('|');
+                if (bar > 0) {
+                    storedName = deviceId.substring(0, bar);
+                    storedType = deviceId.substring(bar + 1);
+                }
                 for (Map.Entry<String, RendererItem> e
-                        : items.entrySet())
-                    if (e.getValue().name.equals(deviceId)
-                            || e.getValue().displayName
-                                    .equals(deviceId)) {
-                        item = e.getValue();
+                        : items.entrySet()) {
+                    RendererItem v = e.getValue();
+                    if (storedType != null
+                            && !storedType.equals(v.type)) continue;
+                    if (v.name.equals(deviceId)
+                            || v.displayName.equals(deviceId)
+                            || v.name.equals(storedName)
+                            || v.displayName.equals(storedName)
+                            || v.name.startsWith(storedName + " ")
+                            || v.name.endsWith(" " + storedName)
+                            || v.displayName
+                                    .startsWith(storedName + " ")
+                            || v.displayName
+                                    .endsWith(" " + storedName)) {
+                        item = v;
                         id = e.getKey();
                         break;
                     }
+                }
             }
             if (item == null || libVlc == null) {
                 lastError = new CastError(

@@ -28,11 +28,23 @@ import neel.nex.player.modules.host.ModuleHost;
 final class CastUi {
     private CastUi() {}
 
-    static ModuleHost.Palette orDefault(ModuleHost.Palette p) {
+    static ModuleHost.Palette orDefault(Activity a,
+                                         ModuleHost.Palette p) {
         if (p != null) return p;
-        return new ModuleHost.Palette(0xFF121212, 0xFF1E1E1E, 0xFFFFFFFF,
-                0xFFB0B0B0, 0xFF3D8BFD, 0xFF8AB8FF, 0xFF444444,
-                0xFF16304F, 0xFFFFFFFF);
+        // Fallback reads the live theme tokens, in the same order
+        // as HostBridge.palette — the old fixed dark-blue palette
+        // leaked into White and Dimm cast screens/dialogs whenever
+        // the host palette was unavailable.
+        return new ModuleHost.Palette(
+                Themes.color(a, R.attr.nexBg),
+                Themes.color(a, R.attr.nexCard),
+                Themes.color(a, R.attr.nexText),
+                Themes.color(a, R.attr.nexText2),
+                Themes.color(a, R.attr.nexAccent),
+                Themes.color(a, R.attr.nexAccentInk),
+                Themes.color(a, R.attr.nexDivider),
+                Themes.color(a, R.attr.nexAccentSoft),
+                Themes.color(a, R.attr.nexOnAccent));
     }
 
     static int dp(Context a, float v) {

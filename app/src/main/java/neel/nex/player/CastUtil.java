@@ -1,6 +1,7 @@
 package neel.nex.player;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Pure helpers for Cast (2.3.2): the §7 control-gating
  *  matrix and diagnostics redaction. Source resolution and
@@ -80,13 +81,16 @@ final class CastUtil {
 
     /** Strips URI userinfo and secret-looking values so
      *  diagnostics can be copied/pasted safely. */
+    // Hoisted: redact/clean run per diagnostics log line.
+    private static final Pattern USERINFO =
+            Pattern.compile("://\\S+@(?=[^/\\s]*(?:/|\\s|$))");
+    private static final Pattern SECRET_VALUE =
+            Pattern.compile("(?i)(password|passwd|pass|token|secret|key)=[^&\\s]*");
+
     static String redact(String text) {
         if (text == null) return "";
-        String out = text.replaceAll("://\\S+@(?=[^/\\s]*(?:/|\\s|$))",
-                "://***@");
-        out = out.replaceAll(
-                "(?i)(password|passwd|pass|token|secret|key)=[^&\\s]*",
-                "$1=***");
+        String out = USERINFO.matcher(text).replaceAll("://***@");
+        out = SECRET_VALUE.matcher(out).replaceAll("$1=***");
         return out;
     }
 

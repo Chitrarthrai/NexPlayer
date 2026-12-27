@@ -38,6 +38,11 @@ final class LanMedia {
     static final String ERROR_PERMISSION = "Not allowed";
     private static final long PARSED_GRACE_MS = 500;
     private static final String TAG = "NexModules";
+    // Hoisted: kindOf/listable run per discovered entry.
+    private static final java.util.regex.Pattern EXT_CHARS =
+            java.util.regex.Pattern.compile("[a-z0-9]+");
+    private static final java.util.regex.Pattern OCTET =
+            java.util.regex.Pattern.compile("\\d{1,3}");
     private static final String[] IMAGE_EXT = {
             "jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "heif", "tif", "tiff"};
 
@@ -74,7 +79,7 @@ final class LanMedia {
         int dot = last.lastIndexOf('.');
         if (dot < 0 || dot == last.length() - 1) return null;
         String e = last.substring(dot + 1).toLowerCase(Locale.ROOT);
-        return e.length() <= 5 && e.matches("[a-z0-9]+") ? e : null;
+        return e.length() <= 5 && EXT_CHARS.matcher(e).matches() ? e : null;
     }
 
     /** The URI without scheme, authority, query or fragment. */
@@ -143,7 +148,7 @@ final class LanMedia {
         if (p.length != 4) return false;
         int[] o = new int[4];
         for (int i = 0; i < 4; i++) {
-            if (!p[i].matches("\\d{1,3}")) return false;
+            if (!OCTET.matcher(p[i]).matches()) return false;
             o[i] = Integer.parseInt(p[i]);
             if (o[i] > 255) return false;
         }
@@ -214,8 +219,17 @@ final class LanMedia {
                 discoverer.start();
             } else if (servers != null) {
                 for (int i = 0; i < servers.getCount(); i++) {
-                    ModuleHost.LanServer s = toServer(servers.getMediaAt(i));
-                    if (s != null) safeFound(l, s);
+                    // getMediaAt hands over a retained native media;
+                    // release it once read or every re-join of the
+                    // running discovery leaks one per known server.
+                    org.videolan.libvlc.interfaces.IMedia m =
+                            servers.getMediaAt(i);
+                    try {
+                        ModuleHost.LanServer s = toServer(m);
+                        if (s != null) safeFound(l, s);
+                    } finally {
+                        if (m != null) m.release();
+                    }
                 }
             }
         } catch (Throwable t) {
@@ -350,7 +364,10 @@ final class LanMedia {
                     main.postDelayed(done::countDown, PARSED_GRACE_MS);
                 }
             });
-            if (!media.parseAsync(IMedia.Parse.ParseNetwork, 0)) return null;
+            // Native deadline = the caller's own LIST_TIMEOUT_MS
+            // (was 0: preparsing continued past our timeout and
+            // media.release(), holding the UPnP session).
+            if (!media.parseAsync(IMedia.Parse.ParseNetwork, (int) LIST_TIMEOUT_MS)) return null;
             boolean finished = done.await(LIST_TIMEOUT_MS, TimeUnit.MILLISECONDS);
             if (!finished && out.isEmpty()) return null;
             return new ArrayList<>(out);
