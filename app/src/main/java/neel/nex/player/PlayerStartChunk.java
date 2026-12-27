@@ -117,6 +117,11 @@ import java.util.List;
 /** Chunk of PlayerActivity — split for size only; behavior identical to the
  *  original single file. See PlayerActivity for the assembled class. */
 abstract class PlayerStartChunk extends PlayerEngineChunk {
+    /** True once this start attempt has actually reached Playing.
+     *  Gates the legacy password-in-URI retry: that fallback only
+     *  makes sense for a start-up (auth) failure, never for an
+     *  error after playback was already running. */
+    private boolean reachedPlaying;
     // ---- 5.1: module player events (PlayerEventHub) ----
     private PlayerEventHub.Session moduleSession;
     private String moduleSessionUri;
@@ -232,6 +237,11 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
         pendingStart = false;
         pendingErrorRetry = false;
         backgroundPaused = false;
+        // A fresh attempt that has not used the legacy URI retry
+        // has not played yet. (The legacy retry itself re-enters
+        // here with smbLegacyUriRetry set; reachedPlaying is
+        // already false on that path by construction.)
+        if (!smbLegacyUriRetry) reachedPlaying = false;
         returnPositionMs = -1;
         clearReturnFrame();
         handler.removeCallbacks(trackSwitchResume);
@@ -362,6 +372,7 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
             @Override public void onEvent(MediaPlayer.Event event) {
                 switch (event.type) {
                     case MediaPlayer.Event.Playing:
+                        reachedPlaying = true;
                         // First real frames: the start cover may
                         // lift (held cold-start cover: two frames
                         // + fade; otherwise geometry-guarded).
@@ -531,12 +542,25 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                         // minimal set), so this retry reuses it.
                         if (isFinishing() || isDestroyed()) break;
                         clearReturnFrame();
-                        if (!smbLegacyUriRetry && playUri != null
+                        if (!smbLegacyUriRetry && !reachedPlaying
+                                && playUri != null
                                 && playUri.startsWith("smb://")
-                                && smbUser != null && !smbUser.isEmpty()) {
-                            // Bare-URI + credential options failed:
-                            // one retry with the legacy password-
-                            // in-URI form before giving up.
+                                && smbUser != null && !smbUser.isEmpty()
+                                && !playUri.equals(
+                                        SmbClient.stripCredentials(playUri))) {
+                            // Bare-URI + credential options failed
+                            // BEFORE playback ever started: one
+                            // retry with the legacy password-in-URI
+                            // form before giving up. An error after
+                            // Playing (codec, network drop, …) must
+                            // never restart with the password in the
+                            // URI — libVLC logs that form on every
+                            // open — and a playUri carrying no
+                            // userinfo (e.g. a username containing
+                            // '@', see SmbUriChunk.playUri) must not
+                            // retry either: the retry drops the
+                            // credential options, so it would be a
+                            // guest attempt, not a legacy one.
                             smbLegacyUriRetry = true;
                             seekedToResume = false;
                             prefTracksApplied = false;
@@ -575,8 +599,8 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
         // proven), plus the global --smb-user/--smb-pwd engine
         // options. Password-in-URI userinfo is deprecated in
         // libVLC 3.7.8 and logged on every open; it survives
-        // only as the one EncounteredError fallback retry
-        // (smbLegacyUriRetry), so a server that somehow needs
+        // only as the one pre-Playing EncounteredError fallback
+        // retry (smbLegacyUriRetry), so a server that somehow needs
         // it still plays. playUri itself is unchanged (history
         // key, retry checks).
         String mediaUriText = playUri;

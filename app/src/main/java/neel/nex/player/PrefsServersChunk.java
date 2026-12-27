@@ -100,7 +100,16 @@ abstract class PrefsServersChunk extends PrefsFavoritesChunk {
         writeServers(kept);
         if (adding) {
             DataWipe.noteLoginSaved(host);
-            SecUtil.recordNetworkIdentity(appCtx, host);
+            // Deliberately NO network-identity recording here:
+            // saving a login is not proof the user connected on
+            // this network. Callers include pre-verification
+            // sign-in dialogs and the automatic onResume share
+            // re-listing (BrowserSignInChunk), whose success
+            // re-save would otherwise silently trust whatever
+            // network the phone happens to be on now and defeat
+            // the auto-auth gate (SecUtil.trustedForAutoAuth).
+            // Identity is recorded only at explicit user-connect
+            // sites (setup open, Continue tap).
         }
     }
 
