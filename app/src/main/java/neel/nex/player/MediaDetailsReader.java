@@ -32,9 +32,13 @@ final class MediaDetailsReader {
 
     /** A local absolute path with no ".." segment, or a login-, query-
      *  and fragment-free smb:// URI whose host is in {@code knownHosts}
-     *  (normalized, see {@link #knownHosts}). */
-    static boolean acceptable(String uri, Set<String> knownHosts) {
+     *  (normalized, see {@link #knownHosts}). With hidden-folder
+     *  privacy on, a dot-folder path is refused too: the Home/list
+     *  gate must not be bypassable by a module probing a guessed
+     *  hidden path for existence, size or tracks. */
+    static boolean acceptable(String uri, Set<String> knownHosts, boolean hiddenPrivate) {
         if (uri == null || uri.isEmpty()) return false;
+        if (hiddenPrivate && HiddenPaths.isHidden(uri)) return false;
         if (uri.startsWith("/")) {
             for (String seg : uri.split("/")) if (seg.equals("..")) return false;
             return true;
@@ -123,7 +127,8 @@ final class MediaDetailsReader {
         final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
         final int gen = newGeneration(moduleId);
         Prefs prefs = new Prefs(app);
-        if (!acceptable(uri, knownHosts(prefs.savedHosts(), prefs.cachedServers()))) {
+        if (!acceptable(uri, knownHosts(prefs.savedHosts(), prefs.cachedServers()),
+                prefs.hiddenFoldersPrivate())) {
             deliver(moduleId, gen, cb, null, ERROR_CANT_READ);
             return;
         }
@@ -145,7 +150,15 @@ final class MediaDetailsReader {
                 String user = "", pass = "";
                 long size = 0;
                 if (uri.startsWith("smb://")) {
-                    String[] creds = prefs.credsFor(SmbClient.hostOf(uri));
+                    // Home-network gate (same as Home Continue): a
+                    // module read is automatic, so the saved login
+                    // is added only on the network where the user
+                    // last connected to this server. Elsewhere the
+                    // read proceeds as guest — a public share still
+                    // reads, a private one simply can't.
+                    String[] creds = SecUtil.trustedForAutoAuth(
+                            app, SmbClient.hostOf(uri))
+                            ? prefs.credsFor(SmbClient.hostOf(uri)) : null;
                     if (creds != null) { user = creds[0]; pass = creds[1]; }
                     try { size = new SmbClient(app).openFile(uri, user, pass).length(); }
                     catch (Throwable ignored) {}

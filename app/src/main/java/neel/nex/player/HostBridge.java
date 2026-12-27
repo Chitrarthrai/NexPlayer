@@ -458,6 +458,10 @@ public final class HostBridge implements ModuleHost {
         if (!permissions.contains(MediaDetailsReader.PERMISSION)) return null;
         PlayerActivity p = playerOf(activity);
         if (p == null || p.player == null) return null;
+        // Same hidden-folder privacy gate as readMediaDetails: this
+        // path bypasses MediaDetailsReader.acceptable, so check here.
+        if (new Prefs(activity).hiddenFoldersPrivate()
+                && HiddenPaths.isHidden(p.playUri)) return null;
         try {
             org.videolan.libvlc.interfaces.IMedia m = p.player.getMedia();
             if (m == null) return null;
@@ -641,6 +645,13 @@ public final class HostBridge implements ModuleHost {
     @Override public SmbLogin smbLogin(Context context, String host) {
         if (context == null || host == null || host.isEmpty()
                 || !permissions.contains("smb-login")) return null;
+        // Home-network gate (same as Home Continue): handing a
+        // module the saved login is automatic credential use, so
+        // it happens only on the network where the user last
+        // connected to this server. Elsewhere (or identity
+        // unknown) the module gets no login until the user
+        // connects to the server themselves on this network.
+        if (!SecUtil.trustedForAutoAuth(context, host)) return null;
         try {
             String[] creds = new Prefs(context).credsFor(host);
             if (creds == null || creds[0] == null || creds[0].isEmpty())

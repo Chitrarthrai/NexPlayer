@@ -71,10 +71,11 @@ public class NexPlayerApp extends Application {
         // choice (Stock default). No-op when already correct;
         // heals drift after app updates. Modules/data untouched.
         AppIcons.reconcile(this);
-        // ANR prewarm: shared LibVLC creation + first-run
-        // fontconfig database build off the main thread, so
-        // first video playback does not stall 18.7 s in
-        // freetype (26 Dec 2026 log). No-op after first run.
+        // ANR prewarm: shared LibVLC creation + fontconfig
+        // database build off the main thread, so first video
+        // playback does not stall 18.7 s in freetype (26 Dec
+        // 2026 log). Version-stamped: re-runs once after an
+        // app update, no-op when the stamp is current.
         SharedLibVlc.prewarmAsync(this);
     }
 

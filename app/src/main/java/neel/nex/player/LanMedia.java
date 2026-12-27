@@ -158,6 +158,18 @@ final class LanMedia {
                 || (o[0] == 169 && o[1] == 254);
     }
 
+    /** A sub-entry a server may list into the browser/player: the
+     *  same private-IP validation as a server root (TV DlnaClient),
+     *  and never an .apk — by URI path or by title, since the phone
+     *  keys its install prompt off the row name. A malicious LAN
+     *  server must not list public http/smb/file or .apk entries
+     *  into playback/install flows. */
+    static boolean entryAllowed(String title, String uri) {
+        if (!listable(uri)) return false;
+        if ("apk".equals(ext(path(uri)))) return false;
+        return title == null || !title.trim().toLowerCase(Locale.ROOT).endsWith(".apk");
+    }
+
     private static boolean empty(String s) { return s == null || s.trim().isEmpty(); }
 
     // ---- runtime (libVLC, Android) ----
@@ -390,6 +402,7 @@ final class LanMedia {
             boolean dir = m.getType() == IMedia.Type.Directory;
             String title = m.getMeta(IMedia.Meta.Title);
             if (empty(title)) title = Uri.decode(u.getLastPathSegment() == null ? uri : u.getLastPathSegment());
+            if (!entryAllowed(title, uri)) return null;
             String kind = kindOf(dir, title, uri, m.getMeta(IMedia.Meta.Artist), m.getMeta(IMedia.Meta.Album));
             return new ModuleHost.LanEntry(title.trim(), uri, kind, 0, 0);
         } catch (Throwable t) {
