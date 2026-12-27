@@ -24,23 +24,40 @@ import neel.nex.player.modules.host.NexModule;
  *  module can restore files and reinstalling sees them again. */
 public final class VaultModule implements NexModule {
     private ModuleHost host;
-    private VaultScreen screen;
+    /** Weak: the module instance outlives its screen (host
+     *  LOADED map), so a strong screen would hold the dead
+     *  Activity + view tree until the next open. The root
+     *  view's tag keeps the screen alive exactly as long as
+     *  its Activity does. */
+    private java.lang.ref.WeakReference<VaultScreen> screenRef;
+    private VaultScreen screen() {
+        return screenRef == null ? null : screenRef.get();
+    }
 
     public VaultModule() {}
 
     @Override public void onLoad(ModuleHost host) { this.host = host; }
 
     @Override public View createScreen(Activity activity) {
-        screen = new VaultScreen(activity, host);
-        return screen.buildView();
+        VaultScreen screen = new VaultScreen(activity, host);
+        screenRef = new java.lang.ref.WeakReference<>(screen);
+        View root = screen.buildView();
+        root.setTag(screen);
+        return root;
     }
-    @Override public void onScreenResume() { if (screen != null) screen.onResume(); }
-    @Override public void onScreenPause() { if (screen != null) screen.onPause(); }
+    @Override public void onScreenResume() {
+        VaultScreen s = screen(); if (s != null) s.onResume();
+    }
+    @Override public void onScreenPause() {
+        VaultScreen s = screen(); if (s != null) s.onPause();
+    }
     @Override public boolean onBackPressed() {
-        return screen != null && screen.onBackPressed();
+        VaultScreen s = screen();
+        return s != null && s.onBackPressed();
     }
     @Override public void onActivityResult(int req, int res, Intent data) {
-        if (screen != null) screen.onActivityResult(req, res, data);
+        VaultScreen s = screen();
+        if (s != null) s.onActivityResult(req, res, data);
     }
 
     @Override public String itemMenuLabel() { return "Hide in Vault"; }

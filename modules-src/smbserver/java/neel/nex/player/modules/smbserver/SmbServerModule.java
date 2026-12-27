@@ -24,7 +24,15 @@ public final class SmbServerModule implements NexModule {
     static final String SERVER_NAME = "NEXPLAYER";
 
     private ModuleHost host;
-    private SmbScreen screen;
+    /** Weak: the module instance outlives its screen (host
+     *  LOADED map), so a strong screen would hold the dead
+     *  Activity + view tree until the next open. The root
+     *  view's tag keeps the screen alive exactly as long as
+     *  its Activity does. */
+    private java.lang.ref.WeakReference<SmbScreen> screenRef;
+    private SmbScreen screen() {
+        return screenRef == null ? null : screenRef.get();
+    }
 
     // Live runtime (process-wide: survives screen close while the
     // host foreground service keeps the process alive).
@@ -39,14 +47,22 @@ public final class SmbServerModule implements NexModule {
 
     @Override public View createScreen(Activity activity) {
         appContext = activity.getApplicationContext();
-        screen = new SmbScreen(activity, host, this);
-        return screen.buildView();
+        SmbScreen screen = new SmbScreen(activity, host, this);
+        screenRef = new java.lang.ref.WeakReference<>(screen);
+        View root = screen.buildView();
+        root.setTag(screen);
+        return root;
     }
-    @Override public void onScreenResume() { if (screen != null) screen.onResume(); }
-    @Override public void onScreenPause() { if (screen != null) screen.onPause(); }
+    @Override public void onScreenResume() {
+        SmbScreen s = screen(); if (s != null) s.onResume();
+    }
+    @Override public void onScreenPause() {
+        SmbScreen s = screen(); if (s != null) s.onPause();
+    }
     @Override public boolean onBackPressed() { return false; }
     @Override public void onActivityResult(int req, int res, Intent data) {
-        if (screen != null) screen.onActivityResult(req, res, data);
+        SmbScreen s = screen();
+        if (s != null) s.onActivityResult(req, res, data);
     }
 
     @Override public String itemMenuLabel() { return null; }
@@ -120,7 +136,8 @@ public final class SmbServerModule implements NexModule {
                     }
                     stopServerOnly();
                     statusNote = "Stopped (" + reason + ")";
-                    if (screen != null) screen.refreshSoon();
+                    SmbScreen s = screen();
+                    if (s != null) s.refreshSoon();
                 });
         if (!fg) {
             stopServerOnly();

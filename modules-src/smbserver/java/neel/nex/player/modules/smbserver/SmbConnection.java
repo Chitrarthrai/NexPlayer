@@ -23,6 +23,10 @@ final class SmbConnection implements Runnable {
     private int dialect;
     private int creditBalance = 1;
     private volatile boolean open = true;
+    /** Sessions this connection created/used. Only the run()
+     *  thread touches it (processSegment runs there). */
+    private final java.util.Set<Long> mySessions =
+            new java.util.HashSet<>();
 
     SmbConnection(SmbState state, Socket socket) {
         this.state = state;
@@ -54,6 +58,13 @@ final class SmbConnection implements Runnable {
             // Client went away / idle timeout / malformed stream:
             // drop the connection, sessions die with it below.
         } finally {
+            // Abrupt disconnect (no LOGOFF) must not leave the
+            // session, its trees, open handles (RAF fds) and
+            // byte-range locks behind until server stop —
+            // reconnects would pile them up. dropSession is a
+            // no-op for a session already logged off.
+            for (Long id : mySessions) state.dropSession(id);
+            mySessions.clear();
             close();
         }
     }
@@ -263,7 +274,10 @@ final class SmbConnection implements Runnable {
             lastTree = null;
             return r;
         }
-        if (session != null) lastSession = session;
+        if (session != null) {
+            lastSession = session;
+            mySessions.add(session.id);
+        }
         if (tree != null) lastTree = tree;
         if (command == Smb2.CMD_TREE_DISCONNECT) lastTree = null;
         return buildSegment(seg, resp, respSessionId, respTreeId, session);

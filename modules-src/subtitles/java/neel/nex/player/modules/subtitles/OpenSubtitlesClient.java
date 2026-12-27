@@ -100,12 +100,19 @@ final class OpenSubtitlesClient {
         return c;
     }
 
+    /** Reads and closes the stream. Capped: a broken/hostile
+     *  answer must not grow memory without bound (the JSON
+     *  parse then fails honestly on the truncated text). */
     private static String readAll(InputStream in) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        try (InputStream stream = in) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = stream.read(buf)) > 0
+                    && out.size() < 2 * 1024 * 1024)
+                out.write(buf, 0, n);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
     }
 
     private static void writeJson(HttpURLConnection c, JSONObject body) throws IOException {
@@ -122,8 +129,9 @@ final class OpenSubtitlesClient {
             throw new ApiException(0, "No API key saved. Add one in the module's settings.");
         if (!validKey(secrets.apiKey()))
             throw new ApiException(0, "The saved API key has characters that aren't allowed. Paste it again in the module's settings.");
+        HttpURLConnection c = null;
         try {
-            HttpURLConnection c = open(path, method);
+            c = open(path, method);
             if (body != null) writeJson(c, body);
             int code = c.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
@@ -143,17 +151,20 @@ final class OpenSubtitlesClient {
             throw new ApiException(0, "OpenSubtitles sent an unexpected answer");
         } catch (RuntimeException e) {
             throw new ApiException(0, "OpenSubtitles request failed");
+        } finally {
+            if (c != null) c.disconnect();
         }
     }
 
     /** Logs in when a username and password are saved; keeps the token. */
     void login() throws ApiException {
         if (secrets.username().isEmpty() || secrets.password().isEmpty()) return;
+        HttpURLConnection c = null;
         try {
             JSONObject body = new JSONObject();
             body.put("username", secrets.username());
             body.put("password", secrets.password());
-            HttpURLConnection c = open("/login", "POST");
+            c = open("/login", "POST");
             writeJson(c, body);
             int code = c.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
@@ -167,6 +178,8 @@ final class OpenSubtitlesClient {
             throw new ApiException(0, "OpenSubtitles sent an unexpected answer");
         } catch (RuntimeException e) {
             throw new ApiException(0, "OpenSubtitles login failed");
+        } finally {
+            if (c != null) c.disconnect();
         }
     }
 
@@ -219,7 +232,9 @@ final class OpenSubtitlesClient {
             // The link comes from the server: HTTPS only.
             if (!"https".equalsIgnoreCase(url.getProtocol()))
                 throw new ApiException(0, "Refused a non-HTTPS subtitle link");
-            HttpURLConnection c = (HttpURLConnection) url.openConnection();
+            HttpURLConnection c = null;
+            try {
+            c = (HttpURLConnection) url.openConnection();
             c.setInstanceFollowRedirects(true);
             c.setConnectTimeout(15000);
             c.setReadTimeout(60000);
@@ -248,6 +263,9 @@ final class OpenSubtitlesClient {
                     name.isEmpty() ? "subtitle-" + r.fileId + ".srt" : name));
             try (FileOutputStream fos = new FileOutputStream(dest)) { fos.write(bytes); }
             return dest;
+            } finally {
+                if (c != null) c.disconnect();
+            }
         } catch (IOException e) {
             throw new ApiException(0, "No connection to OpenSubtitles");
         } catch (RuntimeException e) {
