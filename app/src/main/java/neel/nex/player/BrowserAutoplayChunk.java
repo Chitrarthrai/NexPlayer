@@ -1,20 +1,8 @@
 package neel.nex.player;
 
 import android.app.AlertDialog;
-import android.content.DialogInterface;
-import android.text.InputType;
-import android.view.Gravity;
-import android.view.KeyEvent;
 import android.view.View;
-import android.view.WindowManager;
-import android.view.inputmethod.EditorInfo;
-import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.Toast;
-import android.widget.CompoundButton;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -275,189 +263,36 @@ abstract class BrowserAutoplayChunk extends BrowserPickChunk {
         }).start();
     }
 
-    /** Ask for a server's username/password, then list its shares with them. */
-    /** v2.5.6: share-name dialog — shown when a server answered but
-     *  listed no shares and no share name is saved for it. The name
-     *  the user types is saved (Prefs.setShareName) and the listing
-     *  retries with it, so it is typed once, never guessed. Cancel
-     *  leaves the error on screen; it never loops by itself. */
-    protected void askShareNameForServer(final String host) {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        DialogInputs.padDialog(layout);
-        final EditText etShare = new EditText(this);
-        DialogInputs.style(etShare);
-        etShare.setHint(R.string.browser_share_name_hint);
-        etShare.setSingleLine(true);
-        etShare.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        String savedShare = new Prefs(this).shareFor(host);
-        if (savedShare != null && !savedShare.isEmpty()) etShare.setText(savedShare);
-        TextView hint = new TextView(this);
-        hint.setText(R.string.browser_share_name_note);
-        hint.setTextSize(13);
-        DialogInputs.topMargin(hint, 10);
-        layout.addView(etShare);
-        layout.addView(hint);
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.browser_open_share_title, host))
-                .setView(layout)
-                .setPositiveButton(R.string.browser_open, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int which) {
-                        String share = etShare.getText().toString().trim();
-                        if (share.isEmpty()) return;
-                        new Prefs(selfBrowserActivity()).setShareName(host, share);
-                        loadShares(host);
-                    }
-                })
-                .setNegativeButton(R.string.browser_cancel, null)
-                .show();
-        etShare.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-                if (actionId == EditorInfo.IME_ACTION_DONE
-                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
-                            && event.getAction() == KeyEvent.ACTION_DOWN)) {
-                    android.widget.Button positive =
-                            dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                    if (positive != null) positive.performClick();
-                    return true;
-                }
-                return false;
-            }
-        });
-        android.view.Window win = dialog.getWindow();
-        if (win != null) {
-            win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
-            WindowManager.LayoutParams lp = win.getAttributes();
-            lp.gravity = Gravity.TOP;
-            lp.y = (int) (24 * getResources().getDisplayMetrics().density);
-            win.setAttributes(lp);
-        }
-    }
-
     protected void askCredentialsForServer(final String host) {
         sharesHost = host;
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        DialogInputs.padDialog(layout);
-        final EditText etUser = new EditText(this);
-        DialogInputs.style(etUser);
-        etUser.setHint(R.string.browser_username);
-        // v1-tv4 (TV keyboard, photo 8334): Enter must act as NEXT, not
-        // a newline. The fields were multi-line by default, so the TV
-        // on-screen keyboard's return key inserted a new line instead
-        // of moving on. Username Enter -> Password field.
-        etUser.setSingleLine(true);
-        etUser.setImeOptions(EditorInfo.IME_ACTION_NEXT);
-        final EditText etPass = new EditText(this);
-        DialogInputs.style(etPass);
-        DialogInputs.topMargin(etPass, 12);
-        etPass.setHint(R.string.browser_password);
-        // Password Enter -> Connect (via the editor-action listener
-        // below, which clicks the dialog's positive button).
-        // 4.1 bug 3: setSingleLine(true) must come FIRST — it swaps
-        // in the single-line transformation and silently dropped
-        // the password masking set just before it, so the password
-        // showed in plain text until "Show password" was toggled.
-        etPass.setSingleLine(true);
-        etPass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        etPass.setTransformationMethod(
-                android.text.method.PasswordTransformationMethod.getInstance());
-        etPass.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        // v9: "Show password" toggle + hint — the router password
-        // contains : % ) characters that are easy to mistype blind, and
-        // a single wrong character is an "Access denied" with no other
-        // clue. The password is still read untrimmed (see below).
-        final CheckBox cbShow = new CheckBox(this);
-        cbShow.setText(R.string.browser_show_password);
-        cbShow.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                int selStart = etPass.getSelectionStart();
-                int selEnd = etPass.getSelectionEnd();
-                etPass.setInputType(InputType.TYPE_CLASS_TEXT | (isChecked
-                        ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                        : InputType.TYPE_TEXT_VARIATION_PASSWORD));
-                etPass.setTransformationMethod(isChecked
-                        ? android.text.method.HideReturnsTransformationMethod.getInstance()
-                        : android.text.method.PasswordTransformationMethod.getInstance());
-                int len = etPass.getText().length();
-                etPass.setSelection(Math.max(0, Math.min(selStart, len)),
-                        Math.max(0, Math.min(selEnd, len)));
-            }
-        });
-        TextView hint = new TextView(this);
-        // v1-tv4: generic wording — the old hint named "your router's
-        // USB Sharing panel", which is specific to the author's router and
-        // means nothing for any other server.
-        hint.setText(R.string.browser_password_note);
-        hint.setTextSize(13);
-        DialogInputs.topMargin(hint, 8);
-        // 5.3: unticked = this session only (SessionLogins).
-        final CheckBox cbRemember = new CheckBox(this);
-        cbRemember.setText(R.string.smb_remember_password);
-        cbRemember.setChecked(!SessionLogins.sessionOnly(host));
-        layout.addView(etUser);
-        layout.addView(etPass);
-        layout.addView(cbShow);
-        layout.addView(cbRemember);
-        layout.addView(hint);
-        // v1-tv4: generic wording — "(your router has a fixed one)"
-        // is specific to the author's router; other servers have no fixed
-        // router username, so the dialog must not say that.
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.browser_sign_in_title, host))
-                .setMessage(R.string.browser_sign_in_msg)
-                .setView(layout)
-                .setPositiveButton(R.string.browser_connect, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int which) {
-                        smbUser = etUser.getText().toString().trim();
-                        smbPass = etPass.getText().toString(); // never trim a password
+        // One shared designed sign-in dialog (DialogInputs);
+        // this caller keeps only its semantics: remember the
+        // login now, then open shares/folder with it.
+        AlertDialog dialog = DialogInputs.signInDialog(this, host, null, false,
+                new DialogInputs.SignInCallback() {
+                    @Override public void onConnect(String user, String pass,
+                                                    boolean remember) {
+                        // Answered: the forget marker never asks again.
+                        DataWipe.clearForgotten(host);
+                        smbUser = user;
+                        smbPass = pass; // never trimmed (helper)
                         credGen = DataWipe.generation();
-                        SessionLogins.setRemember(host, cbRemember.isChecked());
-                        // v12: remember the login NOW (see SmbSetupActivity).
+                        SessionLogins.setRemember(host, remember);
                         if (!smbUser.isEmpty()) {
-                            new Prefs(selfBrowserActivity()).saveServer(host, "", smbUser, smbPass);
+                            new Prefs(selfBrowserActivity())
+                                    .saveServer(host, "", smbUser, smbPass);
                         }
                         openAfterSignIn(host);
                     }
-                })
-                .setNegativeButton(R.string.browser_guest, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int which) {
+                    @Override public void onGuest() {
+                        DataWipe.clearForgotten(host);
                         smbUser = "";
                         smbPass = "";
                         credGen = DataWipe.generation();
                         openAfterSignIn(host);
                     }
-                })
-                .show();
+                });
         SecUtil.guardSensitiveWindow(dialog.getWindow());
-        // v1-tv4: Password Enter -> Connect. The editor-action listener
-        // clicks the dialog's positive button, running exactly the
-        // same code as tapping CONNECT.
-        etPass.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-                if (actionId == EditorInfo.IME_ACTION_DONE
-                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
-                            && event.getAction() == KeyEvent.ACTION_DOWN)) {
-                    android.widget.Button positive =
-                            dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                    if (positive != null) positive.performClick();
-                    return true;
-                }
-                return false;
-            }
-        });
-        // v1-tv4: keep the dialog usable with the keyboard open — the
-        // on-screen keyboard used to COVER the GUEST/CONNECT buttons
-        // (photo 8328). Anchor the dialog to the top of the screen and
-        // let the window pan, so the buttons stay above the keyboard.
-        android.view.Window win = dialog.getWindow();
-        if (win != null) {
-            win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
-            WindowManager.LayoutParams lp = win.getAttributes();
-            lp.gravity = Gravity.TOP;
-            lp.y = (int) (24 * getResources().getDisplayMetrics().density);
-            win.setAttributes(lp);
-        }
     }
 
     /** After sign-in (or Guest): open the server's shares when we are

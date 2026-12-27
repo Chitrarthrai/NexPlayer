@@ -77,6 +77,34 @@ public class ThumbnailLoader {
      *  duplicate binds of one file into a single load (mirrors
      *  ApkIconLoader.PENDING). */
     private static final Map<String, List<Waiter>> PENDING = new HashMap<>();
+    /** Negative cache (3.7.8 preparsing audit, 26 Dec 2026):
+     *  "uri|user" -> failure time for loads that produced
+     *  no frame. Without it, every
+     *  rebind of such a row re-ran the full libVLC metadata
+     *  parse (serialized, up to 8 s) AND re-downloaded the
+     *  6 MB SMB head chunk — scrolling a folder of episodes
+     *  whose headers sit at the end of the file repeated that
+     *  work forever. In-memory only, 10-minute TTL (a server
+     *  coming back or a login fix retries soon after), capped;
+     *  a success or a host purge/clear drops the entry. */
+    static final long FAIL_TTL_MS = 10 * 60 * 1000L;
+    private static final Map<String, Long> FAIL_CACHE =
+            Collections.synchronizedMap(new LinkedHashMap<String, Long>(64, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, Long> e) {
+                    return size() > 512;
+                }
+            });
+
+    static boolean recentlyFailed(String key, long nowMs) {
+        Long at = FAIL_CACHE.get(key);
+        if (at == null) return false;
+        if (nowMs - at < FAIL_TTL_MS) return true;
+        FAIL_CACHE.remove(key);
+        return false;
+    }
+
+    static void noteLoadFailure(String key, long nowMs) { FAIL_CACHE.put(key, nowMs); }
+    static void noteLoadSuccess(String key) { FAIL_CACHE.remove(key); }
     private static final java.util.concurrent.atomic.AtomicBoolean MIGRATED = new java.util.concurrent.atomic.AtomicBoolean();
 
     private static final class Waiter {
@@ -132,6 +160,12 @@ public class ThumbnailLoader {
                 if (DataWipe.keyMatchesHosts(it.next(), normalizedHosts)) it.remove();
             }
         }
+        synchronized (FAIL_CACHE) {
+            java.util.Iterator<String> it = FAIL_CACHE.keySet().iterator();
+            while (it.hasNext()) {
+                if (DataWipe.keyMatchesHosts(it.next(), normalizedHosts)) it.remove();
+            }
+        }
     }
 
     /** 4.5.0: Settings > Clear cache — memory side. Waiting rows
@@ -141,6 +175,7 @@ public class ThumbnailLoader {
         if (mem != null) mem.evictAll();
         resolutionCache.clear();
         synchronized (PENDING) { PENDING.clear(); }
+        FAIL_CACHE.clear();
     }
 
     /** Resolution label for a URI, or null when not known (yet). */
@@ -211,12 +246,16 @@ public class ThumbnailLoader {
      *  scrolling a folder re-parsed every episode, every time, and
      *  the parses queued behind each other. The badge value is
      *  identical either way: same label, same sidecar. */
-    private Bitmap loadBackground(MediaItem item, String user, String pass, long gen) {
+    private Bitmap loadBackground(MediaItem item, String user, String pass, long gen,
+                                  java.util.function.BooleanSupplier stillWanted) {
         if (item.isSmb) {
             if (resolutionFor(item.uri) == null && !DataWipe.isStale(item.uri, gen)) {
                 readResolutionSidecar(diskFile(cacheKeyFor(item)), item.uri);
             }
-            if (resolutionFor(item.uri) == null) {
+            // Scrolled away while queued behind other parses:
+            // do not spend a serialized metadata parse on a row
+            // nobody is looking at (26 Dec preparsing audit).
+            if (resolutionFor(item.uri) == null && stillWanted.getAsBoolean()) {
                 try {
                     int[] dims = VlcSmb.videoDimensions(appCtx, item.uri, user, pass);
                     if (dims != null && !DataWipe.isStale(item.uri, gen)) {
@@ -225,6 +264,7 @@ public class ThumbnailLoader {
                 } catch (Exception ignored) {}
             }
         }
+        if (!stillWanted.getAsBoolean()) return null;
         return generate(item, user, pass, gen);
     }
 
@@ -354,7 +394,33 @@ public class ThumbnailLoader {
                     removePending(key, waiters);
                     return;
                 }
-                final Bitmap bmp = loadBackground(item, user, pass, gen);
+                Bitmap loaded = null;
+                try {
+                    loaded = recentlyFailed(key, System.currentTimeMillis())
+                            ? null
+                            : loadBackground(item, user, pass, gen,
+                                    () -> anyWanted(waiters));
+                } catch (Throwable t) {
+                    // An Error escaping here used to kill the pool
+                    // thread with this key still in PENDING: every
+                    // later bind coalesced into the dead waiter
+                    // list and the row never loaded again.
+                    loaded = null;
+                }
+                final Bitmap bmp = loaded;
+                // Negative-cache only a genuine failure: a row
+                // scrolled away mid-load or a forgotten host must
+                // retry on its next bind, not wait out the TTL.
+                // A known resolution alone is not success: the
+                // frame download is the expensive repeat, and it
+                // is what the TTL suppresses (the badge still
+                // delivers via resolutionFor below).
+                if (bmp != null) {
+                    noteLoadSuccess(key);
+                } else if (anyWanted(waiters)
+                        && !DataWipe.isStale(item.uri, gen)) {
+                    noteLoadFailure(key, System.currentTimeMillis());
+                }
                 // 4.5.0: forgotten/cleared while loading — never
                 // re-cache or show the stale frame/badge.
                 final boolean stale = DataWipe.isStale(item.uri, gen);
@@ -364,6 +430,7 @@ public class ThumbnailLoader {
                 MAIN.post(new Runnable() {
                     @Override public void run() {
                         for (Waiter w : waiters) {
+                          try {
                             if (!w.stillWanted()) continue;
                             ImageView v = w.view.get();
                             if (bmp != null) {
@@ -385,6 +452,11 @@ public class ThumbnailLoader {
                             }
                             // bmp == null and no resolution: keep the
                             // placeholder. Never a black box.
+                          } catch (Throwable ignored) {
+                            // One recycled row's delivery must not
+                            // crash the main thread or starve the
+                            // remaining waiters.
+                          }
                         }
                     }
                 });
@@ -490,15 +562,17 @@ public class ThumbnailLoader {
                 // frame must not be written back to the disk cache.
                 if (DataWipe.isStale(item.uri, gen)) return scaled;
                 pruneDiskCache();
-                FileOutputStream fos = new FileOutputStream(disk);
-                scaled.compress(Bitmap.CompressFormat.JPEG, 70, fos);
-                fos.close();
+                try (FileOutputStream fos = new FileOutputStream(disk)) {
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 70, fos);
+                }
                 return scaled;
             } finally {
                 try { r.release(); } catch (Exception ignored) {}
                 if (tmp != null) tmp.delete();
             }
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
+            // Includes OutOfMemoryError from frame decode/scale:
+            // a thumbnail is never worth crashing the browser.
             return null;
         }
     }

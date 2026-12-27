@@ -10,6 +10,7 @@ public class WelcomeActivity extends ThemedActivity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_welcome);
+        AppIcons.showCurrentRound(findViewById(R.id.welcomeIcon));
         findViewById(R.id.btnContinue).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivity(new Intent(WelcomeActivity.this, PermissionsActivity.class));

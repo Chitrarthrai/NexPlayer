@@ -25,12 +25,26 @@ abstract class PrefsSettingsChunk extends PrefsKeysChunk {
     public String smbSigningMode() {
         return SmbSigning.normalize(safeString(sp, KEY_SMB_SIGNING, SmbSigning.DEFAULT));
     }
-    public void setSmbSigningMode(String v) {
-        sp.edit().putString(KEY_SMB_SIGNING, SmbSigning.normalize(v)).apply();
+    /** Commit, not apply: this is a security choice, so it must
+     *  be on disk before the UI shows it selected — an immediate
+     *  force-stop/power loss must not resurrect Sign Off. */
+    public boolean setSmbSigningMode(String v) {
+        return sp.edit().putString(KEY_SMB_SIGNING,
+                SmbSigning.normalize(v)).commit();
     }
 
     public String theme() { return safeString(sp, KEY_THEME, "white"); }
     public void setTheme(String v) { sp.edit().putString(KEY_THEME, v).apply(); }
+
+    /** User-chosen launcher/in-app icon. Unknown values normalize
+     *  to Stock, never to a missing alias. Commit on set: Apply
+     *  restarts the process immediately after. */
+    public String appIcon() {
+        return AppIcons.normalize(safeString(sp, KEY_APP_ICON, AppIcons.STOCK));
+    }
+    public boolean setAppIcon(String v) {
+        return sp.edit().putString(KEY_APP_ICON, AppIcons.normalize(v)).commit();
+    }
     public boolean isDimm() { return "dimm".equals(theme()); }
 
     public String hwAccel() { return safeString(sp, KEY_HW, "full"); }

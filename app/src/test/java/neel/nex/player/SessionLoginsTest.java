@@ -55,7 +55,15 @@ public class SessionLoginsTest {
     }
 
     @Test public void dialogsHaveCheckbox() throws Exception {
-        assertTrue(NetworkRowsGuardTest.src("BrowserAutoplayChunk.java").contains("R.string.smb_remember_password"));
-        assertTrue(NetworkRowsGuardTest.src("SmbSetupCredsChunk.java").contains("R.string.smb_remember_password"));
+        // 26 Dec 2026: both sign-in entry points share the one
+        // DialogInputs dialog, which carries the Remember
+        // checkbox (default from SessionLogins) for both.
+        assertTrue(NetworkRowsGuardTest.src("BrowserAutoplayChunk.java")
+                .contains("DialogInputs.signInDialog"));
+        assertTrue(NetworkRowsGuardTest.src("SmbSetupCredsChunk.java")
+                .contains("DialogInputs.signInDialog"));
+        String d = NetworkRowsGuardTest.src("DialogInputs.java");
+        assertTrue(d.contains("R.string.smb_remember_password"));
+        assertTrue(d.contains("SessionLogins.sessionOnly(host)"));
     }
 }

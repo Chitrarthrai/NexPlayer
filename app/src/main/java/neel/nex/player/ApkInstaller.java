@@ -289,14 +289,14 @@ public class ApkInstaller  extends ApkPromptChunk {
             if (uri == null) return null;
             OutputStream out = resolver.openOutputStream(uri);
             if (out == null) return null;
-            FileInputStream in = new FileInputStream(apkFile);
-            try {
+            // try-with-resources: out closes even when opening
+            // the input fails, and both close even if one
+            // close() throws.
+            try (OutputStream o = out;
+                 FileInputStream in = new FileInputStream(apkFile)) {
                 byte[] buf = new byte[DOWNLOAD_BUFFER_SIZE];
                 int n;
-                while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
-            } finally {
-                in.close();
-                out.close();
+                while ((n = in.read(buf)) >= 0) o.write(buf, 0, n);
             }
             return uri;
         } catch (Exception e) {

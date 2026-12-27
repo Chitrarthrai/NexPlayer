@@ -152,6 +152,14 @@ abstract class PlayerLifecycleChunk extends PlayerReturnChunk {
             // A new item opened while backgrounded (onNewIntent).
             pendingStart = false;
             startPlayback(forceSmb1, true);
+        } else if (castMode != null) {
+            // Cast playback kept playing on the TV while away;
+            // no return frame, no paused preview, no
+            // auto-resume games. Load the engine snapshot
+            // and render it (6.0.2): a pause/resume from the
+            // notification while away animates the icon to
+            // the truth on return, never a static stale one.
+            castMode.resync();
         } else if (backgroundPaused) {
             setPlayIcon(false);
             showReturnFrame();
@@ -164,7 +172,7 @@ abstract class PlayerLifecycleChunk extends PlayerReturnChunk {
             // (e.g. a dialog): surface restore only, no seek/pause.
             scheduleReturnRedraw(0);
         }
-        observeVideoSurface();
+        if (castMode == null) observeVideoSurface();
         if (pendingErrorMessage != null && !isFinishing() && !isDestroyed()) {
             String msg = pendingErrorMessage;
             pendingErrorMessage = null;
@@ -192,7 +200,7 @@ abstract class PlayerLifecycleChunk extends PlayerReturnChunk {
         // attach/aspect only (no pause/seek/resume), paused means
         // same-position muted preview. Immediate, with the surface
         // callback + bounded retry if the surface is mid-recreate.
-        if (playbackStarted && !backgrounded) {
+        if (playbackStarted && !backgrounded && castMode == null) {
             returnRedrawDone = false;
             returnRedrawAttempts = 0;
             scheduleReturnRedraw(0);
@@ -206,11 +214,20 @@ abstract class PlayerLifecycleChunk extends PlayerReturnChunk {
         // Nothing here may leave audio playing or a timer able to
         // restart playback in the background.
         backgrounded = true;
+        // Cast mode: save position, keep casting (VLC-style);
+        // local pause logic below is inert (no local player).
+        if (castMode != null) castMode.saveNow();
         handler.removeCallbacks(updater);
         handler.removeCallbacks(redrawAfterReturn);
         handler.removeCallbacks(trackSwitchResume);
         handler.removeCallbacks(coalescedSeek);
         handler.removeCallbacks(deferredPlaybackStart);
+        handler.removeCallbacks(aspectReassertRunnable);
+        // First start still waiting for landscape: disarm the
+        // deadline so the return re-asserts orientation and
+        // gets a fresh wait, instead of the safety net firing
+        // instantly on a stale portrait configuration.
+        if (!playbackStarted) deferredStartDeadlineMs = 0;
         handler.removeCallbacks(hideReturnFrameRunnable);
         trackSwitching = false;
         boolean finishing = isFinishing() || isDestroyed();
@@ -306,18 +323,41 @@ abstract class PlayerLifecycleChunk extends PlayerReturnChunk {
         }
         handler.removeCallbacksAndMessages(null);
         sleepRunnable = null;
-        moduleEventsStop(false); // 5.1: before release, while time is readable
-        if (player != null) {
-            try { player.setEventListener(null); } catch (Exception ignored) {}
-            try { player.stop(); } catch (Exception ignored) {}
-            try { player.detachViews(); } catch (Exception ignored) {}
-            try { player.release(); } catch (Exception ignored) {}
-            player = null;
+        // Leaving the player never stops the cast; only the
+        // panel/listener go away. Renderer stays selected.
+        if (castMode != null) {
+            castMode.saveNow();
+            castMode.close();
+            castMode = null;
         }
-        closeExternalPfd();
-        if (libVLC != null) {
-            try { libVLC.release(); } catch (Exception ignored) {}
-            libVLC = null;
+        moduleEventsStop(false); // 5.1: before release, while time is readable
+        // Patch 03 (26 Dec 2026): native stop/release can block for
+        // seconds on SMB/EGL teardown (ANR on exit). Listener +
+        // detach stay synchronous on main; stop/release/libVLC
+        // release run on a background thread with captured refs.
+        final org.videolan.libvlc.MediaPlayer dyingPlayer = player;
+        final org.videolan.libvlc.LibVLC dyingVlc = libVLC;
+        final android.os.ParcelFileDescriptor dyingPfd = externalPfd;
+        player = null;
+        libVLC = null;
+        externalPfd = null;
+        if (dyingPlayer != null) {
+            try { dyingPlayer.setEventListener(null); } catch (Exception ignored) {}
+            try { dyingPlayer.detachViews(); } catch (Exception ignored) {}
+        }
+        if (dyingPlayer != null || dyingVlc != null || dyingPfd != null) {
+            new Thread(() -> {
+                if (dyingPlayer != null) {
+                    try { dyingPlayer.stop(); } catch (Exception ignored) {}
+                    try { dyingPlayer.release(); } catch (Exception ignored) {}
+                }
+                if (dyingPfd != null) {
+                    try { dyingPfd.close(); } catch (Exception ignored) {}
+                }
+                if (dyingVlc != null) {
+                    try { dyingVlc.release(); } catch (Exception ignored) {}
+                }
+            }, "player-teardown").start();
         }
         super.onDestroy();
     }

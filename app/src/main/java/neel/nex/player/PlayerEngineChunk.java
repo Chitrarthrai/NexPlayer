@@ -115,7 +115,15 @@ import java.util.ArrayList;
 /** Chunk of PlayerActivity — split for size only; behavior identical to the
  *  original single file. See PlayerActivity for the assembled class. */
 abstract class PlayerEngineChunk extends PlayerStateChunk {
+    private static volatile int deblockingCached = -1;
     protected static int deblockingValue() {
+        int cached = deblockingCached;
+        if (cached >= 0) return cached;
+        int v = deblockingValueUncached();
+        deblockingCached = v;
+        return v;
+    }
+    private static int deblockingValueUncached() {
         try {
             String cpuinfo = "";
             try {
@@ -263,21 +271,30 @@ abstract class PlayerEngineChunk extends PlayerStateChunk {
         // logger outranks the file logger, and verbose=-1 makes it
         // refuse, so the file logger is the one selected;
         // --log-verbose=3 then sets the file log's own verbosity.
-        if (prefs.verboseLogs()) {
-            options.add("--verbose=-1");
-            options.add("--file-logging");
-            options.add("--logmode=text");
-            options.add("--log-verbose=3");
-            options.add("--logfile=" + new File(getCacheDir(), "vlc.log").getAbsolutePath());
-        }
+        addVerboseOptions(options);
         return options;
+    }
+
+    /** The verbose file-logging set (see buildOptions).
+     *  Seeds vlc.log first so the file exists even if the
+     *  native logger cannot create it. */
+    protected void addVerboseOptions(ArrayList<String> options) {
+        if (!prefs.verboseLogs()) return;
+        DebugLog.ensureSeed(this);
+        options.add("--verbose=-1");
+        options.add("--file-logging");
+        options.add("--logmode=text");
+        options.add("--log-verbose=3");
+        options.add("--logfile=" + new File(getCacheDir(), "vlc.log").getAbsolutePath());
     }
 
     /** v9 MINIMAL option set — the known-good v7 set, used as the
      *  fallback when the full option set fails to create a LibVLC
      *  instance (v8 regression: "can't create LibVLC instance" on
      *  every local file). NO smb-force-v1, NO freetype options, NO
-     *  custom options, NO verbose/logfile. --smb-user/--smb-pwd only
+     *  custom options. Verbose file-logging IS kept (6.0.3:
+     *  dropping it made a fallback playback silently produce
+     *  no vlc.log). --smb-user/--smb-pwd only
      *  when a username is set (v7 passed these and worked). v1.0 FINAL:
      *  the new VLC avcodec/audio options are deliberately NOT in the
      *  minimal set either — if the full set is ever rejected, the
@@ -297,6 +314,7 @@ abstract class PlayerEngineChunk extends PlayerStateChunk {
             options.add("--smb-user=" + smbUser);
             options.add("--smb-pwd=" + smbPass);
         }
+        addVerboseOptions(options);
         return options;
     }
 
@@ -311,10 +329,8 @@ abstract class PlayerEngineChunk extends PlayerStateChunk {
             return new LibVLC(this, buildOptions(forceV1));
         } catch (Exception full) {
             libVlcError = full.getMessage();
-            // The minimal set drops verbose/file-logging too, so a
-            // silent fallback would also explain a missing vlc.log.
             NexLog.survived("full LibVLC options rejected, "
-                    + "retrying minimal set (no file logging)", full);
+                    + "retrying minimal set", full);
             try {
                 return new LibVLC(this, buildMinimalOptions());
             } catch (Exception minimal) {

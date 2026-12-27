@@ -253,7 +253,6 @@ abstract class BrowserMiscChunk extends BrowserStateChunk {
         shownListingKey = null;
         credPromptShown = false;
         guestFirstAttempt = false;
-        sharePromptShown = false;
         lastErrorDetails = null;
         String normalized = DataWipe.normalizeHost(host);
         if (normalized.equals(DataWipe.normalizeHost(sharesHost))
@@ -273,18 +272,23 @@ abstract class BrowserMiscChunk extends BrowserStateChunk {
             playback.returningFromPlayerUri = null;
         }
         if (selection != null) selection.purgeHost(normalized);
+        // Instant: saved login gone from Prefs now (see
+        // DataWipe.forgetLoginNow), so the list reload below and
+        // any tap on a rediscovered server ask for a password
+        // instead of reusing the forgotten one. The background
+        // purge still deletes history/caches/keystore.
+        DataWipe.forgetLoginNow(this, host, null);
         if (adapter != null) adapter.setItems(new ArrayList<MediaItem>());
+        Toast.makeText(this, getString(R.string.v450_forgotten_toast, host),
+                Toast.LENGTH_LONG).show();
+        load();
         new Thread(new Runnable() {
             @Override public void run() {
                 DataWipe.purgeHost(selfBrowserActivity(), host);
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (isFinishing() || isDestroyed()) return;
-                        Toast.makeText(selfBrowserActivity(),
-                                getString(R.string.v450_forgotten_toast, host),
-                                Toast.LENGTH_LONG).show();
                         updatePinButton();
-                        load();
                     }
                 });
             }

@@ -21,6 +21,10 @@ final class VaultServer {
     private ServerSocket server;
     private Thread thread;
     private volatile boolean running;
+    /** Live client sockets, so stop() cuts an in-flight
+     *  decrypt stream instead of only closing the listener. */
+    private final java.util.Set<Socket> clients =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     VaultServer(File blob) {
         this.blob = blob;
@@ -44,6 +48,10 @@ final class VaultServer {
     void stop() {
         running = false;
         try { if (server != null) server.close(); } catch (Exception ignored) {}
+        for (Socket s : clients) {
+            try { s.close(); } catch (Exception ignored) {}
+        }
+        clients.clear();
     }
 
     private void loop(VaultCrypto.Header h) {
@@ -59,7 +67,10 @@ final class VaultServer {
     }
 
     private void handle(Socket s, VaultCrypto.Header h) {
+        clients.add(s);
         try (Socket sock = s) {
+            // stop() raced this accept: serve nothing.
+            if (!running) return;
             sock.setSoTimeout(30000);
             BufferedReader r = new BufferedReader(
                     new InputStreamReader(sock.getInputStream(), StandardCharsets.US_ASCII));
@@ -101,6 +112,8 @@ final class VaultServer {
             out.flush();
         } catch (Exception ignored) {
             // Client seek/close mid-stream is normal for libVLC.
+        } finally {
+            clients.remove(s);
         }
     }
 

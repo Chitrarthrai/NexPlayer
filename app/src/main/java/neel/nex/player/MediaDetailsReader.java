@@ -122,16 +122,18 @@ final class MediaDetailsReader {
     static void read(Context c, String moduleId, String uri, ModuleHost.DetailsCallback cb) {
         final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
         final int gen = newGeneration(moduleId);
+        Prefs prefs = new Prefs(app);
+        if (!acceptable(uri, knownHosts(prefs.savedHosts(), prefs.cachedServers()))) {
+            deliver(moduleId, gen, cb, null, ERROR_CANT_READ);
+            return;
+        }
+        // Executor only once the read is accepted: a refused URI
+        // must not leave an idle thread behind for the module.
         final ExecutorService ex;
         synchronized (EXECUTORS) {
             ExecutorService e = EXECUTORS.get(moduleId);
             if (e == null) { e = Executors.newSingleThreadExecutor(); EXECUTORS.put(moduleId, e); }
             ex = e;
-        }
-        Prefs prefs = new Prefs(app);
-        if (!acceptable(uri, knownHosts(prefs.savedHosts(), prefs.cachedServers()))) {
-            deliver(moduleId, gen, cb, null, ERROR_CANT_READ);
-            return;
         }
         ex.execute(() -> {
             // Replaced by a newer read while queued: skip the parse, so a
@@ -159,6 +161,19 @@ final class MediaDetailsReader {
             }
             deliver(moduleId, gen, cb, d, err);
         });
+    }
+
+    /** Module removed: shut its read thread down instead of
+     *  leaving it idle for the life of the process. A read already
+     *  running finishes, but its generation is dropped, so the
+     *  callback is never delivered to the removed module. */
+    static void forget(String moduleId) {
+        ExecutorService e;
+        synchronized (EXECUTORS) {
+            e = EXECUTORS.remove(moduleId);
+            GENERATION.remove(moduleId);
+        }
+        if (e != null) e.shutdown();
     }
 
     /** Starts a read for this module; older reads become stale. */

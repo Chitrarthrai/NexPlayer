@@ -93,8 +93,15 @@ abstract class SettingsAdvancedChunk extends ThemedActivity {
             v.findViewById(SIGN_IDS[i]).setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
                     if (value.equals(prefs.smbSigningMode())) return;
-                    prefs.setSmbSigningMode(value);
-                    showSigning(v, value);
+                    // Only render selected once persisted; on a
+                    // failed commit the old mode stays shown.
+                    if (prefs.setSmbSigningMode(value)) {
+                        showSigning(v, value);
+                    } else {
+                        // commit() still updates memory on disk
+                        // failure: render the real current mode.
+                        showSigning(v, prefs.smbSigningMode());
+                    }
                 }
             });
         }
@@ -102,6 +109,10 @@ abstract class SettingsAdvancedChunk extends ThemedActivity {
                 prefs.verboseLogs(), new SettingsActivity.Toggle() {
             @Override public void set(boolean on) {
                 prefs.setVerboseLogs(on);
+                // 6.0.3: seed vlc.log the moment verbose goes on,
+                // so the log exists before any playback (cast
+                // playback logs to cast-vlc.log, bundled on save).
+                if (on) DebugLog.ensureSeed(SettingsAdvancedChunk.this);
                 // v3.4: the log can hold network logins — delete it the
                 // moment verbose logging is switched off.
                 if (!on) Prefs.deleteVlcLog(SettingsAdvancedChunk.this);

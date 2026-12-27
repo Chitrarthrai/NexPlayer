@@ -139,6 +139,7 @@ abstract class AudioEngineChunk extends AudioQueueChunk {
         // (--log-verbose=3 sets the file log's verbosity).
         // Without this no vlc.log is ever written.
         if (prefs.verboseLogs()) {
+            DebugLog.ensureSeed(this);
             options.add("--verbose=-1");
             options.add("--file-logging");
             options.add("--logmode=text");
@@ -258,9 +259,15 @@ abstract class AudioEngineChunk extends AudioQueueChunk {
                     }
                     break;
                 case MediaPlayer.Event.EncounteredError:
+                    if (!smbLegacyUriRetry && playUri != null
+                            && playUri.startsWith("smb://")
+                            && smbUser != null && !smbUser.isEmpty()) {
+                        smbLegacyUriRetry = true;
+                        seekedToResume = false;
+                        restartCurrentTrack();
                     // Upward SMB1->SMB2/3 retry always; downward to SMB1
                     // only when Prefer SMB 1 is ON (no silent downgrade).
-                    if (!smbRetryDone && playUri != null && playUri.startsWith("smb://")
+                    } else if (!smbRetryDone && playUri != null && playUri.startsWith("smb://")
                             && (forceSmb1 || (prefs != null && prefs.preferSmb1()))) {
                         smbRetryDone = true;
                         forceSmb1 = !forceSmb1;
@@ -295,7 +302,16 @@ abstract class AudioEngineChunk extends AudioQueueChunk {
                 final Quality quality = new Quality();
                 Media media = null;
                 try {
-                    media = new Media(libVLC, toUri(SmbHostResolver.toVlc(uri)));
+                    String metaUriText = (uri != null && uri.startsWith("smb://"))
+                            ? SmbClient.stripCredentials(uri) : uri;
+                    media = new Media(libVLC, toUri(SmbHostResolver.toVlc(metaUriText)));
+                    if (uri != null && uri.startsWith("smb://")) {
+                        try {
+                            for (String opt : SmbClient.smbCredentialOptions(smbUser, smbPass)) {
+                                media.addOption(opt);
+                            }
+                        } catch (Exception ignored) {}
+                    }
                     int flags = uri != null && uri.startsWith("smb://")
                             ? (IMedia.Parse.ParseNetwork | IMedia.Parse.FetchNetwork)
                             : IMedia.Parse.FetchLocal;

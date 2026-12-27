@@ -99,5 +99,7 @@
 
     <color name="black">#000000</color>
     <color name="white">#FFFFFF</color>
-    <color name="launcher_alias_bg">#0D1017</color>
+    <color name="app_icon_simple_light_bg">#F2F2F2</color>
+    <color name="app_icon_simple_dark_bg">#17181A</color>
+    <color name="app_icon_aurora_light_bg">#F7F5F2</color>
 </resources>

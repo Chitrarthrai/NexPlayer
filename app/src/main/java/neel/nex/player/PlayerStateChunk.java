@@ -134,8 +134,18 @@ abstract class PlayerStateChunk extends AppCompatActivity {
     protected abstract void hideControls();
     protected abstract void issueSeek(long targetMs, boolean pausedPreview);
     protected abstract void maybeStartPlayback();
+    protected abstract void hidePortraitCover();
+    protected abstract void forceHidePortraitCover();
+    protected abstract void liftStartCoverOnPlaying();
     protected abstract void savePosition();
+    protected abstract void savePositionAsync();
+    protected abstract void applyOrientation();
+    protected abstract String videoOrientation();
     public static final String EXTRA_URI = "uri";
+    /** 5.4.17: reopen the portrait cast screen from the
+     *  media notification without reloading the file. */
+    public static final String EXTRA_CAST_REOPEN = "cast_reopen";
+    public static final String EXTRA_FILE_SIZE = "file_size";
     public static final String EXTRA_TITLE = "title";
     public static final String EXTRA_SUBTITLES = "subtitles";
     public static final String EXTRA_SMB_USER = "smb_user";
@@ -163,6 +173,21 @@ abstract class PlayerStateChunk extends AppCompatActivity {
 
     protected LibVLC libVLC;
     protected MediaPlayer player;
+    /** 5.4.9 VLC-style cast routing: non-null while this
+     *  player is showing cast state/controls instead of local
+     *  playback (renderer selected via the generic cast
+     *  bridge). Local engine fields stay null meanwhile. */
+    protected PlayerCastMode castMode;
+    /** 6.0.3: cast target was already known/connected
+     *  when this item opened, so the player must stay
+     *  portrait and open the controller directly — never
+     *  request landscape first, then rotate back. Latched
+     *  at open (onCreate/onNewIntent/cast route), cleared
+     *  only by an explicit return to local playback. */
+    protected boolean castPortraitLatch;
+    protected long fileSizeBytes;
+    /** Notification reopen: cast screen only, no load. */
+    protected boolean castReopen;
     /** Open-with (ACTION_VIEW) content:// playback: libVLC's
      *  Media(Uri) only passes the URI to the core as a location and
      *  the core has no content:// access module, so the file is
@@ -209,6 +234,14 @@ abstract class PlayerStateChunk extends AppCompatActivity {
     /** One-retry-on-playback-error: the engine has already been rebuilt
      *  once with the OTHER SMB mode. */
     protected boolean smbRetryDone = false;
+    /** 26 Dec 2026: SMB playback now uses a bare URI +
+     *  :smb-user/:smb-pwd media options (like browse/cast,
+     *  device-proven) instead of password-in-URI userinfo,
+     *  which libVLC 3.7.8 logs as DEPRECATED on every open
+     *  (21 lines in the 13:58 device log). If that ever fails
+     *  on a server, ONE EncounteredError retry falls back to
+     *  the legacy userinfo URI before any error dialog. */
+    protected boolean smbLegacyUriRetry = false;
     /** Preferred audio/subtitle tracks applied once per playback. */
     protected boolean prefTracksApplied = false;
     /** 4.1.3: resume position handed to libVLC as :start-time before
@@ -339,19 +372,62 @@ abstract class PlayerStateChunk extends AppCompatActivity {
     protected String pendingErrorMessage = null;
     /** Video surface we already observe for surfaceCreated retries. */
     protected SurfaceView observedSurface = null;
+    /** Debounced aspect re-assert after the surface reaches its
+     *  final size. Rotation / fallback / return produce a burst
+     *  of surfaceChanged at intermediate sizes; applying the
+     *  aspect at each one resizes the surface repeatedly
+     *  (ghosting, fluidity loss, Fit/Fill/16:9 stalls), while
+     *  applying at none left the picture laid out for the
+     *  portrait/intermediate size. Coalesce the burst and apply
+     *  once, at the settled container size; applyAspectMode
+     *  itself dedupes when mode+size are unchanged. */
+    protected final Runnable aspectReassertRunnable = new Runnable() {
+        @Override public void run() {
+            if (castMode != null || player == null || backgrounded
+                    || isFinishing() || isDestroyed()) return;
+            try { applyAspectMode(); } catch (Exception ignored) {}
+        }
+    };
+    protected void scheduleAspectReassert() {
+        if (castMode != null || player == null || backgrounded) return;
+        handler.removeCallbacks(aspectReassertRunnable);
+        handler.postDelayed(aspectReassertRunnable, 150);
+    }
     protected final SurfaceHolder.Callback surfaceCallback = new SurfaceHolder.Callback() {
         @Override public void surfaceCreated(SurfaceHolder holder) {
+            // 5.4.13: never in cast mode (disarmed there too).
+            if (castMode != null) return;
+            // Event-driven cover lift: a landscape-sized
+            // surface existing is the settled geometry the
+            // portrait cover waits for. hidePortraitCover
+            // re-checks root geometry itself, so this can
+            // only lift earlier than its 50 ms poll / the
+            // first Playing event, never wrongly.
+            try {
+                android.graphics.Rect f = holder.getSurfaceFrame();
+                if (f != null && f.width() > f.height())
+                    hidePortraitCover();
+            } catch (Exception ignored) {}
             // The recreated surface exists NOW — redraw at once
             // instead of waiting for a timed retry.
             if (!backgrounded && backgroundPaused) {
                 returnRedrawAttempts = 0;
                 handler.post(redrawAfterReturnRunnable());
             }
+            // Playing (or user-paused) at a recreated surface:
+            // re-assert the aspect at its final size. This used
+            // to happen only for the background-paused redraw,
+            // so a surface that settled after rotation/fallback
+            // kept the intermediate-size layout.
+            scheduleAspectReassert();
         }
         @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+            if (castMode != null) return;
+            if (w > h && h > 0) hidePortraitCover();
             if (!backgrounded && backgroundPaused && !returnRedrawDone && w > 0 && h > 0) {
                 handler.post(redrawAfterReturnRunnable());
             }
+            if (w > 0 && h > 0) scheduleAspectReassert();
         }
         @Override public void surfaceDestroyed(SurfaceHolder holder) {
             // Views stay attached; the retained frame (if any) is
@@ -413,12 +489,178 @@ abstract class PlayerStateChunk extends AppCompatActivity {
      *  here, mirroring changeMediaPlayerLayout: "16:9" in 16:9
      *  mode (forced display aspect, VLC semantics), cleared (null)
      *  for Fit/Fill so no stale override survives a cycle. Never
-     *  setScale — that flips libVLC into custom-scale mode. */
+     *  setScale — that flips libVLC into custom-scale mode.
+     *
+     *  Deduped: setVideoScale resizes the surface and
+     *  setAspectRatio reconfigures the native vout, so sending
+     *  either when nothing changed stalls playback (the
+     *  Fit/Fill/16:9 hitch — every call used to re-send
+     *  setAspectRatio(null) in Fit/Fill). The apply key is
+     *  (player, mode, videoLayout size): a mode cycle or a
+     *  settled container-size change re-applies, repeats are
+     *  no-ops, and the native override is sent only when its
+     *  value actually changes for this player (a fresh player
+     *  starts cleared, so Fit/Fill sends nothing). Callers that
+     *  re-attach views on the same player must
+     *  invalidateAspectApply() first — VideoHelper's layout
+     *  state was reset under us. */
+    protected MediaPlayer aspectAppliedPlayer = null;
+    protected int aspectAppliedMode = -1;
+    protected int aspectAppliedW = 0;
+    protected int aspectAppliedH = 0;
+    protected String aspectNativeSent = null;
+    /** uptimeMillis of the last REAL setVideoScale send
+     *  (any caller), for cycleAspect tap coalescing. */
+    protected long aspectLastAppliedAtMs = 0;
+    /** uptimeMillis of the last issued seek (safeSetTime);
+     *  aspect resizes defer until playback settles after it. */
+    protected long lastSeekAtMs = 0;
+    /** Player instance refresh-rate matching already ran for;
+     *  match once per playback, not on every Playing/resume. */
+    protected MediaPlayer refreshMatchedPlayer = null;
+    private boolean windowSyncPostPending = false;
+    protected void invalidateAspectApply() {
+        aspectAppliedMode = -1;
+        aspectAppliedW = 0;
+        aspectAppliedH = 0;
+        // Re-attach resets VideoHelper/vout state too: the
+        // window size must be re-sent even at the same size.
+        windowSyncedW = 0;
+        windowSyncedH = 0;
+    }
+
+    /** Joint fix patch 01 (libVLC 3.7.8): attachViews can run
+     *  synchronously from onConfigurationChanged before
+     *  re-layout, so VideoHelper may snapshot a portrait/0
+     *  container size and the native vout then letterboxes
+     *  into that stale window — tiny/rotated/corner picture
+     *  with black padding, and the millisecond start flash as
+     *  the surface is created at the stale size. Tell the vout
+     *  the real container size explicitly via the IVLCVout
+     *  contract, on apply, after layout settles (post), and on
+     *  every real container-size change (layout listener).
+     *  Merged with the deduped aspect apply: setWindowSize is
+     *  sent only for a new player or a changed size, and the
+     *  listener feeds the debounced re-assert instead of
+     *  reconfiguring the vout at every intermediate rotation
+     *  size. Size is logged on each actual send so the next
+     *  device capture proves/refutes the stale-window theory
+     *  (the 3.7.8 log had zero vout/window lines). */
+    protected MediaPlayer windowSyncedPlayer = null;
+    protected int windowSyncedW = 0;
+    protected int windowSyncedH = 0;
+    protected boolean windowSizeSyncInstalled = false;
+    protected void syncVideoWindowSize() {
+        if (player == null || videoLayout == null || castMode != null) return;
+        int w = videoLayout.getWidth();
+        int h = videoLayout.getHeight();
+        if (PlayerPlaybackGate.windowSizeStalePortrait(
+                prefs != null && "landscape".equals(videoOrientation()),
+                landscapeFallbackApplied, w, h)) return;
+        if (!PlayerPlaybackGate.windowSyncNeeded(
+                player == windowSyncedPlayer,
+                windowSyncedW, windowSyncedH, w, h)) return;
+        try {
+            player.getVLCVout().setWindowSize(w, h);
+            windowSyncedPlayer = player;
+            windowSyncedW = w;
+            windowSyncedH = h;
+            NexLog.note("video window size " + w + "x" + h);
+        } catch (Exception e) {
+            NexLog.survived("sync video window size", e);
+        }
+    }
+    protected void installWindowSizeSync() {
+        if (videoLayout == null || windowSizeSyncInstalled) return;
+        windowSizeSyncInstalled = true;
+        videoLayout.addOnLayoutChangeListener(
+                new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View v,
+                    int left, int top, int right, int bottom,
+                    int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                if (right - left == oldRight - oldLeft
+                        && bottom - top == oldBottom - oldTop) return;
+                // Container just became landscape-shaped:
+                // lift the start cover on this event instead
+                // of waiting for its 50 ms poll (perceived
+                // start delay). Guarded inside.
+                if (right - left > bottom - top)
+                    hidePortraitCover();
+                // Real container-size change (rotation landing,
+                // fallback swap, multi-window): re-sync window
+                // size + aspect once the burst settles. The
+                // debounced re-assert dedupes same-size repeats
+                // and never pauses/seeks/restarts.
+                scheduleAspectReassert();
+            }
+        });
+    }
     protected void applyAspectMode() {
         if (player == null) return;
-        player.setVideoScale(ASPECTS[aspectIndex]);
-        player.setAspectRatio(aspectIndex == AspectMath.MODE_16_9
-                ? "16:9" : null);
+        // Never let a corrupt/out-of-range mode index crash
+        // the player from a surface callback or aspect tap.
+        if (aspectIndex < 0 || aspectIndex >= ASPECTS.length) {
+            aspectIndex = 0;
+        }
+        boolean samePlayer = player == aspectAppliedPlayer;
+        if (!samePlayer) {
+            // Fresh MediaPlayer: native override starts cleared.
+            aspectAppliedPlayer = player;
+            aspectNativeSent = null;
+            invalidateAspectApply();
+        }
+        // Patch 01: sync the real window size even when the
+        // aspect apply itself dedupes below (attach may have
+        // snapshotted a stale size); sync dedupes on its own.
+        installWindowSizeSync();
+        syncVideoWindowSize();
+        // Attach can happen mid-rotation, before layout
+        // settles; sync once more after this layout pass
+        // with the final size — but ONLY when the sync
+        // above could not send (stale portrait / zero size).
+        // Posting unconditionally put a runnable on the
+        // main queue for every surfaceChanged re-assert and
+        // every aspect tap, for a guaranteed no-op.
+        if (videoLayout != null && !windowSyncPostPending
+                && PlayerPlaybackGate.windowSyncNeeded(
+                        player == windowSyncedPlayer,
+                        windowSyncedW, windowSyncedH,
+                        videoLayout.getWidth(),
+                        videoLayout.getHeight())) {
+            windowSyncPostPending = true;
+            videoLayout.post(new Runnable() {
+                @Override public void run() {
+                    windowSyncPostPending = false;
+                    syncVideoWindowSize();
+                }
+            });
+        }
+        int w = videoLayout != null ? videoLayout.getWidth() : 0;
+        int h = videoLayout != null ? videoLayout.getHeight() : 0;
+        if (!PlayerPlaybackGate.aspectApplyNeeded(samePlayer,
+                aspectAppliedMode, aspectIndex,
+                aspectAppliedW, aspectAppliedH, w, h)) return;
+        try {
+            player.setVideoScale(ASPECTS[aspectIndex]);
+            String desired = PlayerPlaybackGate.nativeAspectRatio(aspectIndex);
+            if (PlayerPlaybackGate.nativeAspectChangeNeeded(
+                    aspectNativeSent, desired)) {
+                player.setAspectRatio(desired);
+                aspectNativeSent = desired;
+            }
+        } catch (Exception e) {
+            // Player released/rebuilt under a surface callback:
+            // survive, and do not record the apply as done — a
+            // later surface event retries at the settled size.
+            NexLog.survived("apply aspect mode", e);
+            invalidateAspectApply();
+            return;
+        }
+        aspectAppliedMode = aspectIndex;
+        aspectAppliedW = w;
+        aspectAppliedH = h;
+        aspectLastAppliedAtMs =
+                android.os.SystemClock.uptimeMillis();
     }
     /** User pinch/step zoom on top of the aspect mode (1 = none),
      *  uniform both axes; pan offsets in px, clamped. Reset on
@@ -467,6 +709,12 @@ abstract class PlayerStateChunk extends AppCompatActivity {
      *  lags behind). Never fights the user's thumb. */
     protected void updateProgressUi() {
         if (player == null || seekBar == null || userSeeking) return;
+        // Controls hidden = seek bar and time labels are
+        // GONE; updating them on every libVLC TimeChanged
+        // plus the 500 ms updater was pure main-thread work
+        // competing with frame composition (fluidity).
+        // showControls() refreshes once when they return.
+        if (!controlsVisible) return;
         try {
             long len = player.getLength();
             if (len <= 0) return;
@@ -477,8 +725,11 @@ abstract class PlayerStateChunk extends AppCompatActivity {
             else t = player.getTime();
             if (t < 0) t = 0;
             if (t > len) t = len;
-            seekBar.setMax((int) Math.min(len, Integer.MAX_VALUE));
-            seekBar.setProgress((int) Math.min(t, Integer.MAX_VALUE));
+            int max = (int) Math.min(len, Integer.MAX_VALUE);
+            if (seekBar.getMax() != max) seekBar.setMax(max);
+            int prog = (int) Math.min(t, Integer.MAX_VALUE);
+            if (seekBar.getProgress() != prog)
+                seekBar.setProgress(prog);
             long sec = t / 1000;
             if (sec != lastShownSecond || len != lastShownLength) {
                 lastShownSecond = sec;
@@ -502,7 +753,7 @@ abstract class PlayerStateChunk extends AppCompatActivity {
     protected static final long AUTO_SAVE_INTERVAL_MS = 30_000L;
     protected final Runnable autoSaveRunnable = new Runnable() {
         @Override public void run() {
-            if (!backgrounded && player != null && player.isPlaying()) savePosition();
+            if (!backgrounded && player != null && player.isPlaying()) savePositionAsync();
             handler.postDelayed(this, AUTO_SAVE_INTERVAL_MS);
         }
     };

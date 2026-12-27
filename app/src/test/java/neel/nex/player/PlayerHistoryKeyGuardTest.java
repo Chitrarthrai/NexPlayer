@@ -107,12 +107,16 @@ public class PlayerHistoryKeyGuardTest {
 
     /** 16:9 fix: applyAspectMode (PlayerStateChunk, the one allowed
      *  place) must set the native "16:9" override in 16:9 mode and
-     *  clear it otherwise; no chunk may call setScale. */
+     *  clear it otherwise; no chunk may call setScale. The value
+     *  itself lives in PlayerPlaybackGate so the send is deduped
+     *  (no redundant setAspectRatio(null) vout reconfigure). */
     @Test public void aspectModeAppliesNative169Override() throws Exception {
         String state = stripComments(source("PlayerStateChunk.java"));
         assertTrue(state.contains("player.setVideoScale(ASPECTS[aspectIndex]);"));
         assertTrue(state.contains("player.setAspectRatio("));
-        assertTrue(state.contains("\"16:9\""));
+        assertTrue(state.contains("nativeAspectChangeNeeded"));
+        assertTrue(stripComments(source("PlayerPlaybackGate.java"))
+                .contains("\"16:9\""));
         assertFalse(state.contains(".setScale("));
         for (String chunk : new String[]{"PlayerDialogsChunk.java",
                 "PlayerStartChunk.java", "PlayerReturnChunk.java"}) {
@@ -126,7 +130,8 @@ public class PlayerHistoryKeyGuardTest {
     @Test public void saveLogIsRedactedStampedDownloads() throws Exception {
         String about = stripComments(source("AboutActivity.java"));
         assertTrue(about.contains("MediaStore.Downloads.EXTERNAL_CONTENT_URI"));
-        assertTrue(about.contains("SecUtil.redact("));
+        assertTrue(about.contains("DebugLog.combinedText("));
+        assertTrue(stripComments(source("DebugLog.java")).contains("SecUtil.redact("));
         assertTrue(about.contains("NexPlayer-"));
         assertTrue(about.contains("yyyyMMdd-HHmmss"));
     }
@@ -149,5 +154,23 @@ public class PlayerHistoryKeyGuardTest {
         String prefs = stripComments(source("PrefsSettingsChunk.java"));
         assertTrue(prefs.contains(
                 "safeString(sp, KEY_AUDIO, \"opensles\")"));
+    }
+
+    /** Startup-silence fix (5.3.1, TV 5.0.4 ported): startup mute
+     *  must never capture a transient 0 volume (audio output not
+     *  yet primed over SMB) and restore it on Playing; restore
+     *  re-asserts 100 unless audio is deliberately off. */
+    @Test public void startupVolumeNeverCapturesZero()
+            throws Exception {
+        String start = stripComments(source("PlayerStartChunk.java"));
+        assertTrue(start.contains("startupVolume = v > 0 ? v : 100"));
+        assertFalse(start.contains("startupVolume = v >= 0"));
+        String match = stripComments(
+                source("PlayerTrackMatchChunk.java"));
+        assertTrue(match.contains(
+                "int target = audioOff ? startupVolume : 100"));
+        assertTrue(match.contains("TrackPrefs.VALUE_OFF.equals(pref)"));
+        assertTrue(match.contains(
+                "FolderAudioPrefs.VALUE_OFF.equals(pref)"));
     }
 }

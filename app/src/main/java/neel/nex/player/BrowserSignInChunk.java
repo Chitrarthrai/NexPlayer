@@ -104,10 +104,26 @@ abstract class BrowserSignInChunk extends BrowserAutoplayChunk {
     }
 
     protected void loadShares(final String host) {
+        // Forgotten this session and not answered yet: ask NOW,
+        // before any listing. Without this the Browser tap fell
+        // into guest-first, the server root listed its shares
+        // as guest (extra page), and only tapping a share hit
+        // STATUS_ACCESS_DENIED and popped the sign-in — the
+        // fixed4 device log exactly. Login/Guest/manual connect
+        // clears the marker (DataWipe.clearForgotten), a saved
+        // login in smbUser skips it, and credPromptShown stops
+        // a dismissed dialog re-popping on resume.
+        if ((smbUser == null || smbUser.isEmpty())
+                && DataWipe.wasForgotten(host) && !credPromptShown) {
+            credPromptShown = true;
+            guestFirstAttempt = false;
+            loading = false;
+            askCredentialsForServer(host);
+            return;
+        }
         loading = true;
         final int gen = ++listingGen;
         final String fUser = smbUser, fPass = smbPass;
-        sharePromptShown = false;
         if (btnSignIn != null) btnSignIn.setVisibility(View.GONE);
         new Thread(new Runnable() {
             @Override public void run() {
@@ -221,17 +237,11 @@ abstract class BrowserSignInChunk extends BrowserAutoplayChunk {
                                 }
                                 askCredentialsForServer(host);
                             }
-                            // v2.5.6: the server answered but listed no
-                            // shares and no share name is saved for it
-                            // (needsCreds is false here — credentials
-                            // WERE tried, so this is not a sign-in
-                            // problem). Offer a share-name field once:
-                            // the name is saved and the listing retries
-                            // with it. Never guessed, never hardcoded.
-                            if (!needsCreds && smb.lastNeedsShareName() && !sharePromptShown) {
-                                sharePromptShown = true;
-                                askShareNameForServer(host);
-                            }
+                            // No share-name popup: login alone, VLC
+                            // handles the root listing. A server that
+                            // enumerates nothing stays on this error
+                            // + Sign in; a known share name still
+                            // opens directly from the manual form.
                         } else {
                             emptyView.setText(R.string.browser_nothing_here);
                         }

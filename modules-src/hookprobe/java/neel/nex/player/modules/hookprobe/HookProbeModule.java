@@ -49,7 +49,9 @@ public final class HookProbeModule implements NexModulePlayerControls,
     private int starts, positions, stops, listings, drags, buttons;
     private long lastPos = -1;
     private String lastUri = "", lastTitle = "";
-    private TextView logView;
+    /** Weak: module outlives its screen; a strong view would
+     *  hold the dead Activity until the next open. */
+    private java.lang.ref.WeakReference<TextView> logViewRef;
 
     private synchronized void note(String line) {
         String t = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
@@ -274,7 +276,8 @@ public final class HookProbeModule implements NexModulePlayerControls,
         row.addView(clear);
         col.addView(row);
 
-        logView = new TextView(a);
+        TextView logView = new TextView(a);
+        logViewRef = new java.lang.ref.WeakReference<>(logView);
         logView.setTextColor(p.text);
         logView.setTypeface(Typeface.MONOSPACE);
         logView.setTextSize(12);
@@ -291,7 +294,7 @@ public final class HookProbeModule implements NexModulePlayerControls,
     }
 
     private void refresh() {
-        TextView v = logView;
+        TextView v = logViewRef == null ? null : logViewRef.get();
         if (v != null) v.setText(report());
     }
 }

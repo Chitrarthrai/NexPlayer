@@ -128,6 +128,13 @@ import java.util.List;
 abstract class PlayerReturnChunk extends PlayerPanelChunk {
     @Override protected Runnable redrawAfterReturnRunnable() { return redrawAfterReturn; }
     protected void hideSystemUi() {
+        // Cast controller (portrait, white UI): status +
+        // navigation bars stay visible (Neel, 24 Dec).
+        // Fullscreen immersive is for local video only.
+        if (castMode != null || castReopen) {
+            showSystemUi();
+            return;
+        }
         try {
             WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
             if (c != null) {
@@ -137,11 +144,23 @@ abstract class PlayerReturnChunk extends PlayerPanelChunk {
         } catch (Exception ignored) {}
     }
 
+    protected void showSystemUi() {
+        try {
+            WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (c != null)
+                c.show(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
+        } catch (Exception ignored) {}
+    }
+
     protected void showControls() {
         controlsVisible = true;
-        if (controlsBar != null) controlsBar.setVisibility(View.VISIBLE);
-        if (topBar != null) topBar.setVisibility(View.VISIBLE);
-        if (centerControls != null) centerControls.setVisibility(View.VISIBLE);
+        // Progress updates are skipped while controls are
+        // hidden (main-thread fluidity); catch up now so
+        // the bar/labels are never stale on appearance.
+        updateProgressUi();
+        fadeControlsIn(controlsBar);
+        fadeControlsIn(topBar);
+        fadeControlsIn(centerControls);
         hideSystemUi(); // system bars stay hidden even with controls up
         pokeControls();
         // TV: when the controls appear, focus must land somewhere — if no
@@ -151,12 +170,33 @@ abstract class PlayerReturnChunk extends PlayerPanelChunk {
         }
     }
 
+    /** Properly animated controls: 180ms hardware fade in/out
+     *  instead of instant GONE/VISIBLE pops over the video. */
+    private void fadeControlsIn(View v) {
+        if (v == null) return;
+        boolean wasGone = v.getVisibility() != View.VISIBLE;
+        v.animate().cancel();
+        v.setVisibility(View.VISIBLE);
+        if (wasGone) {
+            v.setAlpha(0f);
+            v.animate().alpha(1f).setDuration(180).start();
+        } else v.setAlpha(1f);
+    }
+    private void fadeControlsOut(final View v) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return;
+        v.animate().cancel();
+        v.animate().alpha(0f).setDuration(180)
+                .withEndAction(() -> {
+                    if (!controlsVisible) v.setVisibility(View.GONE);
+                    v.setAlpha(1f);
+                }).start();
+    }
     protected void hideControls() {
         controlsVisible = false;
         handler.removeCallbacks(hideControlsRunnable);
-        if (controlsBar != null) controlsBar.setVisibility(View.GONE);
-        if (topBar != null) topBar.setVisibility(View.GONE);
-        if (centerControls != null) centerControls.setVisibility(View.GONE);
+        fadeControlsOut(controlsBar);
+        fadeControlsOut(topBar);
+        fadeControlsOut(centerControls);
         hideSystemUi();
     }
 
@@ -270,6 +310,23 @@ abstract class PlayerReturnChunk extends PlayerPanelChunk {
         }
     }
 
+    /** 30s autosave off the main thread: history JSON serialise
+     *  + prefs writes on main caused a periodic playback hitch.
+     *  Position captured here; finishing saves stay synchronous. */
+    protected void savePositionAsync() {
+        if (vaultPlayback || player == null || historyKey == null) return;
+        try {
+            final long t = (backgroundPaused && returnPositionMs >= 0)
+                    ? returnPositionMs : player.getTime();
+            final long len = player.getLength();
+            final String key = historyKey;
+            final HistoryStore h = history;
+            new Thread(() -> {
+                try { h.savePosition(key, t, len); }
+                catch (Exception ignored) {}
+            }, "nex-autosave").start();
+        } catch (Exception ignored) {}
+    }
     protected void savePosition() {
         // 4.5.6: background saving always happens; the Playback
         // history toggle only shows/hides the Continue watching card.
@@ -320,6 +377,7 @@ abstract class PlayerReturnChunk extends PlayerPanelChunk {
     /** Observe the (possibly recreated) video surface so the return
      *  redraw fires the moment it exists, not on a fixed delay. */
     protected void observeVideoSurface() {
+        if (castMode != null) return; // 5.4.13: cast disarms
         try {
             SurfaceView sv = findVideoSurface();
             if (sv != null && sv != observedSurface) {
@@ -448,11 +506,15 @@ abstract class PlayerReturnChunk extends PlayerPanelChunk {
      *  restarted here; only the user's Play press does that. */
     protected final Runnable redrawAfterReturn = new Runnable() {
         @Override public void run() {
-            if (player == null || backgrounded || isFinishing() || isDestroyed()) return;
+            if (castMode != null || player == null || backgrounded || isFinishing() || isDestroyed()) return;
             if (seekPreview) return; // a preview already owns the frame
             try {
                 if (videoLayout != null && !player.getVLCVout().areViewsAttached()) {
                     player.attachViews(videoLayout, null, true, false);
+                    // Fresh views: VideoHelper layout state was
+                    // reset, so the deduped aspect apply must
+                    // run again even at the same mode/size.
+                    invalidateAspectApply();
                 }
                 applyAspectMode();
             } catch (Exception e) { NexLog.survived("restore video surface", e); }

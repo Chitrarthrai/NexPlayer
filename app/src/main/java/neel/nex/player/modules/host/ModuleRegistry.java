@@ -29,6 +29,12 @@ public final class ModuleRegistry {
         Intent i = new Intent(activity, ModuleScreenActivity.class);
         i.putExtra(ModuleScreenActivity.EXTRA_MODULE_ID, moduleId);
         activity.startActivity(i);
+        // No window transition into a module page (5.4 ghost
+        // fix): the theme's slide/fade drew the Modules screen
+        // under the fading-in module UI (old + new overlap)
+        // while the bottom bar also slid away. Single tree,
+        // like tab switches — the bar slide is the only motion.
+        activity.overridePendingTransition(0, 0);
     }
 
     /** 5.2: every installed module offering a (legacy) item-menu
@@ -39,6 +45,14 @@ public final class ModuleRegistry {
     }
 
     public static void lockAll(Context c) {
-        for (ModuleLoader.Loaded l : ModuleLoader.installed(c)) l.module.lock();
+        for (ModuleLoader.Loaded l : ModuleLoader.installed(c)) {
+            // One module's lock() must not crash the caller or
+            // stop the remaining modules from locking.
+            try { l.module.lock(); }
+            catch (Throwable t) {
+                android.util.Log.w("NexModules",
+                        "lock failed in " + l.manifest.id, t);
+            }
+        }
     }
 }

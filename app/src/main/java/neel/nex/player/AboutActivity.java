@@ -20,15 +20,14 @@ import androidx.core.content.FileProvider;
 
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.io.OutputStream;
 
 /** About screen — 4.1 redesign (docs/DESIGN_SPEC.md §4.19). The version
  *  is still set DYNAMICALLY at runtime (v11 fix 6) from
  *  BuildConfig.VERSION_NAME / VERSION_CODE, so About can never go stale.
- *  Rows: What's new, Check for updates (opens the Updates module when
+ *  Rows: Version (current versionName, static), Check for updates
+ *  (opens the Updates module when
  *  installed, else the GitHub releases page), Open-source licenses,
  *  Share debug log (shares a copy
  *  of cache/vlc.log after a warning, since the log can hold logins;
@@ -38,12 +37,13 @@ public class AboutActivity extends ThemedActivity {
     private String versionName;
     /** 5.1: the update checker is the optional Updates module now. */
     static final String RELEASES_PAGE =
-            "https://github.com/BlankNameUser/NexPlayer/releases/latest";
+            "https://github.com/OverhaulxNeel/NexPlayer/releases/latest";
     static final String UPDATES_MODULE = "neel.nex.updates";
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_about);
+        AppIcons.showCurrentRound(findViewById(R.id.appIcon));
         cleanupSharedLog();
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
 
@@ -61,17 +61,27 @@ public class AboutActivity extends ThemedActivity {
         ((TextView) findViewById(R.id.tvVersion)).setText(
                 getString(R.string.about_version, version, BuildConfig.VERSION_CODE));
 
-        row(R.id.rowWhatsNew, R.string.about_whats_new, version,
-                v -> info(R.string.about_whats_new, R.string.about_whats_new_text));
+        staticRow(R.id.rowVersion, R.string.about_version_label, version);
         row(R.id.rowUpdates, R.string.about_updates,
                 updatesModuleLoaded() ? "" : getString(R.string.about_update_github),
                 v -> onUpdatesTap());
         row(R.id.rowLicenses, R.string.about_licenses, "",
                 v -> info(R.string.about_licenses, R.string.about_licenses_text));
-        row(R.id.rowLog, R.string.about_log, logFile().exists() ? "vlc.log" : "",
+        row(R.id.rowLog, R.string.about_log,
+                DebugLog.hasSaveable(this) ? "vlc.log" : "",
                 v -> shareLog());
         row(R.id.rowSaveLog, R.string.about_log_save, "Downloads",
                 v -> saveLog());
+    }
+
+    /** Static information row: no arrow, ripple, focus or popup. */
+    private void staticRow(int id, int label, String value) {
+        View row = row(id, label, value, null);
+        row.setOnClickListener(null);
+        row.setClickable(false);
+        row.setFocusable(false);
+        row.setBackground(null);
+        row.findViewById(R.id.rowChevron).setVisibility(View.GONE);
     }
 
     private View row(int id, int label, String value, View.OnClickListener tap) {
@@ -116,8 +126,6 @@ public class AboutActivity extends ThemedActivity {
                 .setPositiveButton(android.R.string.ok, null).show();
     }
 
-    private File logFile() { return new File(getCacheDir(), "vlc.log"); }
-
     private File sharedLogDir() { return new File(getCacheDir(), "shared-log"); }
 
     /**
@@ -144,7 +152,10 @@ public class AboutActivity extends ThemedActivity {
     }
 
     private void shareLog() {
-        if (!logFile().exists() || logFile().length() == 0) {
+        // 6.0.3: verbose on is enough (seeded vlc.log +
+        // cast logs bundle) — never tell a user who just
+        // enabled verbose to enable verbose.
+        if (!DebugLog.hasSaveable(this)) {
             info(R.string.about_log, R.string.about_log_none);
             return;
         }
@@ -180,20 +191,12 @@ public class AboutActivity extends ThemedActivity {
         }
     }
 
-    /** Redacted log text (M8): usernames/passwords scrubbed by
-     *  SecUtil.redact; the raw cache/vlc.log never leaves the app. */
-    private String redactedLogText() throws java.io.IOException {
-        byte[] raw = new byte[(int) Math.min(logFile().length(),
-                16L * 1024 * 1024)];
-        try (InputStream in = new FileInputStream(logFile())) {
-            int off = 0, n;
-            while (off < raw.length
-                    && (n = in.read(raw, off, raw.length - off)) > 0) {
-                off += n;
-            }
-        }
-        return SecUtil.redact(new String(raw,
-                java.nio.charset.StandardCharsets.UTF_8));
+    /** Redacted log bundle (M8 + 6.0.3): vlc.log, plus
+     *  cast-vlc.log/cast-stage.log while verbose is on,
+     *  usernames/passwords scrubbed by SecUtil.redact;
+     *  raw cache logs never leave the app. */
+    private String redactedLogText() {
+        return DebugLog.combinedText(this);
     }
 
     /** Saved-log filename: NexPlayer-YYYYMMDD-HHmmss.log */
@@ -208,7 +211,7 @@ public class AboutActivity extends ThemedActivity {
     /** Save a REDACTED copy to public Downloads as
      *  NexPlayer-YYYYMMDD-HHmmss.log. */
     private void saveLog() {
-        if (!logFile().exists() || logFile().length() == 0) {
+        if (!DebugLog.hasSaveable(this)) {
             info(R.string.about_log_save, R.string.about_log_none);
             return;
         }

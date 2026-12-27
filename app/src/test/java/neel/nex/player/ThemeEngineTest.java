@@ -92,10 +92,11 @@ public class ThemeEngineTest {
         assertEquals(ModuleHost.ThemeSpec.MODE_BLUR, typo.mode);
         assertEquals(0, typo.blurIntensity);
         assertEquals(ModuleHost.ThemeSpec.LAUNCHER_DEFAULT, typo.launcherAlias);
-        assertEquals(".LauncherDefault",
-                ThemeLauncher.componentFor("shuriken"));
-        assertEquals(".LauncherDefault", ThemeLauncher.componentFor("cloud"));
-        assertEquals(".LauncherDefault", ThemeLauncher.componentFor("nope"));
+        // Legacy theme launcher values are inert; the user's own
+        // icon choice owns the alias (AppIconsTest covers it).
+        assertEquals(".LauncherDefault", AppIcons.componentFor("shuriken"));
+        assertEquals(".LauncherDefault", AppIcons.componentFor("cloud"));
+        assertEquals(".LauncherDefault", AppIcons.componentFor("nope"));
     }
 
     @Test public void glassAlphaContrastSafe() {

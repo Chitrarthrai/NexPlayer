@@ -107,6 +107,11 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
             i.putExtra(BrowserActivity.EXTRA_SMB_USER, activity.smbUser);
             i.putExtra(BrowserActivity.EXTRA_SMB_PASS, activity.smbPass);
             if (autoplayOnce) i.putExtra(BrowserActivity.EXTRA_AUTOPLAY, true);
+            // No player veil on folder/share/module launches: it
+            // blacked the exiting page, so forward faded in over
+            // black while Back slid over the real page (device
+            // video 26 Dec 2026). Veil is for the rotating video
+            // player only; page-to-page keeps the window anims.
             activity.startActivity(i);
             return;
         }
@@ -172,6 +177,8 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
                     item.name,
                     collectAudioUris(), collectAudioTitles(), activity.currentUri,
                     activity.smbUser, activity.smbPass, "smb1".equals(activity.smb.lastEngine()), activity.smb.lastDomain()));
+            if (activity instanceof ThemedActivity)
+                ((ThemedActivity) activity).showPlayerVeil();
             activity.startActivity(i);
             return;
         }
@@ -192,6 +199,7 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
             i.putExtra(PlayerActivity.EXTRA_SUB_LINE, subLineFor(item));
             playNextRequested = false;
             i.putExtra(PlayerActivity.EXTRA_TITLE, item.name);
+            i.putExtra(PlayerActivity.EXTRA_FILE_SIZE, item.size);
             // v7: the player used to do a full SMB folder listing on
             // the UI thread in onCreate to find external subtitles —
             // seconds of network I/O blocking the main thread at the
@@ -239,14 +247,25 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
                             @Override public void run() {
                                 if (activity.isFinishing() || activity.isDestroyed()) return;
                                 fi.putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, subs);
+                                if (activity instanceof ThemedActivity)
+                                    ((ThemedActivity) activity).showPlayerVeil();
                                 activity.startActivity(fi);
+                                // Jump-cut into the player: no
+                                // browser exit slide over the
+                                // rotating landscape window
+                                // (left-side start flash).
+                                activity.overridePendingTransition(0, 0);
                             }
                         });
                     }
                 }, "nex-subs").start();
                 return;
             }
+            if (activity instanceof ThemedActivity)
+                ((ThemedActivity) activity).showPlayerVeil();
             activity.startActivity(i);
+            // Jump-cut into the player (see above).
+            activity.overridePendingTransition(0, 0);
         }
     }
 

@@ -14,15 +14,20 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **5.0.4** (Dec 2026,
-versionCode 59) · Latest release: [v5.0.4](https://github.com/BlankNameUser/NexPlayer/releases/tag/v5.0.4).
+Package: `neel.nex.player` · Current version: **7.0.0** (Dec 2026,
+versionCode 110).
 
-The Google TV version lives in the separate [NexPlayerTV](https://github.com/BlankNameUser/NexPlayerTV) repo.
+The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
-## What's new in 5.0.4
+## What's new in 7.0.0
 
-- Paused seek no longer kills audio.
-- OpenSL ES is the default audio output.
+- libVLC 3.6.5 → 3.7.8, device-proven stable and fluid.
+- Player start/rotation glitch, aspect freeze and folder animation fixed.
+- SMB login restored simple (login alone, VLC lists shares); forget is live.
+- SMB signing switches live: Smart 70/65 MB/s, Sign On signed, Sign Off fast.
+- All 10 official modules compatible, no `.nx` rebuild needed.
+- Dead code removed; VAPT hardening kept and improved.
+- Settings > Icons: Stock, Simple Light/Dark, Aurora Light/Dark.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
@@ -78,10 +83,10 @@ was not altered in transit. Signing costs speed, so three modes:
 nothing, fastest. *Smart Sign* (default) signs browsing, login and
 playback, and leaves bulk copy unsigned for full speed.
 
-- Engine: prebuilt libVLC **3.6.5** (`org.videolan.android:libvlc-all:3.6.5`, VLC 3.0.22).
+- Engine: prebuilt libVLC **3.7.8** (`org.videolan.android:libvlc-all:3.7.8`).
 - SMB discovery: JCIFS-ng 2.1.10; browsing is libVLC; copy engine is SMBJ 0.14.0 with jcifs fallback.
 - Saved logins: SecretStore (Keystore AES-256-GCM), JSON entries.
-- Java · AGP 8.5.2 · compileSdk / targetSdk 34 · minSdk 23.
+- Java · AGP 8.13.0 · compileSdk 36 / targetSdk 34 · minSdk 24.
 
 ## Build
 
@@ -105,7 +110,7 @@ under `binary-assets/` — the GitHub API only carries text — and
 
 - **[Chitrarthrai](https://github.com/chitrarthrai)** — collaborator since
   Dec 2026. Implemented VideoIndex, SecretStore, NexLog, the added
-  settings, the security review (`docs/SECURITY_REVIEW_3.4.md`) and its
+  settings, the VAPT security audit and hardening, the security review (`docs/SECURITY_REVIEW_3.4.md`) and its
   fixes (copy path-traversal checks, no plain-text SMB passwords, hashed
   password fingerprint, `vlc.log` cleanup, private APK staging, no symlink
   following), the JSON saved-server store + migration, and the 4.1

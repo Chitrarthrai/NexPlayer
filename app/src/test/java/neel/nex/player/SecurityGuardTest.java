@@ -197,7 +197,22 @@ public class SecurityGuardTest {
                 "\"jcifs.smb.client.signingPreferred\", \"false\""));
         assertTrue(client.contains("SmbSigning.jcifsSigned(this.signingMode)"));
         String uri = read("src/main/java/neel/nex/player/SmbUriChunk.java");
-        assertTrue(uri.contains("SmbSigning.copySigned(refreshSigningMode())"));
+        assertTrue(uri.contains("newWorkerContext(refreshSigningMode())"));
+        assertTrue(uri.contains("SmbSigning.copySigned(SmbSigning.normalize(mode))"));
+        // Live effect: an existing client rebuilds its base
+        // context when the browse decision changes, and the
+        // sequential JCIFS copy uses a copy-signing context.
+        assertTrue(client.contains("refreshBaseContext()"));
+        String scan = read("src/main/java/neel/nex/player/SmbScanChunk.java");
+        assertTrue(scan.contains("return refreshBaseContext();"));
+        String transfer = read(
+                "src/main/java/neel/nex/player/FileCopierTransferChunk.java");
+        assertTrue(transfer.contains("smb.newWorkerContext(signingMode)"));
+        assertTrue(transfer.contains("openFileInContext(src.uri"));
+        assertFalse(transfer.contains(
+                "SmbSigning.jcifsSigned(smb.signingMode())"));
+        // Persisted before the UI shows it selected.
+        assertTrue(prefs.contains("SmbSigning.normalize(v)).commit()"));
     }
 
     @Test public void signingModeMatrix() {

@@ -83,8 +83,16 @@ public final class ModuleLoader {
         Arrays.sort(files, (a, b) -> a.getName().compareTo(b.getName()));
         for (File f : files) {
             try { load(c, f); }
-            catch (Exception e) {
-                android.util.Log.w("NexModules", "load refused " + f.getName() + ": " + e.getMessage());
+            catch (Throwable t) {
+                // Throwable, not Exception: a module that fails
+                // to LINK against this host (R8-renamed contract
+                // member, contract drift, bad dex) throws
+                // NoSuchMethodError / NoClassDefFoundError /
+                // VerifyError — Errors that used to escape scan()
+                // and crash the app on the first screen that
+                // listed modules. One broken .nx must refuse
+                // alone; the rest still load.
+                android.util.Log.w("NexModules", "load refused " + f.getName() + ": " + t);
             }
         }
     }
@@ -96,16 +104,24 @@ public final class ModuleLoader {
         file.setReadOnly(); // Android 14+ dynamic-code rule
         File opt = new File(c.getCodeCacheDir(), "modules-opt");
         if (!opt.exists()) opt.mkdirs();
-        DexClassLoader cl = new DexClassLoader(file.getAbsolutePath(),
-                opt.getAbsolutePath(), null,
-                ModuleLoader.class.getClassLoader());
-        Class<?> cls = cl.loadClass(p.manifest.entry);
-        Object instance = cls.getDeclaredConstructor().newInstance();
-        if (!(instance instanceof NexModule))
-            throw new IOException("Module entry does not implement the contract");
-        NexModule module = (NexModule) instance;
-        // Per-module bridge: service slot / picker scoped to this id.
-        module.onLoad(new HostBridge(p.manifest.id, p.manifest.permissions));
+        NexModule module;
+        try {
+            DexClassLoader cl = new DexClassLoader(file.getAbsolutePath(),
+                    opt.getAbsolutePath(), null,
+                    ModuleLoader.class.getClassLoader());
+            Class<?> cls = cl.loadClass(p.manifest.entry);
+            Object instance = cls.getDeclaredConstructor().newInstance();
+            if (!(instance instanceof NexModule))
+                throw new IOException("Module entry does not implement the contract");
+            module = (NexModule) instance;
+            // Per-module bridge: service slot / picker scoped to this id.
+            module.onLoad(new HostBridge(p.manifest.id, p.manifest.permissions));
+        } catch (LinkageError e) {
+            // Same isolation as scan(): install() declares
+            // Exception, so a linkage failure must arrive as
+            // one — not as an Error crashing the install flow.
+            throw new IOException("Module does not link against this host: " + e, e);
+        }
         Loaded loaded = new Loaded(p.manifest, module, file, p.fingerprint, p.icon, p.banner, p.assets);
         LOADED.put(p.manifest.id, loaded);
         return loaded;
@@ -171,6 +187,8 @@ public final class ModuleLoader {
         PlayerEventHub.DEFAULT.register(loaded.manifest.id, null, null);
         // 5.3: its LAN searches stop with it.
         LanMedia.stopAll(loaded.manifest.id);
+        // Its media-details read thread goes with it too.
+        MediaDetailsReader.forget(loaded.manifest.id);
         LOADED.remove(loaded.manifest.id);
         loaded.file.setWritable(true);
         if (loaded.file.exists() && !loaded.file.delete())

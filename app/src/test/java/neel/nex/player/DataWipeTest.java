@@ -67,6 +67,29 @@ public class DataWipeTest {
         assertFalse(DataWipe.keystoreLineMatches(null, hosts("nas")));
     }
 
+    @Test public void forgetMarkerFiresOnceAcrossAliases() {
+        // Forget recorded under address + name; a login saved
+        // under the address alone must clear BOTH, or the name
+        // alias re-asks on every tap (fixed4 extra sign-in page).
+        DataWipe.markForgotten(hosts("10.9.8.7", "forget-test-nas"));
+        assertTrue(DataWipe.wasForgotten("10.9.8.7"));
+        assertTrue(DataWipe.wasForgotten("forget-test-nas"));
+        DataWipe.noteLoginSaved("10.9.8.7");
+        assertFalse(DataWipe.wasForgotten("10.9.8.7"));
+        assertFalse(DataWipe.wasForgotten("forget-test-nas"));
+        // A fresh forget asks again; answering as Guest (clear
+        // under the name) also resolves the whole batch.
+        DataWipe.markForgotten(hosts("10.9.8.7", "forget-test-nas"));
+        assertTrue(DataWipe.wasForgotten("10.9.8.7"));
+        DataWipe.clearForgotten("forget-test-nas");
+        assertFalse(DataWipe.wasForgotten("10.9.8.7"));
+        assertFalse(DataWipe.wasForgotten("forget-test-nas"));
+        // An unrelated server's forget is untouched.
+        DataWipe.markForgotten(hosts("10.9.8.6"));
+        assertTrue(DataWipe.wasForgotten("10.9.8.6"));
+        DataWipe.clearForgotten("10.9.8.6");
+    }
+
     @Test public void base64Decode() {
         assertEquals("nas", DataWipe.decodeBase64("bmFz"));
         assertEquals("alice", DataWipe.decodeBase64("YWxpY2U="));

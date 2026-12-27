@@ -46,4 +46,26 @@ public class SmbPlayUriTest {
         assertEquals(FILE, SmbClient.playUri(FILE, "", "x"));
         assertEquals(FILE, SmbClient.playUri(FILE, null, null));
     }
+
+    // 3.7.8: browse/metadata parses carry the login as per-media
+    // options on a bare URI instead of password-in-URI userinfo.
+    @Test public void credentialOptionsRawValues() {
+        // Raw, never URL-encoded: '@' user and ':'/'%' password
+        // pass through exactly (an option value is not a URI).
+        assertEquals(java.util.Arrays.asList(
+                        ":smb-user=someone@gmail.com", ":smb-pwd=p:a%s)"),
+                SmbClient.smbCredentialOptions("someone@gmail.com", "p:a%s)"));
+    }
+
+    @Test public void credentialOptionsGuestIsEmpty() {
+        assertEquals(java.util.Collections.emptyList(),
+                SmbClient.smbCredentialOptions("", "x"));
+        assertEquals(java.util.Collections.emptyList(),
+                SmbClient.smbCredentialOptions(null, null));
+        assertEquals(java.util.Arrays.asList(":smb-user=admin", ":smb-pwd="),
+                SmbClient.smbCredentialOptions("admin", null));
+        // Newline in a login: no options, dialog fallback instead.
+        assertEquals(java.util.Collections.emptyList(),
+                SmbClient.smbCredentialOptions("admin", "a\nb"));
+    }
 }

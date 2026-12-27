@@ -302,6 +302,7 @@ abstract class PlayerControlsChunk extends PlayerTrackMatchChunk {
             long t = Math.max(0, targetMs);
             if (len > 0 && t > len) t = len;
             alarms.seeked(t); // 5.2: a seek never fires a module alarm
+            lastSeekAtMs = android.os.SystemClock.uptimeMillis();
             player.setTime(t);
         } catch (Exception e) { NexLog.survived("seek", e); }
     }

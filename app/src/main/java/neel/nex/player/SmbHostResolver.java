@@ -19,10 +19,16 @@ final class SmbHostResolver {
     private static final ConcurrentHashMap<String, String> CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Boolean> MISSES = new ConcurrentHashMap<>();
 
+    // Hoisted: checked on every browse/parse host swap.
+    private static final java.util.regex.Pattern IPV4 =
+            java.util.regex.Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
+
     private SmbHostResolver() {}
 
     static void remember(String name, String ip) {
         if (name == null || ip == null || !isPrivateV4(ip)) return;
+        // Bounded like the other session caches.
+        if (CACHE.size() > 512) CACHE.clear();
         CACHE.put(name.toLowerCase(Locale.ROOT), ip);
         MISSES.remove(name.toLowerCase(Locale.ROOT));
     }
@@ -39,13 +45,16 @@ final class SmbHostResolver {
         String h = host;
         int colon = h.indexOf(':');
         if (colon >= 0) h = h.substring(0, colon);
-        return h.matches("\\d{1,3}(\\.\\d{1,3}){3}");
+        return IPV4.matcher(h).matches();
     }
 
     static boolean isPrivateV4(String ip) {
-        if (ip == null || !ip.matches("\\d{1,3}(\\.\\d{1,3}){3}")) return false;
+        if (ip == null || !IPV4.matcher(ip).matches()) return false;
         String[] p = ip.split("\\.");
         int a = Integer.parseInt(p[0]), b = Integer.parseInt(p[1]);
+        // Octets above 255 are not an address (192.168.999.1
+        // used to pass and get cached as a server IP).
+        for (String octet : p) if (Integer.parseInt(octet) > 255) return false;
         return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168)
                 || (a == 169 && b == 254);
     }
@@ -88,7 +97,10 @@ final class SmbHostResolver {
             String ip = null;
             try { ip = l.ipv4For(host); } catch (Throwable ignored) { /* stays a name */ }
             if (ip != null && isPrivateV4(ip)) remember(host, ip);
-            else MISSES.put(key, Boolean.TRUE);
+            else {
+                if (MISSES.size() > 512) MISSES.clear();
+                MISSES.put(key, Boolean.TRUE);
+            }
         }
         return toVlc(uri);
     }

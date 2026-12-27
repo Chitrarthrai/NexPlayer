@@ -65,6 +65,8 @@ public class SettingsActivity extends SettingsAdvancedChunk {
         setContentView(R.layout.activity_settings);
         prefs = new Prefs(this);
         BottomNav.attach(this, BottomNav.SETTINGS);
+        CastHeader.attach(this, findViewById(R.id.btnCast),
+                false);
 
         // Appearance — segmented theme control.
         for (int i = 0; i < THEME_IDS.length; i++) {
@@ -78,6 +80,12 @@ public class SettingsActivity extends SettingsAdvancedChunk {
             });
         }
         showTheme(prefs.theme());
+        valueRow(R.id.rowIcons, R.string.settings_icons,
+                R.string.settings_icons_note, new Runnable() {
+            @Override public void run() {
+                startActivity(new Intent(SettingsActivity.this, IconsActivity.class));
+            }
+        });
 
         // 4.1.4: show/hide the Videos (All videos) bottom-nav tab.
         // BottomNav persists it and animates this screen's bar;
@@ -321,6 +329,7 @@ public class SettingsActivity extends SettingsAdvancedChunk {
     }
 
     private void refresh() {
+        setValue(R.id.rowIcons, getString(AppIcons.labelRes(prefs.appIcon())));
         setValue(R.id.rowHw, getString(HW_LABELS[indexOf(HW_VALUES, prefs.hwAccel(), 0)]));
         String a = langName(prefs.prefAudioLang()), s = langName(prefs.prefSubLang());
         setValue(R.id.rowLang, a.equals(s) ? a : a + " / " + s);
@@ -497,13 +506,13 @@ public class SettingsActivity extends SettingsAdvancedChunk {
                 .setTitle("Modules")
                 .setMessage("Official modules can be found in the official "
                         + "NexPlayer module repo.\n\nYou can also add a .nx "
-                        + "module file with + in the Modules section, or open "
+                        + "module file with Install module in the Modules section, or open "
                         + "a .nx file with NexPlayer.")
                 .setNegativeButton("Visit repo", (d, w) -> {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW,
                                 android.net.Uri.parse(
-                                "https://github.com/BlankNameUser/NexPlayerModules")));
+                                "https://github.com/OverhaulxNeel/NexPlayerModules")));
                     } catch (Exception ignored) {}
                 })
                 .setPositiveButton("OK", null)
@@ -545,6 +554,8 @@ public class SettingsActivity extends SettingsAdvancedChunk {
 
     @Override protected void onResume() {
         super.onResume();
+        CastHeader.refresh(this, findViewById(R.id.btnCast),
+                false);
         // 4.5.0: cache size / history count are live values.
         // 4.5.6: re-attach nav so the tab dot syncs after About.
         BottomNav.attach(this, BottomNav.SETTINGS);

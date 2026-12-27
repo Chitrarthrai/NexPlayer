@@ -4,6 +4,7 @@ import android.os.Build;
 import android.net.Uri;
 import android.view.PixelCopy;
 import android.view.SurfaceView;
+import android.view.View;
 
 import androidx.core.view.WindowInsetsCompat;
 
@@ -239,14 +240,63 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
             showErrorDialog(getString(R.string.player_error_no_video));
             return false;
         }
+        // 5.4.9 VLC-style routing: a renderer selected through
+        // the generic cast bridge turns normal play into cast
+        // playback (no local engine is created). Vault never
+        // casts. If the selection went away while this player
+        // was open (Displays DISCONNECT), fall through local.
+        if (PlayerCastMode.shouldRoute(this, vaultPlayback)) {
+            // Latch portrait before the controller builds,
+            // whichever path routed here (open, next
+            // episode, Displays pick).
+            castPortraitLatch = true;
+            applyOrientation();
+            CastStageLog.append(this, "route-cast");
+            return startCastPlayback();
+        }
+        // 5.4.13 disconnect-to-local sequencing (docs §24
+        // residual seam): a cast player may still be
+        // releasing asynchronously (Disconnect / DISCONNECT
+        // / module removal). Creating the local LibVLC over
+        // that sout teardown is the same instance-overlap
+        // crash class, so wait it out off-main once per
+        // release, then re-enter. Bounded: after 5 s local
+        // playback starts anyway rather than hanging.
+        Object castRelease = CastBridge.pendingReleaseToken();
+        if (castRelease != null
+                && castRelease != castReleaseWaited) {
+            castReleaseWaited = castRelease;
+            final boolean fv1 = forceV1;
+            final boolean defer = deferIfBackgrounded;
+            new Thread(() -> {
+                CastBridge.awaitRelease(castRelease, 5000);
+                handler.post(() -> {
+                    if (!isFinishing() && !isDestroyed())
+                        startPlayback(fv1, defer);
+                });
+            }, "cast-release-wait").start();
+            return true;
+        }
+        if (castMode != null) {
+            castMode.close();
+            castMode = null;
+            restoreLocalControls();
+        }
         cancelSeekPreview(true);
         handler.removeCallbacks(coalescedSeek);
         pendingSeekTarget = -1;
         pendingSeekPreview = false;
         if (player != null) {
+            // Stop BEFORE detach on this synchronous rebuild
+            // path: detaching first left native teardown
+            // probing OpenGL on a dead window (22x "cannot
+            // create EGL window surface" in the 13:58 log).
+            // Stop already ran synchronously here, so this
+            // adds no new blocking. onDestroy keeps its
+            // detach-sync/stop-background order (ANR safety).
             try { player.setEventListener(null); } catch (Exception ignored) {}
-            try { player.detachViews(); } catch (Exception ignored) {}
             try { player.stop(); } catch (Exception ignored) {}
+            try { player.detachViews(); } catch (Exception ignored) {}
             try { player.release(); } catch (Exception ignored) {}
             player = null;
         }
@@ -264,7 +314,20 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                     libVlcError == null ? getString(R.string.player_error_unknown) : libVlcError));
             return false;
         }
-        player = new MediaPlayer(libVLC);
+        try {
+            player = new MediaPlayer(libVLC);
+        } catch (Exception e) {
+            // Native player construction must not crash the
+            // start page; surface it as the engine error.
+            NexLog.survived("create media player", e);
+            player = null;
+            forceHidePortraitCover();
+            showErrorDialog(getString(R.string.player_error_engine,
+                    e.getMessage() == null
+                            ? getString(R.string.player_error_unknown)
+                            : e.getMessage()));
+            return false;
+        }
         if (videoLayout != null) videoLayout.setKeepScreenOn(true);
         // attachViews(videoLayout, DisplayManager, subtitles, textureView).
         // The 2nd arg is a DisplayManager, NOT a subtitle view — VideoHelper
@@ -274,7 +337,21 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
         // exactly like stock VLC; (true, true) would be TextureView (GPU
         // composition) — do NOT use it. Do NOT add another surface or call
         // setSubtitlesView — that was the v6 redundant-surface bug.
-        player.attachViews(videoLayout, null, true, false);
+        try {
+            player.attachViews(videoLayout, null, true, false);
+        } catch (Exception e) {
+            // Attach can throw when the layout/surface is being
+            // torn down or recreated mid-rotation; that is an
+            // engine error for the user, not a crash.
+            NexLog.survived("attach video views", e);
+            forceHidePortraitCover();
+            showErrorDialog(getString(R.string.player_error_engine,
+                    e.getMessage() == null
+                            ? getString(R.string.player_error_unknown)
+                            : e.getMessage()));
+            return false;
+        }
+        invalidateAspectApply();
         observeVideoSurface();
         try {
             resetUserZoom();
@@ -285,6 +362,10 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
             @Override public void onEvent(MediaPlayer.Event event) {
                 switch (event.type) {
                     case MediaPlayer.Event.Playing:
+                        // First real frames: the start cover may
+                        // lift (held cold-start cover: two frames
+                        // + fade; otherwise geometry-guarded).
+                        liftStartCoverOnPlaying();
                         // 4.1: the paused-seek preview plays for 0.2 s —
                         // keep showing Play, and keep the seek target.
                         if (seekPreview) break;
@@ -330,13 +411,34 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                         } else if (pendingResumeMs > 3000) {
                             long t = -1;
                             try { t = player.getTime(); } catch (Exception ignored) {}
-                            // Started at ~0 despite :start-time: the
-                            // option was ignored for this source, so
-                            // seek once. A keyframe landing a few
-                            // seconds before the target is NOT this
-                            // (t would be well past 1.5 s) and is left
-                            // alone — no jitter re-seek.
-                            if (t >= 0 && t < 1500) safeSetTime(pendingResumeMs);
+                            // Started at ~0 despite :start-time.
+                            // The first Playing position read can
+                            // be stale (26 Dec log: duplicate
+                            // resume seek -> "no reference clock"
+                            // mediacodec errors), so re-check
+                            // after buffering settles and seek
+                            // only if still at ~0 and the user
+                            // has not seeked meanwhile. A keyframe
+                            // landing seconds before target is NOT
+                            // this (t well past 1.5 s), left alone.
+                            if (t >= 0 && t < 1500) {
+                                final long resumeTarget = pendingResumeMs;
+                                final long seekStamp = lastSeekAtMs;
+                                handler.postDelayed(new Runnable() {
+                                    @Override public void run() {
+                                        if (player == null || backgrounded
+                                                || isFinishing()
+                                                || isDestroyed()
+                                                || lastSeekAtMs != seekStamp)
+                                            return;
+                                        long now = -1;
+                                        try { now = player.getTime(); }
+                                        catch (Exception ignored) {}
+                                        if (now >= 0 && now < 1500)
+                                            safeSetTime(resumeTarget);
+                                    }
+                                }, 1200);
+                            }
                         }
                         pendingResumeMs = 0;
                         // Unmute only now: exact tracks + position
@@ -429,7 +531,17 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                         // minimal set), so this retry reuses it.
                         if (isFinishing() || isDestroyed()) break;
                         clearReturnFrame();
-                        if (!smbRetryDone && playUri != null && playUri.startsWith("smb://")
+                        if (!smbLegacyUriRetry && playUri != null
+                                && playUri.startsWith("smb://")
+                                && smbUser != null && !smbUser.isEmpty()) {
+                            // Bare-URI + credential options failed:
+                            // one retry with the legacy password-
+                            // in-URI form before giving up.
+                            smbLegacyUriRetry = true;
+                            seekedToResume = false;
+                            prefTracksApplied = false;
+                            startPlayback(forceSmb1, false);
+                        } else if (!smbRetryDone && playUri != null && playUri.startsWith("smb://")
                                 && (forceSmb1 || (prefs != null && prefs.preferSmb1()))) {
                             smbRetryDone = true;
                             forceSmb1 = !forceSmb1;
@@ -448,7 +560,6 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                         }
                         break;
                     case MediaPlayer.Event.TimeChanged:
-                    case MediaPlayer.Event.PositionChanged:
                     case MediaPlayer.Event.LengthChanged:
                         // Keep the bar/labels honest between updater
                         // ticks (and right after a seek lands).
@@ -459,12 +570,33 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
             }
         });
 
-        // v9: credentials travel IN the URI now (VLC's method — URL
-        // userinfo, RFC 3986 percent-encoded by SmbClient.playUri),
-        // PLUS the --smb-user/--smb-pwd options. Do NOT strip the
-        // userinfo here any more.
-        Uri mediaUri = toUri(playUri);
-        Media media = createMedia(mediaUri);
+        // 26 Dec 2026: bare SMB URI + :smb-user/:smb-pwd media
+        // options added below (the browse/cast method, device-
+        // proven), plus the global --smb-user/--smb-pwd engine
+        // options. Password-in-URI userinfo is deprecated in
+        // libVLC 3.7.8 and logged on every open; it survives
+        // only as the one EncounteredError fallback retry
+        // (smbLegacyUriRetry), so a server that somehow needs
+        // it still plays. playUri itself is unchanged (history
+        // key, retry checks).
+        String mediaUriText = playUri;
+        if (!smbLegacyUriRetry && playUri != null
+                && playUri.startsWith("smb://")) {
+            mediaUriText = SmbClient.stripCredentials(playUri);
+        }
+        Uri mediaUri = toUri(mediaUriText);
+        Media media;
+        try {
+            media = createMedia(mediaUri);
+        } catch (Exception e) {
+            NexLog.survived("create media", e);
+            media = null;
+        }
+        if (media == null) {
+            forceHidePortraitCover();
+            showErrorDialog(getString(R.string.player_error_playback));
+            return false;
+        }
         // v1.0 FINAL — per-media hardware decoding, exactly like VLC's
         // VLCOptions.setMediaOptions(): Full/Decoding ->
         // setHWDecoderEnabled(true, true); Disabled -> (false, false);
@@ -488,6 +620,17 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                 }
             }
         } catch (Exception ignored) {}
+        // Bare-URI SMB credentials as per-media options (see
+        // media URI construction above). Skipped on the legacy
+        // userinfo retry, where the URI already carries them.
+        if (!smbLegacyUriRetry && playUri != null
+                && playUri.startsWith("smb://")) {
+            try {
+                for (String opt : SmbClient.smbCredentialOptions(smbUser, smbPass)) {
+                    media.addOption(opt);
+                }
+            } catch (Exception ignored) {}
+        }
         // v7: attach ONLY the subtitle URIs BrowserActivity passed in
         // (it already listed the folder). No extras -> no external
         // subtitles; embedded tracks still work. NEVER list a folder
@@ -523,7 +666,15 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
             }
         }
         boolean muteForExactAudio = addTrackPreselectOptions(media);
-        player.setMedia(media);
+        try {
+            player.setMedia(media);
+        } catch (Exception e) {
+            NexLog.survived("set media", e);
+            try { media.release(); } catch (Exception ignored) {}
+            forceHidePortraitCover();
+            showErrorDialog(getString(R.string.player_error_playback));
+            return false;
+        }
         media.release();
         // A remembered audio pick can only be preselected by
         // LANGUAGE (exact track IDs/names exist only once playback
@@ -536,15 +687,266 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
         if (muteForExactAudio) {
             try {
                 int v = player.getVolume();
-                startupVolume = v >= 0 ? v : 100;
-                if (startupVolume != 0) player.setVolume(0);
+                // 5.3.1 (TV 5.0.4 fix ported): never capture 0 —
+                // before the audio output primes over SMB
+                // getVolume() can read a transient 0, and
+                // restoring it on Playing left silent playback
+                // until seek/restart. In-app volume is always 100.
+                startupVolume = v > 0 ? v : 100;
+                player.setVolume(0);
                 startupMuted = true;
             } catch (Exception ignored) {
                 startupMuted = false;
             }
         }
-        player.play();
+        try {
+            player.play();
+        } catch (Exception e) {
+            NexLog.survived("start playback", e);
+            forceHidePortraitCover();
+            showErrorDialog(getString(R.string.player_error_playback));
+            return false;
+        }
         return true;
+    }
+
+    /** Cast playback for this item: resume position and the
+     *  .vtt sidecar travel with the load; local controls hide
+     *  behind the cast panel (top bar/back/title stay). */
+    /** Generation of the latest cast start; a local-engine
+     *  teardown callback from an older start (user left,
+     *  disconnected, or opened another file meanwhile)
+     *  must never issue its cast load. */
+    private int castStartGeneration;
+    /** Cast release token already waited out (above). */
+    private Object castReleaseWaited;
+
+    protected boolean startCastPlayback() {
+        CastStageLog.append(this, "cast-start-teardown");
+        // Crash guard (5.4.12 sequencing): no local
+        // player/vout may live while casting, and the cast
+        // load must not start until the local engine is
+        // fully released — two LibVLC instances overlapping
+        // sout is a crash suspect. But the teardown itself
+        // (stop/release/libVLC.release over SMB) blocked
+        // the main thread: the dim/hang before "keeps
+        // stopping". So: listener-null + detach on main,
+        // stop/release on a background thread, cast load
+        // from its main-thread callback. No local surface
+        // attach happens while a renderer is connected,
+        // and there is still no silent local fallback.
+        final int generation = ++castStartGeneration;
+        // 5.4.13: local surface callbacks must not stay
+        // armed in cast mode. A surfaceCreated/Changed
+        // during cast (rotation, return) posted the local
+        // return-redraw against a torn-down local engine.
+        // Disarm here; observeVideoSurface re-arms on the
+        // next local attach, and the callback/redraw also
+        // guard on castMode.
+        if (observedSurface != null) {
+            try {
+                observedSurface.getHolder()
+                        .removeCallback(surfaceCallback);
+            } catch (Exception ignored) {}
+            observedSurface = null;
+        }
+        handler.removeCallbacks(redrawAfterReturnRunnable());
+        cancelSeekPreview(true);
+        handler.removeCallbacks(coalescedSeek);
+        handler.removeCallbacks(trackSwitchResume);
+        trackSwitching = false;
+        pendingSeekTarget = -1;
+        pendingSeekPreview = false;
+        final MediaPlayer localPlayer = player;
+        player = null;
+        final org.videolan.libvlc.LibVLC localVlc = libVLC;
+        libVLC = null;
+        final android.os.ParcelFileDescriptor localPfd =
+                externalPfd;
+        externalPfd = null;
+        if (localPlayer != null) {
+            try { localPlayer.setEventListener(null); }
+            catch (Exception ignored) {}
+            try {
+                if (!localPlayer.isReleased()
+                        && localPlayer.getVLCVout()
+                                .areViewsAttached())
+                    localPlayer.detachViews();
+            } catch (Exception ignored) {}
+        }
+        if (isFinishing() || isDestroyed()) {
+            releaseLocalEngineAsync(localPlayer, localVlc,
+                    localPfd, null);
+            return true;
+        }
+        if (castMode == null) {
+            castMode = PlayerCastMode.create(this,
+                    new PlayerCastMode.Callbacks() {
+                @Override public void saveCastPosition(
+                        long pos, long dur) {
+                    if (!vaultPlayback && history != null
+                            && historyKey != null) {
+                        try {
+                            history.savePosition(
+                                    historyKey, pos, dur);
+                        } catch (Exception ignored) {}
+                    }
+                }
+                @Override public void disconnectToLocal(long pos) {
+                    // Invalidate any pending teardown
+                    // callback: it must not cast after the
+                    // user chose local playback.
+                    castStartGeneration++;
+                    castMode = null;
+                    restoreLocalControls();
+                    // Local playback resumes at the cast
+                    // position (saved above via saveNow).
+                    seekedToResume = false;
+                    prefTracksApplied = false;
+                    startPlayback(forceSmb1, true);
+                }
+                @Override public void castStopped() {
+                    castStartGeneration++;
+                    castMode = null;
+                    finish();
+                }
+            });
+            // No bridge: still no silent local fallback —
+            // the caller routed here because a renderer is
+            // connected; show the error instead of playing
+            // on the phone.
+            if (castMode == null) {
+                releaseLocalEngineAsync(localPlayer, localVlc,
+                        localPfd, null);
+                showErrorDialog("Couldn't start on the TV");
+                return true;
+            }
+        }
+        if (topBar != null)
+            topBar.setVisibility(android.view.View.GONE);
+        if (centerControls != null)
+            centerControls.setVisibility(
+                    android.view.View.GONE);
+        if (controlsBar != null)
+            controlsBar.setVisibility(android.view.View.GONE);
+        if (tapOverlay != null) tapOverlay.setClickable(false);
+        View subs = findViewById(R.id.btnSubtitles);
+        if (subs != null) subs.setVisibility(android.view.View.GONE);
+        View more = findViewById(R.id.btnMore);
+        if (more != null) more.setVisibility(android.view.View.GONE);
+        long resume = 0;
+        if (!seekedToResume && history != null) {
+            try { resume = history.resumePosition(historyKey); }
+            catch (Exception ignored) {}
+        }
+        seekedToResume = true;
+        final PlayerCastMode mode = castMode;
+        final long resumeMs = resume;
+        // Panel up now ("Connecting…"); load only after
+        // the local engine is gone.
+        long knownDur = 0;
+        if (history != null) {
+            try { knownDur = history.durationMs(historyKey); }
+            catch (Exception ignored) {}
+        }
+        // Bare SMB URI for cast too: CastVlcEngine then adds
+        // :smb-user/:smb-pwd media options itself (its guard
+        // suppresses them when userinfo is present).
+        mode.prepare(SmbClient.stripCredentials(playUri), title,
+                PlayerCastMode.castSubtitle(subtitleUris),
+                smbUser, smbPass, smbDomain, historyKey,
+                fileSizeBytes, knownDur);
+        // Notification reopen: screen only, the file is
+        // already casting — never reload it.
+        // Re-opening the file that is already casting shows
+        // the controller; it must never reload/restart it.
+        final boolean reopenOnly = castReopen
+                || PlayerCastMode.isCastingSame(this, SmbClient.stripCredentials(playUri));
+        castReopen = false;
+        if (localPlayer == null && localVlc == null) {
+            if (localPfd != null) {
+                try { localPfd.close(); }
+                catch (Exception ignored) {}
+            }
+            if (!reopenOnly) mode.beginLoad(resumeMs);
+            return true;
+        }
+        releaseLocalEngineAsync(localPlayer, localVlc,
+                localPfd, () -> {
+            // Stale when the user left/disconnected/stopped
+            // or a newer start superseded this one.
+            if (generation != castStartGeneration
+                    || castMode != mode
+                    || isFinishing() || isDestroyed())
+                return;
+            if (!reopenOnly) mode.beginLoad(resumeMs);
+        });
+        return true;
+    }
+
+    /** Stop/release the captured local engine off the main
+     *  thread (VLC PlayerController.release runs on IO),
+     *  then run {@code after} on main. Fields were already
+     *  nulled by the caller, so nothing else can touch
+     *  these instances. */
+    private void releaseLocalEngineAsync(
+            MediaPlayer localPlayer,
+            org.videolan.libvlc.LibVLC localVlc,
+            android.os.ParcelFileDescriptor localPfd,
+            Runnable after) {
+        if (localPlayer == null && localVlc == null
+                && localPfd == null) {
+            if (after != null) handler.post(after);
+            return;
+        }
+        new Thread(() -> {
+            if (localPlayer != null) {
+                // Local player only (not the cast player):
+                // stop ends local playback promptly; this
+                // is the pre-existing local teardown order,
+                // just off the main thread now.
+                try {
+                    if (!localPlayer.isReleased())
+                        localPlayer.stop();
+                } catch (Exception ignored) {}
+                try {
+                    if (!localPlayer.isReleased())
+                        localPlayer.release();
+                } catch (Exception ignored) {}
+            }
+            if (localPfd != null) {
+                try { localPfd.close(); }
+                catch (Exception ignored) {}
+            }
+            if (localVlc != null) {
+                try { localVlc.release(); }
+                catch (Exception ignored) {}
+            }
+            if (after != null) handler.post(after);
+        }, "cast-local-teardown").start();
+    }
+
+    protected void restoreLocalControls() {
+        castReopen = false;
+        // Explicit return to local playback: the video
+        // orientation applies again from here.
+        castPortraitLatch = false;
+        if (topBar != null)
+            topBar.setVisibility(android.view.View.VISIBLE);
+        // Back to the video orientation (cast was portrait).
+        applyOrientation();
+        if (centerControls != null)
+            centerControls.setVisibility(
+                    android.view.View.VISIBLE);
+        if (controlsBar != null)
+            controlsBar.setVisibility(android.view.View.VISIBLE);
+        if (tapOverlay != null) tapOverlay.setClickable(true);
+        View subs = findViewById(R.id.btnSubtitles);
+        if (subs != null)
+            subs.setVisibility(android.view.View.VISIBLE);
+        View more = findViewById(R.id.btnMore);
+        if (more != null)
+            more.setVisibility(android.view.View.VISIBLE);
     }
 
     /** Build the libVLC Media for this item. content:// (external
