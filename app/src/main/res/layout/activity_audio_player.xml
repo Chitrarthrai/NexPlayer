@@ -160,9 +160,9 @@
                 android:thumbOffset="9dp" android:splitTrack="false"
                 android:minHeight="4dp" android:maxHeight="4dp"
                 android:thumb="@drawable/seek_thumb"
-                android:progressTint="@color/nex_blue"
+                android:progressTint="?attr/nexAccent"
                 android:progressBackgroundTint="#66FFFFFF"
-                android:thumbTint="@color/nex_blue"/>
+                android:thumbTint="?attr/nexAccent"/>
             <!-- Seek times only (4.5.1): elapsed left, total right,
                  nothing between them. -->
             <RelativeLayout android:layout_width="match_parent" android:layout_height="wrap_content">

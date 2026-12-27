@@ -52,7 +52,7 @@ public class VaptHardeningTest {
 
     @Test public void credentialWindowsGuarded() throws Exception {
         for (String f : new String[]{"SmbSetupActivity", "ModulesActivity", "FileOps",
-                "BrowserAutoplayChunk"}) {
+                "BrowserAutoplayChunk", "DialogInputs"}) {
             assertTrue(f, read("src/main/java/neel/nex/player/" + f + ".java")
                     .contains("SecUtil.guardSensitiveWindow("));
         }

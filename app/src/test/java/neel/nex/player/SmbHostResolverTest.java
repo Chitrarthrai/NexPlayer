@@ -17,6 +17,13 @@ public class SmbHostResolverTest {
         SmbHostResolver.lookup = null;
     }
 
+    @Test public void privateV4RejectsBadOctets() {
+        assertTrue(SmbHostResolver.isPrivateV4("192.168.10.1"));
+        assertFalse(SmbHostResolver.isPrivateV4("192.168.999.1"));
+        assertFalse(SmbHostResolver.isPrivateV4("10.0.0.256"));
+        assertFalse(SmbHostResolver.isPrivateV4("8.8.8.8"));
+    }
+
     @Test public void ipLiterals() {
         assertTrue(SmbHostResolver.isIpLiteral("192.168.1.41"));
         assertTrue(SmbHostResolver.isIpLiteral("192.168.1.41:445"));

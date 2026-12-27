@@ -75,6 +75,9 @@
             </LinearLayout>
         </LinearLayout>
         <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
+        <!-- 7.0.0: launcher + in-app icon picker -->
+        <include android:id="@+id/rowIcons" layout="@layout/item_setting_row"/>
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
         <!-- 4.1.4: Videos (All videos) bottom-nav tab show/hide -->
         <include android:id="@+id/rowVideosTab" layout="@layout/item_setting_row"/>
         <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>

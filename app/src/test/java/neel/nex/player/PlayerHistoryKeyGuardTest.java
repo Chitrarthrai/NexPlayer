@@ -107,12 +107,16 @@ public class PlayerHistoryKeyGuardTest {
 
     /** 16:9 fix: applyAspectMode (PlayerStateChunk, the one allowed
      *  place) must set the native "16:9" override in 16:9 mode and
-     *  clear it otherwise; no chunk may call setScale. */
+     *  clear it otherwise; no chunk may call setScale. The value
+     *  itself lives in PlayerPlaybackGate so the send is deduped
+     *  (no redundant setAspectRatio(null) vout reconfigure). */
     @Test public void aspectModeAppliesNative169Override() throws Exception {
         String state = stripComments(source("PlayerStateChunk.java"));
         assertTrue(state.contains("player.setVideoScale(ASPECTS[aspectIndex]);"));
         assertTrue(state.contains("player.setAspectRatio("));
-        assertTrue(state.contains("\"16:9\""));
+        assertTrue(state.contains("nativeAspectChangeNeeded"));
+        assertTrue(stripComments(source("PlayerPlaybackGate.java"))
+                .contains("\"16:9\""));
         assertFalse(state.contains(".setScale("));
         for (String chunk : new String[]{"PlayerDialogsChunk.java",
                 "PlayerStartChunk.java", "PlayerReturnChunk.java"}) {

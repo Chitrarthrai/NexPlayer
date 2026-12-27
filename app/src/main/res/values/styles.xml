@@ -141,11 +141,18 @@
     </style>
 
     <!-- 48dp text field (Add SMB server, search). -->
+    <!-- Standard input: 56dp exact (Material text-field height),
+         16dp inset — same geometry as DialogInputs fields, so the
+         add-server page and the sign-in dialog match. -->
     <style name="NexInput">
-        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_height">56dp</item>
         <item name="android:background">@drawable/input_bg</item>
-        <item name="android:paddingStart">14dp</item>
-        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:includeFontPadding">false</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">?attr/nexText</item>
         <item name="android:textColorHint">?attr/nexText2</item>
