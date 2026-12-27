@@ -349,6 +349,7 @@ abstract class PlayerPanelChunk extends PlayerDialogsChunk {
             return;
         }
         clearReturnFrame();
+        forceHidePortraitCover();
         try {
             new AlertDialog.Builder(this)
                     .setTitle(R.string.app_name)

@@ -2,6 +2,7 @@ package neel.nex.player;
 
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
+import android.os.SystemClock;
 import android.view.PixelCopy;
 import android.view.SurfaceView;
 import android.view.ViewGroup;
@@ -234,8 +235,21 @@ abstract class PlayerLayoutChunk extends PlayerStartChunk {
      *  (rotation lock, OEM quirk), the safety net applies the in-app
      *  rotation FIRST, then lifts the cover and starts playback — so
      *  playback can never stall forever, and it can never start in
-     *  portrait either. */
-    protected boolean deferredStartWaited = false;
+     *  portrait either.
+     *
+     *  The wait is a DEADLINE, not a boolean. The old
+     *  deferredStartWaited flag was set by the onCreate call and
+     *  then read by the onResume call a few ms later in the same
+     *  launch: that re-entry removed the 2 s callback and fell
+     *  straight into the safety net, starting playback in
+     *  portrait with the in-app rotation — the tiny rotated
+     *  corner picture on device. Now every re-entry before the
+     *  deadline re-posts only the REMAINING wait; the safety net
+     *  can fire solely from the deadline callback (or a re-entry
+     *  after it). onPause disarms the deadline while playback
+     *  has not started, so a return gets a fresh wait for the
+     *  re-asserted orientation request. */
+    protected long deferredStartDeadlineMs = 0;
     protected void maybeStartPlayback() {
         if (playbackStarted || isFinishing() || isDestroyed()) return;
         // Deferred first start must not fire in the background;
@@ -252,98 +266,358 @@ abstract class PlayerLayoutChunk extends PlayerStartChunk {
         if (castPortraitLatch
                 || PlayerCastMode.shouldRoute(this, vaultPlayback)) {
             castPortraitLatch = true;
+            deferredStartDeadlineMs = 0;
             applyOrientation();
-            hidePortraitCover();
+            forceHidePortraitCover();
             playbackStarted = true;
-            startPlayback(forceSmb1, true);
+            startPlaybackGuarded();
             return;
         }
         boolean landscapeRequired = prefs != null && "landscape".equals(videoOrientation());
         boolean isLandscape = getResources().getConfiguration().orientation
                 == Configuration.ORIENTATION_LANDSCAPE;
-        if (landscapeRequired && !isLandscape) {
-            if (!deferredStartWaited) {
-                deferredStartWaited = true;
-                handler.postDelayed(deferredPlaybackStart, 2000);
+        if (landscapeRequired && !isLandscape && !landscapeFallbackApplied) {
+            long now = SystemClock.uptimeMillis();
+            deferredStartDeadlineMs = PlayerPlaybackGate.armDeadline(
+                    now, deferredStartDeadlineMs);
+            showPortraitCoverIfNeeded();
+            if (!PlayerPlaybackGate.safetyNetDue(now, deferredStartDeadlineMs)) {
+                // Still waiting for the system rotation. Re-post
+                // only what is left of the original wait — an
+                // onResume/onNewIntent re-entry must neither
+                // cancel it nor restart it.
+                handler.postDelayed(deferredPlaybackStart,
+                        PlayerPlaybackGate.remainingWaitMs(
+                                now, deferredStartDeadlineMs));
                 return;
             }
             // Safety net: the system never rotated — rotate in-app
-            // first, then lift the cover and start.
-            checkLandscapeFallback();
-            hidePortraitCover();
-            playbackStarted = true;
+            // FIRST (synchronously, final geometry), then lift
+            // the cover and start. If the root has no size yet,
+            // the fallback posts its apply and re-enters here;
+            // starting before that would attach the surface at
+            // portrait size.
+            if (!checkLandscapeFallback()) return;
+        }
+        deferredStartDeadlineMs = 0;
+        // Round-3 patch 05 (narrowed): a cover that is already
+        // up for the portrait->landscape wait stays up THROUGH
+        // attach instead of lifting here, before startPlayback.
+        // The 13:58 log's left-side flash is the surface churn
+        // after attach (opaque-vout fail, display remove/
+        // recreate, resize flip) — geometry settling does not
+        // mean that churn is over, so the surface/layout event
+        // lifts are held too (hidePortraitCover no-ops while
+        // held) and the cover lifts on Playing + two frames
+        // (liftStartCoverOnPlaying), with a 1.5 s safety so it
+        // can never trap playback. Starts with no cover up
+        // (already landscape, next episode, retry) are
+        // unchanged: no new black flash is introduced there.
+        if (portraitCover != null
+                && portraitCover.getVisibility() == View.VISIBLE) {
+            startCoverHeld = true;
+            startCoverGeneration++;
+            handler.removeCallbacks(startCoverSafety);
+            handler.postDelayed(startCoverSafety, 1500);
+        }
+        playbackStarted = true;
+        startPlaybackGuarded();
+    }
+
+    /** First start must never crash the start page: any
+     *  synchronous failure inside startPlayback (engine,
+     *  attach, media) becomes the playback error dialog with
+     *  the cover lifted, instead of taking the activity down. */
+    protected void startPlaybackGuarded() {
+        try {
             startPlayback(forceSmb1, true);
+        } catch (Exception e) {
+            NexLog.survived("start playback", e);
+            forceHidePortraitCover();
+            if (!isFinishing() && !isDestroyed()) {
+                showErrorDialog(getString(R.string.player_error_playback));
+            }
+        }
+    }
+
+    /** Show the black portrait cover while landscape is
+     *  required but the window has not turned yet, so no frame
+     *  of portrait layout is ever visible at start. */
+    protected void showPortraitCoverIfNeeded() {
+        if (portraitCover == null || castPortraitLatch || castMode != null) return;
+        if (prefs == null || !"landscape".equals(videoOrientation())) return;
+        if (landscapeFallbackApplied) return;
+        if (getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE) return;
+        coverHideDeadlineMs = 0;
+        startCoverGeneration++;
+        portraitCover.animate().cancel();
+        portraitCover.setAlpha(1f);
+        portraitCover.setVisibility(View.VISIBLE);
+    }
+
+    /** True while the cold-start cover is held through attach
+     *  until Playing (patch 05, see maybeStartPlayback). */
+    protected boolean startCoverHeld = false;
+    protected int startCoverGeneration = 0;
+    protected final Runnable startCoverSafety = new Runnable() {
+        @Override public void run() {
+            // Playing never arrived (slow SMB open, error path
+            // that kept the cover): release the hold and let
+            // the geometry-guarded lift (with its own 700 ms
+            // bound) take the cover down.
+            startCoverHeld = false;
+            hidePortraitCover();
+        }
+    };
+
+    /** Playing: the held start cover may lift. Two animation
+     *  frames let the final layout/aspect land first, then a
+     *  short fade instead of a hard cut. Not held (the common
+     *  landscape/next-episode start): the plain geometry-
+     *  guarded lift, exactly as before. */
+    /** Refresh-rate matching (allocate resources for fluidity):
+     *  pick the display mode whose refresh is the closest integer
+     *  multiple of the video fps (25/50fps on 120Hz judders
+     *  otherwise). Applied under the start cover / at Playing,
+     *  only when fps is known and a better mode exists. */
+    protected void matchRefreshRate() {
+        try {
+            if (player == null || player.getMedia() == null) return;
+            if (refreshMatchedPlayer == player) return;
+            refreshMatchedPlayer = player;
+            org.videolan.libvlc.interfaces.IMedia media = player.getMedia();
+            double fps = 0;
+            for (int i = 0; i < media.getTrackCount(); i++) {
+                org.videolan.libvlc.interfaces.IMedia.Track t = media.getTrack(i);
+                if (t instanceof org.videolan.libvlc.interfaces.IMedia.VideoTrack) {
+                    org.videolan.libvlc.interfaces.IMedia.VideoTrack vt =
+                            (org.videolan.libvlc.interfaces.IMedia.VideoTrack) t;
+                    if (vt.frameRateDen > 0 && vt.frameRateNum > 0)
+                        fps = (double) vt.frameRateNum / vt.frameRateDen;
+                    break;
+                }
+            }
+            if (fps < 10 || fps > 120) return;
+            android.view.Display display = getWindowManager().getDefaultDisplay();
+            android.view.Display.Mode current = display.getMode();
+            android.view.Display.Mode best = null;
+            double bestErr = Double.MAX_VALUE;
+            for (android.view.Display.Mode m : display.getSupportedModes()) {
+                if (m.getPhysicalWidth() != current.getPhysicalWidth()
+                        || m.getPhysicalHeight() != current.getPhysicalHeight())
+                    continue;
+                double ratio = m.getRefreshRate() / fps;
+                double err = Math.abs(ratio - Math.round(ratio));
+                if (err < bestErr) { bestErr = err; best = m; }
+            }
+            double curRatio = current.getRefreshRate() / fps;
+            double curErr = Math.abs(curRatio - Math.round(curRatio));
+            NexLog.note("refresh match fps=" + fps
+                    + " current=" + current.getRefreshRate()
+                    + "Hz err=" + curErr
+                    + " best=" + (best == null ? -1
+                            : best.getRefreshRate())
+                    + "Hz err=" + bestErr);
+            if (PlayerPlaybackGate.refreshModeAlreadyGood(curErr))
+                return;
+            if (best != null && best.getModeId() != current.getModeId()
+                    && bestErr < 0.02) {
+                android.view.WindowManager.LayoutParams lp =
+                        getWindow().getAttributes();
+                lp.preferredDisplayModeId = best.getModeId();
+                getWindow().setAttributes(lp);
+            }
+        } catch (Exception ignored) {}
+    }
+    protected void liftStartCoverOnPlaying() {
+        matchRefreshRate();
+        if (!startCoverHeld || portraitCover == null
+                || portraitCover.getVisibility() == View.GONE) {
+            startCoverHeld = false;
+            hidePortraitCover();
             return;
         }
-        hidePortraitCover();
-        playbackStarted = true;
-        startPlayback(forceSmb1, true);
-    }
-
-    /** Hide the black portrait cover — only once the window is
-     *  actually landscape, or the in-app rotation has been applied. */
-    protected void hidePortraitCover() {
-        if (portraitCover != null) portraitCover.setVisibility(View.GONE);
-    }
-
-    /** Runtime landscape fallback — the definitive belt-and-braces fix.
-     *  The manifest already declares landscape and applyOrientation()
-     *  requests it, and the v7 recording proved the player IS landscape
-     *  on the device (the "small box" was the MIUI recorder's portrait
-     *  canvas, not the app). But if the system ever IGNORES the request
-     *  (rotation lock, OEM quirk), this runs 500 ms after onResume: if
-     *  the setting is "landscape" and the window is STILL portrait, the
-     *  player root view is rotated 90 degrees in-app, pivoted at its
-     *  centre, with its width/height swapped — so the video fills the
-     *  screen landscape regardless of what the system did. It only runs
-     *  when the system orientation request was ignored, and only once
-     *  per playback (guarded by landscapeFallbackApplied). */
-    protected void checkLandscapeFallback() {
-        if (castMode != null || castPortraitLatch) return;
-        if (backgrounded || isFinishing() || isDestroyed()) return;
-        if (landscapeFallbackApplied || prefs == null || playerRoot == null) return;
-        if (!"landscape".equals(videoOrientation())) return;
-        if (getResources().getConfiguration().orientation != Configuration.ORIENTATION_PORTRAIT) return;
-        landscapeFallbackApplied = true;
-        layoutForScreen();
-        playerRoot.post(new Runnable() {
+        startCoverHeld = false;
+        handler.removeCallbacks(startCoverSafety);
+        final int generation = ++startCoverGeneration;
+        portraitCover.postOnAnimation(new Runnable() {
             @Override public void run() {
-                try {
-                    int w = playerRoot.getWidth();
-                    int h = playerRoot.getHeight();
-                    if (w <= 0 || h <= 0) return;
-                    // Rotate in place around the centre, then swap the
-                    // root's width/height so the rotated view fills the
-                    // (portrait) window as a landscape frame.
-                    playerRoot.setPivotX(w / 2f);
-                    playerRoot.setPivotY(h / 2f);
-                    playerRoot.setRotation(90);
-                    android.view.ViewGroup.LayoutParams lp = playerRoot.getLayoutParams();
-                    lp.width = h;
-                    lp.height = w;
-                    playerRoot.setLayoutParams(lp);
-                    playerRoot.post(new Runnable() {
-                        @Override public void run() {
-                            playerRoot.setPivotX(playerRoot.getWidth() / 2f);
-                            playerRoot.setPivotY(playerRoot.getHeight() / 2f);
-                        }
-                    });
-                } catch (Exception ignored) {}
+                if (generation != startCoverGeneration) return;
+                portraitCover.postOnAnimation(new Runnable() {
+                    @Override public void run() {
+                        if (generation != startCoverGeneration
+                                || portraitCover.getVisibility()
+                                        == View.GONE) return;
+                        // No applyAspectMode here: it could resize
+                        // the surface DURING the fade (visible
+                        // freeze). Aspect applies at attach and
+                        // on settled layout only.
+                        portraitCover.animate().alpha(0f)
+                                .setDuration(200)
+                                .withEndAction(new Runnable() {
+                                    @Override public void run() {
+                                        if (generation
+                                                != startCoverGeneration)
+                                            return;
+                                        portraitCover.setVisibility(
+                                                View.GONE);
+                                        portraitCover.setAlpha(1f);
+                                    }
+                                }).start();
+                    }
+                });
             }
         });
     }
 
+    /** Hide the black portrait cover — only once the geometry
+     *  has settled (PlayerPlaybackGate.coverCanHide). The
+     *  configuration can report landscape a frame before the
+     *  root resizes; lifting the cover then flashed the
+     *  portrait-shaped layout for a millisecond at start.
+     *  Retry briefly until the root is wider than tall, with a
+     *  bound so a square/split-screen window can never leave
+     *  the player stuck behind black. */
+    protected long coverHideDeadlineMs = 0;
+    protected void hidePortraitCover() {
+        // Held through attach until Playing (patch 05): the
+        // surface/layout event lifts must not expose the
+        // post-attach churn. forceHidePortraitCover (error /
+        // cast) and the 1.5 s safety still override.
+        if (startCoverHeld) return;
+        if (portraitCover == null
+                || portraitCover.getVisibility() == View.GONE) return;
+        if (isFinishing() || isDestroyed()) {
+            portraitCover.setVisibility(View.GONE);
+            return;
+        }
+        boolean landscapeRequired = prefs != null
+                && "landscape".equals(videoOrientation());
+        boolean configLandscape = getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+        int rootW = playerRoot != null ? playerRoot.getWidth() : 0;
+        int rootH = playerRoot != null ? playerRoot.getHeight() : 0;
+        long now = SystemClock.uptimeMillis();
+        if (PlayerPlaybackGate.coverCanHide(
+                castMode != null || castPortraitLatch,
+                landscapeRequired, configLandscape,
+                landscapeFallbackApplied, rootW, rootH)
+                || (coverHideDeadlineMs > 0 && now >= coverHideDeadlineMs)) {
+            coverHideDeadlineMs = 0;
+            portraitCover.setVisibility(View.GONE);
+            return;
+        }
+        if (coverHideDeadlineMs == 0) coverHideDeadlineMs = now + 700;
+        handler.postDelayed(this::hidePortraitCover, 50);
+    }
+
+    /** Error dialog / cast controller must never sit behind
+     *  the start cover, whatever the geometry. */
+    protected void forceHidePortraitCover() {
+        coverHideDeadlineMs = 0;
+        startCoverHeld = false;
+        startCoverGeneration++;
+        handler.removeCallbacks(startCoverSafety);
+        if (portraitCover != null) {
+            portraitCover.animate().cancel();
+            portraitCover.setAlpha(1f);
+            portraitCover.setVisibility(View.GONE);
+        }
+    }
+
+    /** Runtime landscape fallback. If the system IGNORES the
+     *  landscape request (rotation lock, OEM quirk) and the
+     *  window is still portrait, the player root is laid out
+     *  with width/height swapped and rotated 90 degrees in-app
+     *  so the video fills the screen landscape regardless.
+     *
+     *  Applied as ONE synchronous transform at final geometry:
+     *  swapped layout size, pivot at the swapped centre,
+     *  rotation, and the centring translation from
+     *  PlayerPlaybackGate.fallbackTranslation. The old code
+     *  posted the apply (so startPlayback attached the surface
+     *  at portrait size first), pivoted at the portrait centre,
+     *  swapped the size, then re-pivoted at the new centre in a
+     *  second post — each pivot change after rotation shifts
+     *  the rendered frame, and with no translation the frame
+     *  sat (h-w)/2 right and up: a rotated picture in the
+     *  corner over black padding.
+     *
+     *  Returns true when the fallback is in force (already, or
+     *  just applied) or not needed; false when the root has no
+     *  size yet and the apply was posted — the caller must not
+     *  start playback until the posted apply re-enters
+     *  maybeStartPlayback. A generation counter invalidates a
+     *  posted apply if the fallback is cleared meanwhile (the
+     *  system rotated after all, or the user toggled). */
+    protected int landscapeFallbackGeneration = 0;
+    protected boolean checkLandscapeFallback() {
+        if (castMode != null || castPortraitLatch) return true;
+        if (backgrounded || isFinishing() || isDestroyed()) return true;
+        if (prefs == null || playerRoot == null) return true;
+        if (landscapeFallbackApplied) return true;
+        if (!"landscape".equals(videoOrientation())) return true;
+        if (getResources().getConfiguration().orientation != Configuration.ORIENTATION_PORTRAIT) return true;
+        int w = playerRoot.getWidth();
+        int h = playerRoot.getHeight();
+        if (w <= 0 || h <= 0) {
+            final int generation = ++landscapeFallbackGeneration;
+            playerRoot.post(new Runnable() {
+                @Override public void run() {
+                    if (generation != landscapeFallbackGeneration) return;
+                    if (checkLandscapeFallback() && !playbackStarted) {
+                        maybeStartPlayback();
+                    }
+                }
+            });
+            return false;
+        }
+        landscapeFallbackGeneration++;
+        landscapeFallbackApplied = true;
+        layoutForScreen();
+        try {
+            float[] t = PlayerPlaybackGate.fallbackTranslation(w, h);
+            android.view.ViewGroup.LayoutParams lp = playerRoot.getLayoutParams();
+            lp.width = h;
+            lp.height = w;
+            playerRoot.setLayoutParams(lp);
+            playerRoot.setPivotX(h / 2f);
+            playerRoot.setPivotY(w / 2f);
+            playerRoot.setRotation(90);
+            playerRoot.setTranslationX(t[0]);
+            playerRoot.setTranslationY(t[1]);
+        } catch (Exception ignored) {}
+        return true;
+    }
+
     /** Undo the in-app rotation fallback (called when the system finally
-     *  reports landscape — the rotated root would otherwise double-rotate). */
+     *  reports landscape — the rotated root would otherwise double-rotate).
+     *  Also invalidates any posted fallback apply and resets the
+     *  translation/pivot the fallback set, so no offset survives. */
     protected void clearLandscapeFallback() {
+        landscapeFallbackGeneration++;
         if (!landscapeFallbackApplied || playerRoot == null) return;
         landscapeFallbackApplied = false;
         try {
             playerRoot.setRotation(0);
+            playerRoot.setTranslationX(0f);
+            playerRoot.setTranslationY(0f);
             android.view.ViewGroup.LayoutParams lp = playerRoot.getLayoutParams();
             lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
             lp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
             playerRoot.setLayoutParams(lp);
+            // Pivot back to the (restored) centre once laid out;
+            // with rotation 0 the pivot has no visual effect, so
+            // this only keeps the next fallback honest.
+            playerRoot.post(new Runnable() {
+                @Override public void run() {
+                    if (!landscapeFallbackApplied) {
+                        playerRoot.setPivotX(playerRoot.getWidth() / 2f);
+                        playerRoot.setPivotY(playerRoot.getHeight() / 2f);
+                    }
+                }
+            });
         } catch (Exception ignored) {}
         layoutForScreen();
     }

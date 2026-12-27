@@ -1,6 +1,7 @@
 package neel.nex.player;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** One file or folder shown in the browser (local or SMB). */
 public class MediaItem {
@@ -145,6 +146,11 @@ public class MediaItem {
      *  SxxExx / Exx episode token; a bare Sxx season token is kept,
      *  and years are kept ("Monster 2004"). The stored favourite
      *  label is never changed — this only shortens it for display. */
+    // Hoisted: shortName runs per favourite card bind and used
+    // to compile three regexes per word of the name.
+    private static final Pattern EPISODE_TOKEN = Pattern.compile("S\\d+E\\d+|E\\d+");
+    private static final Pattern RESOLUTION_TOKEN = Pattern.compile("\\d{3,4}P");
+
     public static String shortName(String rawName) {
         if (rawName == null) return "";
         String human = new MediaItem(SecUtil.sanitizeDisplay(rawName), "", true, false, 0).humanizedName();
@@ -152,8 +158,8 @@ public class MediaItem {
         StringBuilder sb = new StringBuilder();
         for (String w : words) {
             String u = w.toUpperCase(Locale.US);
-            if (u.matches("S\\d+E\\d+") || u.matches("E\\d+")) break;
-            if (u.matches("\\d{3,4}P") || u.equals("WEB-DL") || u.equals("WEBDL")
+            if (EPISODE_TOKEN.matcher(u).matches()) break;
+            if (RESOLUTION_TOKEN.matcher(u).matches() || u.equals("WEB-DL") || u.equals("WEBDL")
                     || u.equals("WEB") || u.equals("BLURAY") || u.equals("BRRIP")
                     || u.equals("HDR") || u.equals("HDR10") || u.equals("DV")
                     || u.equals("DOLBY") || u.equals("DDP") || u.equals("DTS")

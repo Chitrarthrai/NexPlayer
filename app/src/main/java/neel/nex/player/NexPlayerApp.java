@@ -67,10 +67,15 @@ public class NexPlayerApp extends Application {
         // 4.1: white / dark / dimm / system (Dimm is applied per screen
         // by ThemedActivity; here only the app-wide night mode is set).
         Themes.applyNightMode(prefs.theme());
-        // 5.0.16-test: launcher alias must match the applied
-        // module theme (or default). No-op when already correct;
+        // Launcher alias must match the user's Settings > Icons
+        // choice (Stock default). No-op when already correct;
         // heals drift after app updates. Modules/data untouched.
-        ThemeLauncher.reconcile(this);
+        AppIcons.reconcile(this);
+        // ANR prewarm: shared LibVLC creation + first-run
+        // fontconfig database build off the main thread, so
+        // first video playback does not stall 18.7 s in
+        // freetype (26 Dec 2026 log). No-op after first run.
+        SharedLibVlc.prewarmAsync(this);
     }
 
     private void deleteTree(File f) {

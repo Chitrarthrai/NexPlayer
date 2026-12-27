@@ -401,10 +401,10 @@ final class PlayerCastMode {
             if (l != null) {
                 HostBridge host = new HostBridge(
                         l.manifest.id, l.manifest.permissions);
-                return CastUi.orDefault(host.palette(activity));
+                return CastUi.orDefault(activity, host.palette(activity));
             }
         } catch (Throwable ignored) {}
-        return CastUi.orDefault(null);
+        return CastUi.orDefault(activity, null);
     }
 
     private void loadArtwork(ImageView artwork, ImageView glyph) {
@@ -489,7 +489,8 @@ final class PlayerCastMode {
      *  re-opening it shows the controller, never reloads. */
     static boolean isCastingSame(Context context, String uri) {
         if (uri == null || uri.isEmpty()
-                || !uri.equals(CastNotify.uri)) return false;
+                || !SmbClient.stripCredentials(uri).equals(
+                        SmbClient.stripCredentials(CastNotify.uri))) return false;
         CastBridge bridge = bridgeFor(context);
         if (bridge == null) return false;
         ModuleHost.CastState s = bridge.state(context);

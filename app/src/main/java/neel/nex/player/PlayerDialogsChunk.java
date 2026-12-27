@@ -230,9 +230,13 @@ abstract class PlayerDialogsChunk extends PlayerControlsChunk {
     }
 
     protected void resetUserZoom() {
+        boolean identity = userZoom == 1f && userPanX == 0f && userPanY == 0f;
         userZoom = 1f; userPanX = 0f; userPanY = 0f;
         cachedSourceAspect = 0f;
-        applyUserZoom();
+        // Aspect tap with no zoom: transform/subtitle DFS work
+        // in the same frame as setVideoScale only deepened the
+        // Fit/Fill freeze. Nothing to reset.
+        if (!identity) applyUserZoom();
     }
 
     /** Step zoom for TV remote zoom/channel keys: 1.0-2.0. */
@@ -282,34 +286,64 @@ abstract class PlayerDialogsChunk extends PlayerControlsChunk {
      *  the picture cannot freeze. The current mode is always visible —
      *  the small label under the aspect icon updates, and a brief
      *  "Aspect: Fill" chip confirms the tap. */
+    /** Trailing coalesced aspect apply (see cycleAspect). */
+    private final Runnable pendingAspectApply = new Runnable() {
+        @Override public void run() {
+            if (player == null || backgrounded
+                    || isFinishing() || isDestroyed()) return;
+            resetUserZoom();
+            // Retained frame was captured at the old scale.
+            clearReturnFrame();
+            handler.removeCallbacks(hideReturnFrameRunnable);
+            try {
+                applyAspectMode();
+            } catch (Exception ignored) {}
+            // Paused (incl. background-paused): redraw at
+            // the new scale with the muted preview, same
+            // position, still paused.
+            try {
+                if (!player.isPlaying() && !seekPreview
+                        && (backgroundPaused || userPaused
+                                || pausedSeekTarget >= 0)) {
+                    if (pausedSeekTarget < 0) {
+                        long t = returnPositionMs >= 0
+                                ? returnPositionMs
+                                : player.getTime();
+                        if (t >= 0)
+                            pausedSeekTarget =
+                                    clampPausedTarget(t);
+                    }
+                    if (pausedSeekTarget >= 0) {
+                        safeSetTime(pausedSeekTarget);
+                        refreshPausedFrame(false);
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+    };
+
     protected void cycleAspect() {
         if (player == null || backgrounded) return;
         aspectIndex = (aspectIndex + 1) % ASPECTS.length;
-        resetUserZoom();
-        // Retained frame was captured at the old scale — stale now.
-        clearReturnFrame();
-        handler.removeCallbacks(hideReturnFrameRunnable);
-        try {
-            applyAspectMode();
-        } catch (Exception ignored) {}
-        // Paused (incl. background-paused): redraw at the new scale
-        // with the muted preview, same position, still paused.
-        try {
-            if (!player.isPlaying() && !seekPreview
-                    && (backgroundPaused || userPaused || pausedSeekTarget >= 0)) {
-                if (pausedSeekTarget < 0) {
-                    long t = returnPositionMs >= 0 ? returnPositionMs : player.getTime();
-                    if (t >= 0) pausedSeekTarget = clampPausedTarget(t);
-                }
-                if (pausedSeekTarget >= 0) {
-                    safeSetTime(pausedSeekTarget);
-                    refreshPausedFrame(false);
-                }
-            }
-        } catch (Exception ignored) {}
+        // Label + chip answer the tap instantly; the native
+        // apply (setVideoScale = SurfaceView resize = vout
+        // recreate = the frozen frame) is coalesced: a
+        // single tap applies now, rapid Fit->Fill->16:9
+        // taps inside 250 ms collapse into ONE trailing
+        // apply of the final mode instead of a surface
+        // recreate per tap. Mode semantics unchanged.
         if (tvAspectLabel != null) tvAspectLabel.setText(ASPECT_LABELS[aspectIndex]);
         showCenterChip(getString(R.string.player_aspect_chip,
                 getString(ASPECT_LABELS[aspectIndex])), 0, 1200);
+        handler.removeCallbacks(pendingAspectApply);
+        long nowMs = android.os.SystemClock.uptimeMillis();
+        long delay = Math.max(
+                PlayerPlaybackGate.aspectApplyDelayMs(
+                        nowMs, aspectLastAppliedAtMs),
+                PlayerPlaybackGate.aspectSettleDelayMs(
+                        nowMs, lastSeekAtMs));
+        if (delay <= 0) pendingAspectApply.run();
+        else handler.postDelayed(pendingAspectApply, delay);
     }
 
     /** Lock the controls: hide the UI and flash the lock icon in

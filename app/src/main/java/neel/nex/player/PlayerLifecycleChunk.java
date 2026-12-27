@@ -222,6 +222,12 @@ abstract class PlayerLifecycleChunk extends PlayerReturnChunk {
         handler.removeCallbacks(trackSwitchResume);
         handler.removeCallbacks(coalescedSeek);
         handler.removeCallbacks(deferredPlaybackStart);
+        handler.removeCallbacks(aspectReassertRunnable);
+        // First start still waiting for landscape: disarm the
+        // deadline so the return re-asserts orientation and
+        // gets a fresh wait, instead of the safety net firing
+        // instantly on a stale portrait configuration.
+        if (!playbackStarted) deferredStartDeadlineMs = 0;
         handler.removeCallbacks(hideReturnFrameRunnable);
         trackSwitching = false;
         boolean finishing = isFinishing() || isDestroyed();
@@ -325,17 +331,33 @@ abstract class PlayerLifecycleChunk extends PlayerReturnChunk {
             castMode = null;
         }
         moduleEventsStop(false); // 5.1: before release, while time is readable
-        if (player != null) {
-            try { player.setEventListener(null); } catch (Exception ignored) {}
-            try { player.stop(); } catch (Exception ignored) {}
-            try { player.detachViews(); } catch (Exception ignored) {}
-            try { player.release(); } catch (Exception ignored) {}
-            player = null;
+        // Patch 03 (26 Dec 2026): native stop/release can block for
+        // seconds on SMB/EGL teardown (ANR on exit). Listener +
+        // detach stay synchronous on main; stop/release/libVLC
+        // release run on a background thread with captured refs.
+        final org.videolan.libvlc.MediaPlayer dyingPlayer = player;
+        final org.videolan.libvlc.LibVLC dyingVlc = libVLC;
+        final android.os.ParcelFileDescriptor dyingPfd = externalPfd;
+        player = null;
+        libVLC = null;
+        externalPfd = null;
+        if (dyingPlayer != null) {
+            try { dyingPlayer.setEventListener(null); } catch (Exception ignored) {}
+            try { dyingPlayer.detachViews(); } catch (Exception ignored) {}
         }
-        closeExternalPfd();
-        if (libVLC != null) {
-            try { libVLC.release(); } catch (Exception ignored) {}
-            libVLC = null;
+        if (dyingPlayer != null || dyingVlc != null || dyingPfd != null) {
+            new Thread(() -> {
+                if (dyingPlayer != null) {
+                    try { dyingPlayer.stop(); } catch (Exception ignored) {}
+                    try { dyingPlayer.release(); } catch (Exception ignored) {}
+                }
+                if (dyingPfd != null) {
+                    try { dyingPfd.close(); } catch (Exception ignored) {}
+                }
+                if (dyingVlc != null) {
+                    try { dyingVlc.release(); } catch (Exception ignored) {}
+                }
+            }, "player-teardown").start();
         }
         super.onDestroy();
     }

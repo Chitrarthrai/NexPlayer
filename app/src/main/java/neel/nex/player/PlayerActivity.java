@@ -64,6 +64,28 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         return m;
     }
 
+    /** Exit is a jump-cut too, on EVERY finish path (Back,
+     *  end-of-video, Next episode, error OK): the close
+     *  enter animation of the browser theme would otherwise
+     *  slide the portrait page in over the rotating-out
+     *  landscape player — the same left-side flash in
+     *  reverse. */
+    @Override public void finish() {
+        // Exit under black: cover instantly so rotation-back
+        // never shows a rotated slice; browser returns veiled
+        // and fades in (ThemedActivity.showPlayerVeil).
+        try {
+            if (portraitCover != null) {
+                portraitCover.animate().cancel();
+                portraitCover.setAlpha(1f);
+                portraitCover.setVisibility(android.view.View.VISIBLE);
+            }
+        } catch (Exception ignored) {}
+        super.finish();
+        try { overridePendingTransition(0, 0); }
+        catch (Exception ignored) {}
+    }
+
     @Override protected void applyModuleToolPadding(int padPx) {
         if (moduleControls != null) moduleControls.applyToolPadding(padPx);
     }
@@ -86,6 +108,20 @@ public class PlayerActivity extends PlayerLifecycleChunk {
             setTheme(R.style.Theme_NexPlayer_Player_Dimm);
         }
         super.onCreate(savedInstanceState);
+        // Left-side start flash (still on device after the
+        // @null NexVideoWindowAnim + ROTATION_ANIMATION_JUMPCUT
+        // fixes): the player's theme only nulls ITS enter
+        // animation — the EXIT animation of the previous
+        // (portrait browser) activity comes from the BROWSER's
+        // theme (NexWindowAnim slide+fade), so the old page
+        // slid/faded out, rotated, on the left half while this
+        // window turned landscape. overridePendingTransition
+        // (0,0) replaces BOTH sides. Launch sites call it too
+        // (the documented spot, right after startActivity);
+        // this call covers launches we cannot annotate
+        // (notification PendingIntent, external Open-with).
+        try { overridePendingTransition(0, 0); }
+        catch (Exception ignored) {}
         prefs = new Prefs(this);
         // 6.0.3: parse the intent BEFORE orientation. When a
         // cast target is already known/connected this open
@@ -96,6 +132,21 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         applyIntentExtras(getIntent());
         castPortraitLatch =
                 PlayerCastMode.shouldRoute(this, vaultPlayback);
+        // Left-side start glitch (device video 26 Dec 2026): the
+        // system rotation crossfade kept the previous portrait
+        // browser page visible, rotated, on the left half of the
+        // screen for a frame while the black player window turned
+        // landscape. Jumpcut rotation: the window turns instantly
+        // with no crossfade snapshot of the old orientation, in
+        // both directions (entry to landscape, exit back). Set
+        // BEFORE the orientation request below so the very first
+        // rotation already uses it.
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.rotationAnimation =
+                    WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
+            getWindow().setAttributes(lp);
+        } catch (Exception ignored) {}
         // v8: orientation comes from Settings (landscape default,
         // automatic, portrait) — see applyOrientation().
         applyOrientation();
@@ -104,19 +155,21 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         // bar). Controls stay clear of it via layoutForScreen's
         // cutout-inset padding.
         applyCutoutMode();
+        // Black window background from the first frame: the
+        // theme background flashing behind/before the portrait
+        // cover was part of the millisecond start glitch.
+        try {
+            getWindow().setBackgroundDrawableResource(android.R.color.black);
+        } catch (Exception ignored) {}
         setContentView(R.layout.activity_player);
         playerRoot = findViewById(R.id.playerRoot);
         portraitCover = findViewById(R.id.vPortraitCover);
-        // v15: if the window is still portrait at launch and landscape
-        // is required, cover the layout NOW — before the first frame
-        // draws — so the user never sees the portrait box. The cover
-        // lifts when the window actually turns landscape (see
-        // onConfigurationChanged / maybeStartPlayback).
-        if (portraitCover != null && !castPortraitLatch
-                && "landscape".equals(videoOrientation())
-                && getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT) {
-            portraitCover.setVisibility(View.VISIBLE);
-        }
+        // v15: if the window is not landscape yet at launch and
+        // landscape is required, cover the layout NOW — before
+        // the first frame draws — so the user never sees the
+        // portrait box. The cover lifts only once the geometry
+        // has settled landscape (hidePortraitCover).
+        showPortraitCoverIfNeeded();
         // Immersive fullscreen for the whole session — the system bars
         // are never shown again in this activity (see hideSystemUi).
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -220,7 +273,31 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         findViewById(R.id.btnRewind10).setOnClickListener(v -> { seekBy(-seekStepMs); pokeControls(); });
         findViewById(R.id.btnForward10).setOnClickListener(v -> { seekBy(seekStepMs); pokeControls(); });
         findViewById(R.id.btnLockTool).setOnClickListener(v -> lock());
-        moduleControls = new PlayerModuleControls(this);
+        // Module tool controls load every installed module
+        // (ModuleLoader.installed) — that scan sat on the
+        // main thread between maybeStartPlayback() and the
+        // first frame / rotation-config handling, delaying
+        // the perceived start. Every use of moduleControls
+        // is null-guarded, so build it after this frame and
+        // refresh the tool row then (onResume may run before
+        // the post, so do not rely on it for the first fill).
+        handler.post(new Runnable() {
+            @Override public void run() {
+                if (isFinishing() || isDestroyed()
+                        || moduleControls != null) return;
+                moduleControls = new PlayerModuleControls(
+                        PlayerActivity.this);
+                View lockTool = findViewById(R.id.btnLockTool);
+                if (lockTool != null
+                        && lockTool.getParent() instanceof
+                                android.widget.LinearLayout) {
+                    moduleControls.refreshToolButtons(
+                            (android.widget.LinearLayout)
+                                    lockTool.getParent(),
+                            hostTools());
+                }
+            }
+        });
         btnSpeed.setOnClickListener(v -> { showSpeedDialog(); pokeControls(); });
         btnSleep.setOnClickListener(v -> { showSleepTimerDialog(); pokeControls(); });
         findViewById(R.id.btnRotate).setOnClickListener(v -> { toggleRotation(); pokeControls(); });
@@ -584,9 +661,11 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         castPortraitLatch = castMode != null
                 || PlayerCastMode.shouldRoute(this, vaultPlayback);
         applyOrientation();
-        if (castPortraitLatch) hidePortraitCover();
+        if (castPortraitLatch) forceHidePortraitCover();
+        else if (!playbackStarted) showPortraitCoverIfNeeded();
         prefTracksApplied = false;
         smbRetryDone = false;
+        smbLegacyUriRetry = false;
         userPaused = false;
         backgroundPaused = false;
         returnPositionMs = -1;

@@ -67,6 +67,9 @@ public class OpenWithActivity extends Activity {
             }
             // Deliberately NO extras, NO ClipData copied from `in`.
             startActivity(out);
+            // Video only: jump-cut, no trampoline exit
+            // animation over the rotating player window.
+            if (!audio) overridePendingTransition(0, 0);
         } catch (Exception e) {
             NexLog.survived("open-with trampoline", e);
             refuse();
