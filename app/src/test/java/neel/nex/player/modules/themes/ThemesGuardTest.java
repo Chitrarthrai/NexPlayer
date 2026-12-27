@@ -142,22 +142,26 @@ public class ThemesGuardTest {
     @Test public void launcherAliasesAndRestoreWiring() throws Exception {
         String manifest = readHostFile("src/main/AndroidManifest.xml",
                 "app/src/main/AndroidManifest.xml");
-        // Exactly the three generic alias slots, default enabled,
-        // themed slots disabled until a theme choices them.
+        // Exactly the five user icon aliases, Stock enabled by
+        // default and the Simple/Aurora choices disabled until
+        // Settings > Icons applies one.
         assertTrue(manifest.contains(".LauncherDefault"));
-        assertTrue(manifest.contains(".LauncherShuriken"));
-        assertTrue(manifest.contains(".LauncherCloud"));
-        assertTrue(manifest.contains("@mipmap/ic_launcher_shuriken"));
-        assertTrue(manifest.contains("@mipmap/ic_launcher_cloud"));
-        assertEquals(3, manifest.split("<activity-alias").length - 1);
-        // Remove/delete restores default launcher; apply choices
-        // the maker's slot; startup reconciles after updates.
+        assertTrue(manifest.contains(".LauncherSimpleLight"));
+        assertTrue(manifest.contains(".LauncherSimpleDark"));
+        assertTrue(manifest.contains(".LauncherAuroraLight"));
+        assertTrue(manifest.contains(".LauncherAuroraDark"));
+        assertTrue(manifest.contains("@mipmap/ic_launcher_simple_light"));
+        assertTrue(manifest.contains("@mipmap/ic_launcher_aurora_dark"));
+        assertTrue(!manifest.contains("LauncherShuriken"));
+        assertTrue(!manifest.contains("LauncherCloud"));
+        assertEquals(5, manifest.split("<activity-alias").length - 1);
+        // A module theme can never change/reset the user's icon;
+        // startup and themed screens only reconcile that choice.
         String engine = readHost("ThemeEngine.java");
-        assertTrue(engine.contains(
-                "ThemeLauncher.set(c, spec.launcherAlias)"));
-        assertTrue(engine.contains("LAUNCHER_DEFAULT"));
+        assertTrue(!engine.contains("ThemeLauncher"));
+        assertTrue(engine.contains("AppIcons.reconcile(c)"));
         String app = readHost("NexPlayerApp.java");
-        assertTrue(app.contains("ThemeLauncher.reconcile(this)"));
+        assertTrue(app.contains("AppIcons.reconcile(this)"));
         String loader = readHost("ModuleLoader.java");
         assertTrue(loader.contains("ThemeEngine.clear(c, loaded.manifest.id)"));
         // Host controls refresh + nav icon slots.
@@ -181,7 +185,7 @@ public class ThemesGuardTest {
         assertTrue(!settings.contains("Visit repo (coming soon)"));
         assertTrue(decor.contains("ThemeBlur.scrimAlphas"));
         String engine2 = readHost("ThemeEngine.java");
-        assertTrue(engine2.contains("ThemeLauncher.reconcile(a)"));
+        assertTrue(engine2.contains("AppIcons.reconcile(a)"));
         String nav = readHost("BottomNav.java");
         assertTrue(nav.contains("ThemeIcons.NAV_SLOTS[t]"));
     }
