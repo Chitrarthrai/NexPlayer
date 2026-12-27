@@ -50,6 +50,18 @@ public final class NxPackage {
     public static final int MAX_BANNER_BYTES = 2 * 1024 * 1024;
     public static final int MAX_ASSET_BYTES = 4 * 1024 * 1024;
     public static final int MAX_ASSETS_TOTAL = 8 * 1024 * 1024;
+    /** Decompressed total across every entry. The compressed file
+     *  cap alone does not bound memory: a small zip can inflate
+     *  each entry toward MAX_BYTES and OOM the host, so entries
+     *  are capped while streaming (see entryCap) and in total. */
+    static final int MAX_UNPACKED_BYTES = MAX_BYTES;
+    static final int MAX_MANIFEST_BYTES = 1024 * 1024;
+    /** RSA public key (X.509) / signature: kilobytes even at
+     *  8192-bit; 16 KiB is generous headroom. */
+    static final int MAX_KEY_OR_SIG_BYTES = 16 * 1024;
+    /** 7 fixed entries + assets; bounds map overhead from a zip
+     *  of many tiny asset entries. */
+    static final int MAX_ENTRIES = 128;
     public static final String SIG_V1 = "signature.bin";
     public static final String SIG_V2 = "signature-v2.bin";
     /** First line of the v2 signed text. */
@@ -110,23 +122,30 @@ public final class NxPackage {
         Map<String, byte[]> assets = new TreeMap<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         int assetsTotal = 0;
+        int unpackedTotal = 0;
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(nxBytes))) {
             ZipEntry e;
             while ((e = zip.getNextEntry()) != null) {
                 String n = e.getName();
+                if (seen.size() >= MAX_ENTRIES)
+                    throw new IOException("Module has too many entries");
                 if (!seen.add(n))
                     throw new IOException("Duplicate entry in module: " + n);
-                byte[] data = readAll(zip);
+                // Cap decided before decompressing: an unexpected or
+                // oversize entry is refused while streaming, never
+                // inflated in full first (zip-bomb OOM).
+                int cap = entryCap(n, assetsTotal);
+                if (cap < 0)
+                    throw new IOException("Unexpected entry in module: " + n);
+                cap = Math.min(cap, MAX_UNPACKED_BYTES - unpackedTotal);
+                byte[] data = readAll(zip, cap, n, e.getSize());
+                unpackedTotal += data.length;
                 if (!n.equals(SIG_V1) && !n.equals(SIG_V2)) signedEntries.put(n, data);
                 if (n.startsWith("assets/")) {
                     String bare = n.substring("assets/".length());
-                    if (!bare.matches("[a-z0-9][a-z0-9._-]{0,63}"))
-                        throw new IOException("Module asset name is invalid: " + n);
-                    if (data.length == 0 || data.length > MAX_ASSET_BYTES)
+                    if (data.length == 0)
                         throw new IOException("Module asset is too large: " + n);
                     assetsTotal += data.length;
-                    if (assetsTotal > MAX_ASSETS_TOTAL)
-                        throw new IOException("Module assets are too large in total");
                     assets.put(bare, data);
                     continue;
                 }
@@ -435,13 +454,44 @@ public final class NxPackage {
         return "";
     }
 
-    private static byte[] readAll(InputStream in) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
+    /** Decompressed cap for one entry, or -1 for an entry a .nx
+     *  may not carry at all. Assets also share the assets-total
+     *  budget, so the cap shrinks as assets accumulate. */
+    static int entryCap(String name, int assetsTotalSoFar) {
+        if (name == null) return -1;
+        if (name.startsWith("assets/")) {
+            String bare = name.substring("assets/".length());
+            if (!bare.matches("[a-z0-9][a-z0-9._-]{0,63}")) return -1;
+            return Math.min(MAX_ASSET_BYTES,
+                    Math.max(0, MAX_ASSETS_TOTAL - assetsTotalSoFar));
+        }
+        switch (name) {
+            case "manifest.json": return MAX_MANIFEST_BYTES;
+            case "classes.dex": return MAX_BYTES;
+            case "publickey.der":
+            case SIG_V1:
+            case SIG_V2: return MAX_KEY_OR_SIG_BYTES;
+            case "icon.png": return MAX_ICON_BYTES;
+            case "banner.png": return MAX_BANNER_BYTES;
+            default: return -1;
+        }
+    }
+
+    /** Reads one entry, refusing as soon as it passes {@code cap}
+     *  decompressed bytes instead of inflating it whole. The
+     *  declared size only pre-sizes the buffer (bounded by the
+     *  cap); a lying header still hits the streaming cap. */
+    private static byte[] readAll(InputStream in, int cap, String name,
+            long declaredSize) throws IOException {
+        int hint = declaredSize > 0
+                ? (int) Math.min(declaredSize, (long) cap) : 8192;
+        ByteArrayOutputStream out = new ByteArrayOutputStream(hint);
         byte[] buf = new byte[64 * 1024];
         int n;
         while ((n = in.read(buf)) > 0) {
+            if (out.size() + n > cap)
+                throw new IOException("Module entry too large: " + name);
             out.write(buf, 0, n);
-            if (out.size() > MAX_BYTES) throw new IOException("Module entry too large");
         }
         return out.toByteArray();
     }

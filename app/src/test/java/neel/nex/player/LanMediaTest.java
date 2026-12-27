@@ -88,6 +88,22 @@ public class LanMediaTest {
         assertFalse(LanMedia.listable(null));
     }
 
+    /** Sub-entries match the TV DlnaClient validation: private-IP
+     *  upnp/http only, never .apk (URI path or title). */
+    @Test public void entryAllowedOnlyPrivateNonApk() {
+        assertTrue(LanMedia.entryAllowed("Episode 3", "http://192.168.1.41:8200/MediaItems/22"));
+        assertTrue(LanMedia.entryAllowed("Movies", "upnp://10.0.0.2:8200/x?ObjectID=1"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "http://8.8.8.8/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "smb://192.168.1.41/share/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "file:///sdcard/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "http://user@192.168.1.41/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "https://192.168.1.41/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "http://example.com/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("update", "http://192.168.1.41/update.APK"));
+        assertFalse(LanMedia.entryAllowed("update.apk", "http://192.168.1.41/MediaItems/22"));
+        assertFalse(LanMedia.entryAllowed(null, null));
+    }
+
     @Test public void noPermissionDiscoveryIsNoop() {
         HostBridge h = new HostBridge("neel.nex.dlna", Collections.<String>emptyList());
         final int[] calls = {0};
