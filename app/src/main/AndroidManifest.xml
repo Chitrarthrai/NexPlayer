@@ -305,6 +305,20 @@
              need. -->
         <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver"
             tools:node="remove" />
+        <!-- Icon migration heal: a pre-7.0.0 theme could leave
+             .LauncherDefault disabled with the since-deleted
+             Shuriken/Cloud alias enabled, i.e. no launcher
+             entry after updating and no way to launch into
+             NexPlayerApp's reconcile. MY_PACKAGE_REPLACED
+             starts the process once after an update so the
+             alias is reconciled without a launch. Protected
+             system broadcast; exported=false. -->
+        <receiver android:name=".IconReconcileReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="neel.nex.player.fileprovider"

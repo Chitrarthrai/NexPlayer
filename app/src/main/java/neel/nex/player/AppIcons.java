@@ -39,7 +39,14 @@ import java.util.Locale;
  *
  *  Apply commits the preference before touching PackageManager and
  *  restarts the app task/process, as the picker promises. Reconcile
- *  heals alias drift after updates without writes when already right. */
+ *  heals alias drift after updates without writes when already right.
+
+  Aliases must never be removed/renamed in an update once shipped:
+ *  if the enabled alias disappears while LauncherDefault is disabled,
+ *  there is no launcher entry left to start from (the
+ *  MY_PACKAGE_REPLACED receiver covers the launchability half).
+ *  setAlias()/reconcile() therefore tolerate a missing alias and
+ *  fall back to LauncherDefault instead of aborting. */
 final class AppIcons {
     static final String STOCK = "stock";
     static final String SIMPLE_LIGHT = "simple_light";
@@ -176,12 +183,30 @@ final class AppIcons {
         try {
             PackageManager pm = c.getPackageManager();
             String chosen = componentFor(value);
-            setState(pm, c, chosen,
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+            // Enable first so there is never a moment with no
+            // launcher entry at all. If the chosen alias was
+            // deleted from the manifest in an update, enabling
+            // it throws; fall back to LauncherDefault (which a
+            // previous icon choice may have disabled) rather
+            // than leaving the app with no launcher entry.
+            try {
+                setState(pm, c, chosen,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+            } catch (Exception missing) {
+                if (COMPONENTS[0].equals(chosen)) throw missing;
+                chosen = COMPONENTS[0];
+                setState(pm, c, chosen,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+            }
             for (String component : COMPONENTS) {
                 if (!component.equals(chosen)) {
-                    setState(pm, c, component,
-                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
+                    // A missing non-chosen alias is already
+                    // effectively disabled; it must not abort
+                    // the switch after the chosen one is on.
+                    try {
+                        setState(pm, c, component,
+                                PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
+                    } catch (Exception ignored) {}
                 }
             }
             // Verify the whole set, not just the chosen alias: a
@@ -189,15 +214,29 @@ final class AppIcons {
             for (int attempt = 0; attempt < 2; attempt++) {
                 boolean ok = true;
                 for (String component : COMPONENTS) {
-                    int state = pm.getComponentEnabledSetting(
-                            new ComponentName(c,
-                                    c.getPackageName() + component));
                     int want = component.equals(chosen)
                             ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                             : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+                    int state;
+                    try {
+                        state = pm.getComponentEnabledSetting(
+                                new ComponentName(c,
+                                        c.getPackageName() + component));
+                    } catch (Exception missing) {
+                        // Deleted alias: not enabled. Wanted
+                        // disabled is satisfied; wanted enabled
+                        // cannot be (chosen already fell back to
+                        // LauncherDefault above, so this is a
+                        // genuinely broken install).
+                        if (want == PackageManager
+                                .COMPONENT_ENABLED_STATE_DISABLED) continue;
+                        ok = false;
+                        continue;
+                    }
                     if (state != want) {
                         ok = false;
-                        setState(pm, c, component, want);
+                        try { setState(pm, c, component, want); }
+                        catch (Exception ignored) {}
                     }
                 }
                 if (ok) return true;
@@ -215,19 +254,50 @@ final class AppIcons {
         try {
             String desired = componentFor(current(c));
             PackageManager pm = c.getPackageManager();
+            // A desired alias deleted in an update can never be
+            // enabled; the heal target is LauncherDefault (via
+            // setAlias's fallback). Comparing against Default
+            // also stops reconcile rewriting component state on
+            // every start once Default is correctly on.
+            if (!componentExists(pm, c, desired)) {
+                desired = COMPONENTS[0];
+            }
             for (String component : COMPONENTS) {
-                int state = pm.getComponentEnabledSetting(
-                        new ComponentName(c, c.getPackageName() + component));
-                boolean enabled =
-                        state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                        || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-                            && COMPONENTS[0].equals(component));
+                boolean enabled;
+                try {
+                    int state = pm.getComponentEnabledSetting(
+                            new ComponentName(c,
+                                    c.getPackageName() + component));
+                    enabled = state == PackageManager
+                                .COMPONENT_ENABLED_STATE_ENABLED
+                            || (state == PackageManager
+                                .COMPONENT_ENABLED_STATE_DEFAULT
+                                && COMPONENTS[0].equals(component));
+                } catch (Exception missing) {
+                    // Alias deleted in an update: not enabled.
+                    // For the others that is the wanted state.
+                    // (Previously this threw out of reconcile,
+                    // so a disabled LauncherDefault was never
+                    // re-enabled.)
+                    enabled = false;
+                }
                 if (enabled != component.equals(desired)) {
                     setAlias(c, current(c));
                     return;
                 }
             }
         } catch (Exception ignored) {}
+    }
+
+    private static boolean componentExists(PackageManager pm,
+                                           Context c, String component) {
+        try {
+            pm.getComponentEnabledSetting(new ComponentName(c,
+                    c.getPackageName() + component));
+            return true;
+        } catch (Exception missing) {
+            return false;
+        }
     }
 
     /** Commit + switch alias + restart. On failure the previous

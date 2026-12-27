@@ -213,6 +213,12 @@ abstract class AudioServiceStateChunk extends Service {
     /** Bare SMB URI + credential options first; one legacy
      *  password-in-URI retry on error (see PlayerStateChunk). */
     protected boolean smbLegacyUriRetry = false;
+    /** True once this start attempt has actually reached Playing.
+     *  Gates the legacy password-in-URI retry exactly as in the
+     *  video player (PlayerStartChunk): that fallback only makes
+     *  sense for a start-up (auth) failure, never for an error
+     *  after playback was already running. */
+    protected boolean reachedPlaying = false;
     protected String historyKey;
     protected String libVlcError;
 

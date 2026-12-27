@@ -14,20 +14,32 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **7.0.0** (Dec 2026,
-versionCode 110).
+Package: `neel.nex.player` · Current version: **7.0.2** (Dec 2026,
+versionCode 112) · Latest release: [v7.0.2](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.0.2).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
-## What's new in 7.0.0
+## What's new in 7.0.2
 
-- libVLC 3.6.5 → 3.7.8, device-proven stable and fluid.
-- Player start/rotation glitch, aspect freeze and folder animation fixed.
-- SMB login restored simple (login alone, VLC lists shares); forget is live.
-- SMB signing switches live: Smart 70/65 MB/s, Sign On signed, Sign Off fast.
+- Stale discovered SMB servers are pruned by a completed scan;
+  long-press an unsaved discovered server to Remove it. Saved
+  servers always stay.
+
+## What's new in 7.0.1
+
+- Security fixes: DLNA sub-entries stay LAN-only (never `.apk`),
+  module packages are size-capped while unpacking, and modules
+  only receive the saved SMB login on the home network.
+- Network identity is no longer learned from unverified or
+  automatic login saves.
+- The legacy password-in-URI playback retry only runs before
+  playback starts, in both the video and audio players.
+- Launcher icon heals after updates, even if an old alias is gone.
+- First play after an update no longer waits on the font cache.
 - All 10 official modules compatible, no `.nx` rebuild needed.
-- Dead code removed; VAPT hardening kept and improved.
-- Settings > Icons: Stock, Simple Light/Dark, Aurora Light/Dark.
+
+7.0.0 brought libVLC 3.7.8, live SMB signing switches, and
+Settings > Icons (Stock, Simple Light/Dark, Aurora Light/Dark).
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

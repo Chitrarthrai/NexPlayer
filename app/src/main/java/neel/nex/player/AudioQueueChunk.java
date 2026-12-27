@@ -182,6 +182,11 @@ abstract class AudioQueueChunk extends AudioServiceStateChunk {
         metadataReady = false;
         knownLengthMs = 0;
         if (index != currentIndex) smbLegacyUriRetry = false;
+        // A fresh attempt that has not used the legacy URI retry
+        // has not played yet. (The legacy retry itself re-enters
+        // here with smbLegacyUriRetry set; reachedPlaying is
+        // already false on that path by construction.)
+        if (!smbLegacyUriRetry) reachedPlaying = false;
         currentIndex = index;
         playUri = queueUris.get(index);
         historyKey = SmbClient.stripCredentials(playUri);

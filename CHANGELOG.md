@@ -1,5 +1,65 @@
 # NexPlayer changelog (phone)
 
+## 7.0.2 — 28 Dec 2026 (versionCode 112)
+
+APK: `nexplayer-v7.0.2-release.apk` — 48,292,476 bytes,
+SHA-256 `cb1ae35288c9c12cb2af0c13c168ba7d992b6b262ec18724182caf9f56de633c`.
+Universal APK only (arm64-v8a + armeabi-v7a), release-signed v2+v3.
+Installs over 7.0.1; settings, history, saved logins and modules
+carry over.
+
+### Fixed
+- Stale discovered SMB servers no longer live forever: a completed
+  network scan drops discovered servers it no longer finds (saved
+  servers always stay), and long-pressing an unsaved discovered
+  server now offers Remove. [fixed]
+
+### Contributors
+- [Chitrarthrai](https://github.com/chitrarthrai) — VAPT security audit and hardening: security review, encrypted saved logins, traversal and credential-leak fixes, minified release hardening. [kept]
+
+### Kept
+- Playback, SMB login, Cast, themes, icons and modules unchanged. [kept]
+
+## 7.0.1 — 28 Dec 2026 (versionCode 111)
+
+APK: `nexplayer-v7.0.1-release.apk` — 48,290,744 bytes,
+SHA-256 `ff9f54edae0e275db80d184323f6a87a61788c1bd6429c4f490cd3700944aaaa`.
+Universal APK only (arm64-v8a + armeabi-v7a), release-signed v2+v3.
+Installs over 7.0.0; settings, history, saved logins and modules
+carry over.
+
+### Fixed
+- DLNA sub-entries held to the LAN-only rule: a server cannot
+  list public, hostname, `file:`/`smb:`/login or `.apk` entries
+  into playback. [fixed]
+- Module (`.nx`) packages capped while unpacking, per entry and
+  in total, so a crafted package cannot exhaust memory. [fixed]
+- Modules only receive the saved SMB login on the home network,
+  the same gate as Home Continue. [fixed]
+- Network identity is no longer learned from unverified or
+  automatic login saves. [fixed]
+- Legacy password-in-URI retry only before playback starts and
+  only when the address carries a login, in the video and audio
+  players. [fixed]
+- A stale guest-first flag can no longer skip wiping a bad
+  saved login. [fixed]
+- Launcher icon heals after an update even when a previously
+  enabled alias no longer exists. [fixed]
+- Font-cache prewarm is version-stamped, so the first play
+  after an update does not wait on a cache rebuild. [fixed]
+- Shared browse/DLNA/Cast engine options no longer silently
+  stay stale after a Settings change. [fixed]
+
+### Contributors
+- [Chitrarthrai](https://github.com/chitrarthrai) — VAPT security audit and hardening: security review, encrypted saved logins, traversal and credential-leak fixes, minified release hardening. [kept]
+
+### Kept
+- All 10 official modules compatible, no `.nx` rebuild needed. [kept]
+- Security/VAPT hardening kept and improved; encrypted logins,
+  no plain-text fallback. [kept]
+- Playback, SMB, Cast, themes, icons and player controls
+  unchanged. [kept]
+
 ## 7.0.0 — 27 Dec 2026 (versionCode 110)
 
 APK: `nexplayer-v7.0.0-release.apk` — 48,289,224 bytes,

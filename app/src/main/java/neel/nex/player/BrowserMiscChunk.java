@@ -356,7 +356,15 @@ abstract class BrowserMiscChunk extends BrowserStateChunk {
             sharesHost = SmbClient.hostOf(item.uri);
             String[] saved = new Prefs(this).credsFor(sharesHost);
             boolean haveSaved = saved != null;
-            if (haveSaved) { smbUser = saved[0]; smbPass = saved[1]; }
+            if (haveSaved) {
+                smbUser = saved[0]; smbPass = saved[1];
+                // A credentialed listing is not a guest-first
+                // attempt: clear any stale flag from an earlier
+                // guest attempt, or loadShares() would treat a
+                // proven auth failure as guest and skip wiping
+                // the bad saved login.
+                guestFirstAttempt = false;
+            }
             if (!haveSaved) {
                 credPromptShown = false;
                 guestFirstAttempt = true;
