@@ -41,6 +41,9 @@ Installs over 6.0.4; settings, history, saved logins and modules carry over.
 - "What's new" popup in About. [removed]
 - Dead and duplicated code throughout. [removed]
 
+### Contributors
+- [Chitrarthrai](https://github.com/chitrarthrai) — VAPT security audit and hardening: security review, encrypted saved logins, traversal and credential-leak fixes, minified release hardening. [kept]
+
 ### Kept
 - All 10 official modules compatible, no `.nx` rebuild needed. [kept]
 - Security/VAPT hardening kept and improved, incl. sign-in dialog

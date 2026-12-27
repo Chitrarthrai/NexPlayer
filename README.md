@@ -110,7 +110,7 @@ under `binary-assets/` — the GitHub API only carries text — and
 
 - **[Chitrarthrai](https://github.com/chitrarthrai)** — collaborator since
   Dec 2026. Implemented VideoIndex, SecretStore, NexLog, the added
-  settings, the security review (`docs/SECURITY_REVIEW_3.4.md`) and its
+  settings, the VAPT security audit and hardening, the security review (`docs/SECURITY_REVIEW_3.4.md`) and its
   fixes (copy path-traversal checks, no plain-text SMB passwords, hashed
   password fingerprint, `vlc.log` cleanup, private APK staging, no symlink
   following), the JSON saved-server store + migration, and the 4.1
