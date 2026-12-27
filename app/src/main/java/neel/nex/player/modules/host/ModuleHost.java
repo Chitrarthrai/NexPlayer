@@ -95,8 +95,8 @@ public interface ModuleHost {
      *  palette colours, mode, blur intensity, wallpaper/accent
      *  asset names inside the module's own signed .nx, optional
      *  icon-slot asset names (refresh + bottom-nav tabs; any slot
-     *  left "" keeps the host icon), and a launcher-alias choice.
-     *  The host applies it app-wide — wallpaper replaces the solid
+     *  left "" keeps the host icon). The host applies it app-wide
+     *  — wallpaper replaces the solid
      *  page, frosted glass cards/nav over it in blur mode (real
      *  RenderEffect blur of the wallpaper layer on API 31+, a
      *  precomputed blurred bitmap below that), opaque palette
@@ -107,12 +107,11 @@ public interface ModuleHost {
      *  (blur mode, intensity 35, no icon slots, default launcher),
      *  so already-installed theme modules need no rebuild.
      *
-     *  Launcher limit, honestly: Android launcher icons must be
-     *  resources inside the APK, so a .nx can NEVER supply its
-     *  own launcher bitmap. The host predeclares generic alias
-     *  slots (default / shuriken / cloud, drawn as host vector +
-     *  PNG resources) and the theme only CHOICES among them.
-     *  A new launcher shape needs a host update adding a slot. */
+     *  Launcher icon, honestly: since 7.0.0 it belongs to the user
+     *  (Settings > Icons: Stock / Simple / Aurora host resources).
+     *  The legacy launcherAlias field/constants remain only so old
+     *  modules keep loading; normalizeLauncher always returns
+     *  default and a theme can never change or reset the icon. */
     final class ThemeSpec {
         public static final String MODE_BLUR = "blur";
         public static final String MODE_SOLID = "solid";
@@ -139,7 +138,7 @@ public interface ModuleHost {
         public final String navHomeIconAsset, navVideosIconAsset;
         public final String navNetworkIconAsset, navModulesIconAsset;
         public final String navSettingsIconAsset;
-        /** LAUNCHER_* slot choice (normalised). */
+        /** Legacy LAUNCHER_* value; inert, always default. */
         public final String launcherAlias;
         /** BLUR_* style (5.0.18): frost = standard frosted
          *  glass, soft = gentler blur + lighter scrim, deep =
@@ -205,8 +204,9 @@ public interface ModuleHost {
         }
 
         public static String normalizeLauncher(String alias) {
-            // 5.0.21: drawer-icon feature removed entirely.
-            // Any stored/requested alias cleans up to default.
+            // Theme drawer-icon control removed; the user's own
+            // Settings > Icons choice owns the launcher alias.
+            // Any stored/requested theme alias cleans up to default.
             return LAUNCHER_DEFAULT;
         }
 

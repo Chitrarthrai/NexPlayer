@@ -33,6 +33,24 @@ public class ServerListAdapter extends RecyclerView.Adapter<ServerListAdapter.VH
         savedHosts = hosts == null ? new HashSet<String>() : new HashSet<>(hosts);
     }
 
+    /** Forget: drop the "Saved login" marker NOW, in the same frame
+     *  as the tap, before the background DataWipe finishes deleting
+     *  the stored data. Compared normalised (case/port/trailing dot)
+     *  so a marker saved under the server name goes too. */
+    public void removeSavedHosts(String... hosts) {
+        if (hosts == null) return;
+        java.util.Iterator<String> it = savedHosts.iterator();
+        while (it.hasNext()) {
+            String saved = DataWipe.normalizeHost(it.next());
+            for (String h : hosts) {
+                if (h != null && saved.equals(DataWipe.normalizeHost(h))) {
+                    it.remove();
+                    break;
+                }
+            }
+        }
+    }
+
     public ServerListAdapter(List<SmbClient.SmbServer> servers, Listener listener) {
         this.servers = servers;
         this.listener = listener;

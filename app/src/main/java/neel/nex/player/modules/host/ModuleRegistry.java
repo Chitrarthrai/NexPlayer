@@ -45,6 +45,14 @@ public final class ModuleRegistry {
     }
 
     public static void lockAll(Context c) {
-        for (ModuleLoader.Loaded l : ModuleLoader.installed(c)) l.module.lock();
+        for (ModuleLoader.Loaded l : ModuleLoader.installed(c)) {
+            // One module's lock() must not crash the caller or
+            // stop the remaining modules from locking.
+            try { l.module.lock(); }
+            catch (Throwable t) {
+                android.util.Log.w("NexModules",
+                        "lock failed in " + l.manifest.id, t);
+            }
+        }
     }
 }

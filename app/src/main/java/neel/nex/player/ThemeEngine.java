@@ -18,10 +18,11 @@ import neel.nex.player.modules.host.ModuleHost;
 /** Host theme engine (5.0.15-test, extended 5.0.16-test): a
  *  Themes module supplies a generic ThemeSpec — palette colours,
  *  blur|solid mode, blur intensity, signed wallpaper/accent and
- *  icon-slot assets, launcher-alias choice — through the
- *  contract; the host applies it app-wide and remembers the
- *  previous host theme so removing the theme — or deleting the
- *  module — restores it (and the default launcher icon) cleanly.
+ *  icon-slot assets — through the contract; the host applies it
+ *  app-wide and remembers the previous host theme so removing the
+ *  theme — or deleting the module — restores it cleanly. The
+ *  launcher icon is the user's Settings > Icons choice and is
+ *  never changed by a module theme.
  *  State lives in private files/module-theme plus a version
  *  counter in prefs, so an app update keeps the applied theme
  *  and installed modules untouched; a spec stored by an older
@@ -39,7 +40,7 @@ public final class ThemeEngine {
         public final String mode;
         /** 0..100, blur mode only. */
         public final int blurIntensity;
-        /** ModuleHost.ThemeSpec.LAUNCHER_* slot. */
+        /** Legacy stored launcher slot; inert since 7.0.0. */
         public final String launcherAlias;
         /** Icon slot (ThemeIcons.SLOT_*) -> stored asset file;
          *  only slots the maker filled are present. */
@@ -163,7 +164,7 @@ public final class ThemeEngine {
      *  signed .nx, keyed by slot (wallpaper/accent/icon slots);
      *  absent key = maker left that slot empty. Contrast guard
      *  adjusts text roles before anything is stored, and the
-     *  launcher alias switches to the maker's chosen slot. */
+     *  user's launcher icon choice is left untouched. */
     public static synchronized boolean apply(Context c, String moduleId,
             ModuleHost.ThemeSpec spec, Map<String, byte[]> assets) {
         if (spec == null || spec.palette == null || spec.themeId.isEmpty())
@@ -209,7 +210,7 @@ public final class ThemeEngine {
             }
             prefs.setTheme(Themes.MODULE);
             Themes.applyNightMode(Themes.MODULE);
-            ThemeLauncher.set(c, spec.launcherAlias);
+            AppIcons.reconcile(c);
             cacheLoaded = false; cached = null;
             bump(c);
             return true;
@@ -229,9 +230,8 @@ public final class ThemeEngine {
     public static synchronized boolean clear(Context c, String moduleId) {
         Active a = active(c);
         if (a == null) {
-            // No theme, so the default launcher icon is correct;
-            // heal any orphaned alias state on the way out.
-            ThemeLauncher.set(c, ModuleHost.ThemeSpec.LAUNCHER_DEFAULT);
+            // No theme; heal only the user's icon alias drift.
+            AppIcons.reconcile(c);
             return false;
         }
         if (moduleId != null && !moduleId.equals(a.moduleId)) return false;
@@ -247,7 +247,7 @@ public final class ThemeEngine {
         if (files != null) for (File f : files) f.delete();
         new Prefs(c).setTheme(prev);
         Themes.applyNightMode(prev);
-        ThemeLauncher.set(c, ModuleHost.ThemeSpec.LAUNCHER_DEFAULT);
+        AppIcons.reconcile(c);
         cacheLoaded = false; cached = null;
         bump(c);
         return true;
@@ -261,10 +261,10 @@ public final class ThemeEngine {
     /** Decorate a themed activity with the active module theme
      *  (wallpaper + frosted recolor). No-op without one. */
     public static void decorate(Activity a) {
-        // 5.0.17: heal launcher-alias drift on every themed
-        // screen, not only app start — apply-then-update or a
-        // launcher that dropped the switch gets corrected.
-        ThemeLauncher.reconcile(a);
+        // Heal user-icon alias drift on every themed screen, not
+        // only app start — an update or launcher that dropped the
+        // switch gets corrected without changing the choice.
+        AppIcons.reconcile(a);
         Active act = active(a);
         if (act != null) ThemeDecor.decorate(a, act);
     }

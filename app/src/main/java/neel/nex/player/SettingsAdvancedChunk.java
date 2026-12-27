@@ -93,8 +93,15 @@ abstract class SettingsAdvancedChunk extends ThemedActivity {
             v.findViewById(SIGN_IDS[i]).setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
                     if (value.equals(prefs.smbSigningMode())) return;
-                    prefs.setSmbSigningMode(value);
-                    showSigning(v, value);
+                    // Only render selected once persisted; on a
+                    // failed commit the old mode stays shown.
+                    if (prefs.setSmbSigningMode(value)) {
+                        showSigning(v, value);
+                    } else {
+                        // commit() still updates memory on disk
+                        // failure: render the real current mode.
+                        showSigning(v, prefs.smbSigningMode());
+                    }
                 }
             });
         }

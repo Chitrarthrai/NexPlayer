@@ -21,7 +21,7 @@
     <corners android:radius="16dp"/>
     <gradient
         android:angle="270"
-        android:startColor="@color/nex_blue_light"
-        android:endColor="@color/nex_card"
+        android:startColor="?attr/nexAccentSoft"
+        android:endColor="?attr/nexCard"
         android:type="linear"/>
 </shape>

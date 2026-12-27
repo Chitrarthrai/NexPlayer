@@ -80,6 +80,12 @@ public class SettingsActivity extends SettingsAdvancedChunk {
             });
         }
         showTheme(prefs.theme());
+        valueRow(R.id.rowIcons, R.string.settings_icons,
+                R.string.settings_icons_note, new Runnable() {
+            @Override public void run() {
+                startActivity(new Intent(SettingsActivity.this, IconsActivity.class));
+            }
+        });
 
         // 4.1.4: show/hide the Videos (All videos) bottom-nav tab.
         // BottomNav persists it and animates this screen's bar;
@@ -323,6 +329,7 @@ public class SettingsActivity extends SettingsAdvancedChunk {
     }
 
     private void refresh() {
+        setValue(R.id.rowIcons, getString(AppIcons.labelRes(prefs.appIcon())));
         setValue(R.id.rowHw, getString(HW_LABELS[indexOf(HW_VALUES, prefs.hwAccel(), 0)]));
         String a = langName(prefs.prefAudioLang()), s = langName(prefs.prefSubLang());
         setValue(R.id.rowLang, a.equals(s) ? a : a + " / " + s);

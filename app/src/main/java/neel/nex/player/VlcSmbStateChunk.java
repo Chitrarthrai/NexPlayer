@@ -75,7 +75,16 @@ import java.util.concurrent.TimeUnit;
  *     network caching); credentials are NEVER part of the key, so a
  *     login can never be destroyed by a later browse.
  *
- *  4. CREDENTIALS ONLY VIA THE NATIVE DIALOG (+ URL userinfo first).
+ *  4. CREDENTIALS VIA PER-MEDIA OPTIONS, DIALOG AS FALLBACK
+ *     (3.7.8, 26 Dec 2026; before: native dialog only). The
+ *     browse URI stays bare, but a known login now also rides
+ *     as ":smb-user="/"smb-pwd=" media options
+ *     (SmbClient.smbCredentialOptions), which
+ *     vlc_credential_get reads before the dialog — removing
+ *     the guest STATUS_ACCESS_DENIED tree-connect that
+ *     preceded every authenticated share open in the 26 Dec
+ *     device log. If the options are ever ignored, the dialog
+ *     path below answers exactly as before.
  *     VLC passes NO --smb-user/--smb-pwd/--smb-domain options at all
  *     (VLCOptions.kt: only --smb-force-v1 when Prefer SMB 1 is on).
  *     The access modules read credentials in this order

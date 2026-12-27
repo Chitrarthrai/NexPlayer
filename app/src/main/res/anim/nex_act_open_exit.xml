@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Forward exit: exact time-reverse of nex_act_close_enter
+     (0 -> -4%p, alpha 1 -> 0.6, 220ms, accelerate_cubic is the
+     reverse of its decelerate_cubic). -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="200"
-    android:interpolator="@android:interpolator/decelerate_cubic">
+    android:duration="220"
+    android:interpolator="@android:interpolator/accelerate_cubic">
     <translate android:fromXDelta="0" android:toXDelta="-4%p" />
     <alpha android:fromAlpha="1.0" android:toAlpha="0.6" />
 </set>
