@@ -39,8 +39,10 @@ final class SharedLibVlc {
             p.keystoreFile = new File(app.getDir("keystore",
                     Context.MODE_PRIVATE), "file")
                     .getAbsolutePath();
-            p.logFile = new File(app.getCacheDir(),
-                    "cast-vlc.log").getAbsolutePath();
+            // Only while verbose logging is on: the log can hold
+            // server addresses, file names and logins.
+            if (prefs.verboseLogs()) p.logFile = new File(
+                    app.getCacheDir(), DebugLog.CAST).getAbsolutePath();
             if (audiotrackSessionId == 0) {
                 try {
                     AudioManager am = (AudioManager) app

@@ -171,14 +171,12 @@ public class ModulesActivity extends ThemedActivity {
 
     private void warnAndInstall(byte[] bytes, NxPackage.Parsed p) {
         boolean official = ModuleLoader.isOfficial(p.fingerprint);
-        String perms = p.manifest.permissions.isEmpty()
-                ? "none declared" : String.join(", ", p.manifest.permissions);
         String msg = p.manifest.name + " v" + p.manifest.version
                 + "\nAuthor: " + p.manifest.author
                 + "\n" + (official ? "Official module, signature verified."
                         : "Community module — NOT verified by NexPlayer. "
                                 + "It runs code inside NexPlayer.")
-                + "\nPermissions: " + perms
+                + "\n\n" + ModulePermissions.describe(p.manifest.permissions) + "\n"
                 + "\nAuthor key: " + p.fingerprint.substring(0, 16) + "…";
         new AlertDialog.Builder(this)
                 .setTitle(official ? "Install module?" : "Install community module?")

@@ -276,36 +276,6 @@ final class CastVlcEngine implements CastBridge.Backend,
         }, "cast-vlc-discovery").start();
     }
 
-    private ArrayList<String> castOptions(Context ctx) {
-        Prefs prefs = new Prefs(ctx);
-        CastVlcOptions.Params p = new CastVlcOptions.Params();
-        // No hwAccel/audioOut: cast never forces --avcodec-hw
-        // or --aout (sout err9, CastVlcOptions doc).
-        p.networkCachingMs = prefs.networkCachingMs();
-        p.deblocking = PlayerEngineChunk.deblockingValue();
-        p.subSize = prefs.subSize();
-        p.subBold = prefs.subBold();
-        p.customOptions = prefs.customVlcOptions();
-        p.preferSmb1 = prefs.preferSmb1();
-        p.keystoreFile = new File(
-                ctx.getDir("keystore", Context.MODE_PRIVATE),
-                "file").getAbsolutePath();
-        p.logFile = castLogFile(ctx).getAbsolutePath();
-        // VLC generates one audiotrack session id per
-        // process and passes it in libOptions.
-        if (audiotrackSessionId == 0) {
-            try {
-                AudioManager am = (AudioManager) ctx
-                        .getSystemService(Context.AUDIO_SERVICE);
-                if (am != null)
-                    audiotrackSessionId =
-                            am.generateAudioSessionId();
-            } catch (Exception ignored) {}
-        }
-        p.audiotrackSessionId = audiotrackSessionId;
-        return CastVlcOptions.libOptions(p);
-    }
-
     /** The cast instance's own log file — never the local
      *  player's vlc.log, so tails never mix sessions. */
     private static File castLogFile(Context ctx) {

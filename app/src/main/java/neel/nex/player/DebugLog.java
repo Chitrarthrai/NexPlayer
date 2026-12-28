@@ -14,8 +14,9 @@ import java.nio.charset.StandardCharsets;
  *
  * Local playback logs to cache/vlc.log (Player/Audio
  * engines, only while verbose is on). Cast/browse share
- * one LibVLC instance that always file-logs to
- * cache/cast-vlc.log, plus cache/cast-stage.log stage
+ * one LibVLC instance that file-logs to cache/cast-vlc.log
+ * when verbose was on as the app started (7.1; it used to
+ * log always), plus cache/cast-stage.log stage
  * markers — so enabling verbose and then casting used to
  * leave vlc.log missing and Save wrongly said "enable
  * verbose". Now: enabling verbose seeds vlc.log at once
@@ -23,8 +24,8 @@ import java.nio.charset.StandardCharsets;
  * exports one redacted bundle — vlc.log always, the cast
  * logs only while verbose is on (they can hold SMB
  * logins, so the verbose switch stays their privacy
- * gate). Turning verbose off still deletes vlc.log and
- * the shared copy (Prefs.deleteVlcLog).
+ * gate). Turning verbose off empties and deletes vlc.log,
+ * the cast log and the shared copy (Prefs.deleteVlcLog).
  */
 final class DebugLog {
     private DebugLog() {}
@@ -36,6 +37,23 @@ final class DebugLog {
 
     static File localFile(Context ctx) {
         return new File(ctx.getCacheDir(), LOCAL);
+    }
+
+    /** Empty, then delete, the browse/cast VLC log. Emptied first
+     *  because the native logger may still hold the file open, and a
+     *  deleted open file keeps its contents until the app ends. */
+    static void clearCastLog(Context ctx) { emptyAndDelete(new File(ctx.getCacheDir(), CAST)); }
+
+    /** The stage log holds no addresses, but it can hold a crash
+     *  report: it goes with a forgotten server. */
+    static void clearStageLog(Context ctx) { emptyAndDelete(new File(ctx.getCacheDir(), STAGE)); }
+
+    static void emptyAndDelete(File f) {
+        if (f == null || !f.isFile()) return;
+        try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "rw")) {
+            r.setLength(0);
+        } catch (Exception e) { NexLog.survived("empty " + f.getName(), e); }
+        f.delete();
     }
 
     /** Create vlc.log with a header if missing/empty, so

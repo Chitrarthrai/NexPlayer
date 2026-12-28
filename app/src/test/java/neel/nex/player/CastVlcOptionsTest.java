@@ -10,7 +10,7 @@ import java.util.List;
 
 /** 5.4.9 cast options: VLC libOptions parity minus the
  *  divergences that caused sout err9 (forced HW/aout,
- *  caching floors), plus always-on cast file logging. */
+ *  caching floors), cast file logging only with a log file. */
 public class CastVlcOptionsTest {
     private CastVlcOptions.Params params() {
         CastVlcOptions.Params p = new CastVlcOptions.Params();
@@ -72,7 +72,7 @@ public class CastVlcOptionsTest {
         assertEquals("file_crypt,none", o.get(ks + 1));
         assertEquals("--keystore-file", o.get(ks + 2));
         assertEquals("/data/app/keystore/file", o.get(ks + 3));
-        // Always-on file logging to the cast-only file,
+        // File logging to the cast-only file,
         // PlayerEngineChunk pattern at log-verbose 2.
         assertTrue(o.contains("--verbose=-1"));
         assertTrue(o.contains("--file-logging"));
@@ -82,6 +82,13 @@ public class CastVlcOptionsTest {
                 "--logfile=/data/app/cache/cast-vlc.log"));
         assertFalse(o.contains("-v"));
         assertFalse(o.contains("-vv"));
+    }
+
+    @Test public void noLogFileMeansNoLogging() {
+        CastVlcOptions.Params p = params();
+        p.logFile = "";
+        for (String o : CastVlcOptions.libOptions(p))
+            assertFalse(o, o.contains("log"));
     }
 
     @Test public void prefGatedOptions() {

@@ -115,7 +115,8 @@ public final class ModuleLoader {
                 throw new IOException("Module entry does not implement the contract");
             module = (NexModule) instance;
             // Per-module bridge: service slot / picker scoped to this id.
-            module.onLoad(new HostBridge(p.manifest.id, p.manifest.permissions));
+            module.onLoad(new HostBridge(p.manifest.id,
+                    p.manifest.permissions, isOfficial(p.fingerprint)));
         } catch (LinkageError e) {
             // Same isolation as scan(): install() declares
             // Exception, so a linkage failure must arrive as

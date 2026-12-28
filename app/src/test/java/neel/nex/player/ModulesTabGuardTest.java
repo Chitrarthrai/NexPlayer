@@ -216,6 +216,10 @@ public class ModulesTabGuardTest {
         assertTrue(host.contains("\"smb-login\""));
         String bridge = read("src/main/java/neel/nex/player/HostBridge.java");
         assertTrue(bridge.contains("!permissions.contains(\"smb-login\")"));
+        // 7.1: official modules only, checked by signing key.
+        assertTrue(bridge.contains("|| !official"));
+        assertTrue(read("src/main/java/neel/nex/player/ModuleLoader.java")
+                .contains("isOfficial(p.fingerprint))"));
         assertTrue(bridge.contains("new Prefs(context).credsFor(host)"));
         String item = read("src/main/java/neel/nex/player/modules/host/NexModuleItemActions.java");
         assertTrue(item.contains("with no login"));

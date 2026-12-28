@@ -24,8 +24,9 @@ import java.util.List;
  *  (network-caching only when the pref is >0, exactly as
  *  VLC passes it, and no --file-caching at all).
  *  --smb-force-v1 only when the Prefer SMB1 pref is on.
- *  File logging is ALWAYS on for the cast instance, to its
- *  own cache/cast-vlc.log (PlayerEngineChunk pattern:
+ *  File logging is on only when a log file is given (7.1:
+ *  while verbose logging is on), to the instance's own
+ *  cache/cast-vlc.log (PlayerEngineChunk pattern:
  *  --verbose=-1 makes the Android logcat logger refuse so
  *  the file logger is selected, --file-logging is the
  *  switch, --logfile only names the file) — there is no
@@ -128,7 +129,7 @@ final class CastVlcOptions {
         // VLC always passes preferred-resolution (default
         // -1 = no preference); NexPlayer has no such pref.
         options.add("--preferred-resolution=-1");
-        // Always-on cast file logging (separate file, never
+        // Cast file logging, verbose only (separate file, never
         // the local player's vlc.log): PlayerEngineChunk's
         // pattern at log-verbose 2, last so a custom line
         // cannot switch diagnostics off. The engine

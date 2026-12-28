@@ -469,7 +469,9 @@ final class DataWipe {
             // embedded) and its share copy. None is attributable
             // per-host; all are cache, deleted whole.
             deleteContents(new File(cache, "apk-install"), r);
-            deleteFile(new File(cache, "vlc.log"), r);
+            deleteFile(new File(cache, DebugLog.LOCAL), r);
+            DebugLog.clearCastLog(app);
+            DebugLog.clearStageLog(app);
             deleteContents(new File(cache, "shared-log"), r);
         }
         // External staging fallback + the APK diagnostics file

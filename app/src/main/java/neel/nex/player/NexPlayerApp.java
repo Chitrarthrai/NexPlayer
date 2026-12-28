@@ -30,7 +30,7 @@ public class NexPlayerApp extends Application {
                             sb.append("  at ").append(el)
                                     .append('\n');
                     }
-                    out.write(sb.toString().getBytes(
+                    out.write(SecUtil.redact(sb.toString()).getBytes(
                             java.nio.charset.StandardCharsets.UTF_8));
                     out.flush();
                     out.getFD().sync();
@@ -41,7 +41,7 @@ public class NexPlayerApp extends Application {
         // v3.4: the verbose libVLC log can hold smb://user:password@
         // play URIs — never keep it once verbose logging is off.
         if (!new Prefs(this).verboseLogs()) {
-            Prefs.deleteVlcLog(this); // also deletes shared copy
+            Prefs.deleteVlcLog(this); // also the cast log and shared copy
         } else {
             // 6.0.3: verbose on but no playback yet (or the
             // cache was wiped) — the log file must still

@@ -612,8 +612,9 @@ public interface ModuleHost {
 
     /** 5.3.3: saved SMB login for {@code host}, or null when none
      *  is saved (guest/never saved). Needs "smb-login" in the
-     *  manifest's permissions (shown on the install warning);
-     *  without it, always null. Never log the result. */
+     *  manifest's permissions (shown on the install warning) and,
+     *  since 7.1, a module signed with the official NexPlayer key;
+     *  otherwise always null. Never log the result. */
     SmbLogin smbLogin(Context context, String host);
 
     /** 5.3: asks the host to re-read this module's Network rows

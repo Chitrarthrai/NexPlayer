@@ -84,16 +84,13 @@ public class NxInstallActivity extends ThemedActivity {
                     bytes = data;
                     parsed = p;
                     boolean official = ModuleLoader.isOfficial(p.fingerprint);
-                    String perms = p.manifest.permissions.isEmpty()
-                            ? "none declared"
-                            : String.join(", ", p.manifest.permissions);
                     info.setText(p.manifest.name + " v" + p.manifest.version
                             + "\nAuthor: " + p.manifest.author
                             + "\n" + (official
                                     ? "Official module, signature verified."
                                     : "Community module — NOT verified by NexPlayer. "
                                             + "It runs code inside NexPlayer.")
-                            + "\nPermissions: " + perms
+                            + "\n\n" + ModulePermissions.describe(p.manifest.permissions) + "\n"
                             + "\nAuthor key: " + p.fingerprint.substring(0, 16) + "…"
                             + (p.manifest.description == null ? ""
                                     : "\n\n" + p.manifest.description));

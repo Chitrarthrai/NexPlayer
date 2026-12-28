@@ -102,6 +102,8 @@ public class Prefs  extends PrefsMigrationChunk {
     public static void deleteVlcLog(Context ctx) {
         try { new java.io.File(ctx.getCacheDir(), "vlc.log").delete(); }
         catch (Exception e) { NexLog.survived("delete vlc.log", e); }
+        // 7.1: the browse/cast log holds the same kind of lines.
+        DebugLog.clearCastLog(ctx);
         // M8: the shared copy goes with it, every time.
         SecUtil.deleteSharedLog(ctx);
     }

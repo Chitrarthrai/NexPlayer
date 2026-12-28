@@ -37,8 +37,15 @@ public final class HostBridge implements ModuleHost {
      *  (5.1: "player-events"). */
     private final java.util.List<String> permissions;
     public HostBridge(String moduleId) { this(moduleId, java.util.Collections.emptyList()); }
+    /** Signed with the official module key: required on top of the
+     *  permission for calls that hand out logins or app data. */
+    private final boolean official;
     public HostBridge(String moduleId, java.util.List<String> permissions) {
+        this(moduleId, permissions, false);
+    }
+    HostBridge(String moduleId, java.util.List<String> permissions, boolean official) {
         this.moduleId = moduleId;
+        this.official = official;
         this.permissions = new java.util.ArrayList<>(permissions);
     }
     String moduleId() { return moduleId; }
@@ -639,7 +646,9 @@ public final class HostBridge implements ModuleHost {
 
     // ---- 5.3.3: saved SMB login ("smb-login") ----
     @Override public SmbLogin smbLogin(Context context, String host) {
-        if (context == null || host == null || host.isEmpty()
+        // A declared permission is only a line on the install warning;
+        // a saved password goes to official modules only.
+        if (context == null || host == null || host.isEmpty() || !official
                 || !permissions.contains("smb-login")) return null;
         try {
             String[] creds = new Prefs(context).credsFor(host);

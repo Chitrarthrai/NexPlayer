@@ -44,6 +44,26 @@ public class DebugLogTest {
         assertTrue(app.contains("DebugLog.ensureSeed(this)"));
     }
 
+    @Test public void castLogOnlyWhileVerboseAndWiped() throws Exception {
+        String dir = "src/main/java/neel/nex/player/";
+        assertTrue(read(dir + "SharedLibVlc.java")
+                .contains("if (prefs.verboseLogs()) p.logFile"));
+        assertTrue(read(dir + "Prefs.java").contains("DebugLog.clearCastLog(ctx)"));
+        String wipe = read(dir + "DataWipe.java");
+        assertTrue(wipe.contains("DebugLog.clearCastLog(app)"));
+        assertTrue(wipe.contains("DebugLog.clearStageLog(app)"));
+        assertTrue(read(dir + "NexPlayerApp.java")
+                .contains("SecUtil.redact(sb.toString())"));
+    }
+
+    @Test public void emptyAndDeleteRemovesTheFile() throws Exception {
+        java.io.File f = java.io.File.createTempFile("cast", ".log");
+        Files.write(f.toPath(), "smb://u:p@h/x".getBytes());
+        DebugLog.emptyAndDelete(f);
+        assertFalse(f.exists());
+        DebugLog.emptyAndDelete(f); // already gone: no error
+    }
+
     @Test public void saveBundlesCastLogsWhenVerbose()
             throws Exception {
         String log = read(
