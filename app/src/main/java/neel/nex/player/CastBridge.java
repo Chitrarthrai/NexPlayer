@@ -3,7 +3,6 @@ package neel.nex.player;
 import android.content.Context;
 
 import java.util.List;
-import java.util.Locale;
 
 import neel.nex.player.modules.host.ModuleHost;
 
@@ -89,7 +88,10 @@ final class CastBridge {
                    String smbPass, String smbDomain,
                    long fileSizeBytes, long durationMs) {
             this.url = url;
-            this.title = title;
+            // L13: title capped/sanitised at the gate, so
+            // meta-title, notification and module page all
+            // carry the same bounded single-line string.
+            this.title = CastUtil.cleanTitle(title);
             this.startPositionMs = startPositionMs;
             this.subtitleUrl = subtitleUrl;
             this.smbUser = smbUser == null ? "" : smbUser;
@@ -107,7 +109,7 @@ final class CastBridge {
         final boolean current;
         AudioTrack(int id, String name, boolean current) {
             this.id = id;
-            this.name = name == null ? "" : name;
+            this.name = CastUtil.cleanText(name, 128);
             this.current = current;
         }
     }
@@ -130,17 +132,31 @@ final class CastBridge {
 
     private final String moduleId;
     private final List<String> permissions;
+    /** H5: host Cast is a sensitive capability; declaring
+     *  "cast" is not enough, the module must be official. */
+    private final boolean official;
     private final Backend backend;
 
     CastBridge(String moduleId, List<String> permissions) {
-        this(moduleId, permissions, null);
+        this(moduleId, permissions, false, null);
+    }
+
+    CastBridge(String moduleId, List<String> permissions,
+               boolean official) {
+        this(moduleId, permissions, official, null);
     }
 
     /** Test seam: an explicit backend instead of the engine. */
     CastBridge(String moduleId, List<String> permissions,
                Backend backend) {
+        this(moduleId, permissions, false, backend);
+    }
+
+    CastBridge(String moduleId, List<String> permissions,
+               boolean official, Backend backend) {
         this.moduleId = moduleId;
         this.permissions = permissions;
+        this.official = official;
         this.backend = backend;
     }
 
@@ -160,7 +176,7 @@ final class CastBridge {
     }
 
     boolean allowed() {
-        return permissions != null
+        return official && permissions != null
                 && permissions.contains(PERMISSION);
     }
 
@@ -179,8 +195,12 @@ final class CastBridge {
     }
 
     boolean connect(Context context, String deviceId) {
+        // Exact allocated id only (M8): bounded, single-line;
+        // the engine does a plain map lookup, no fuzzy match.
         if (!allowed() || context == null
-                || deviceId == null || deviceId.isEmpty())
+                || deviceId == null || deviceId.isEmpty()
+                || deviceId.length() > 160
+                || CastUtil.hasControl(deviceId))
             return false;
         return backend().connect(context, deviceId);
     }
@@ -277,27 +297,28 @@ final class CastBridge {
     }
 
     /** Null when the URI is not one libVLC can be handed.
-     *  Original media URIs only — any scheme CastUriResolver
-     *  knows (file/content/smb/http/https/ftp). A subtitle
-     *  slave needs the same; anything else is dropped to "". */
+     *  Original media URIs only — scheme/host/path grammar
+     *  and local confinement shape in CastUriResolver
+     *  (H3). A subtitle slave must additionally pass the
+     *  extension + same-host gate; anything else is
+     *  dropped to "" and the load proceeds without it. */
     static LoadParams normalizeLoad(String url, String title,
             long startPositionMs, String subtitleUrl) {
         String u = url == null ? "" : url.trim();
         if (!isCastableUri(u)) return null;
         String sub = subtitleUrl == null ? "" : subtitleUrl.trim();
-        if (!isCastableUri(sub)) sub = "";
-        return new LoadParams(u,
-                title == null ? "" : title.trim(),
+        if (!isCastableSubtitleUri(sub, u)) sub = "";
+        return new LoadParams(u, CastUtil.cleanTitle(title),
                 Math.max(0, startPositionMs), sub);
     }
 
     static boolean isCastableUri(String uri) {
-        if (uri == null || uri.trim().isEmpty()) return false;
-        String lower = uri.toLowerCase(Locale.ROOT);
-        // Plain absolute paths are local files (normal play
-        // hands the player a path, not a file:// URI).
-        return lower.matches("^(https?|file|content|smb|ftp)://.*")
-                || lower.startsWith("file:/")
-                || uri.startsWith("/");
+        return CastUriResolver.isValidCastUri(uri);
+    }
+
+    static boolean isCastableSubtitleUri(String subtitle,
+                                         String media) {
+        return CastUriResolver.isValidSubtitleUri(
+                subtitle, media);
     }
 }

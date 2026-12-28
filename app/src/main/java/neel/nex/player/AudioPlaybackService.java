@@ -89,8 +89,19 @@ public class AudioPlaybackService extends AudioNotifyChunk {
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_TAG);
         createNotificationChannel();
         initMediaSession();
-        registerReceiver(noisyReceiver,
-                new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        // C10: explicit NOT_EXPORTED on API 33+ (protected
+        // system broadcast either way; defence in depth
+        // before any targetSdk bump).
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(noisyReceiver,
+                    new IntentFilter(
+                            AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                    android.content.Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(noisyReceiver,
+                    new IntentFilter(
+                            AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        }
         focusListener = new AudioManager.OnAudioFocusChangeListener() {
             @Override public void onAudioFocusChange(int focusChange) {
                 switch (focusChange) {

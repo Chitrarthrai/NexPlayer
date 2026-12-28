@@ -156,7 +156,9 @@ abstract class BrowserSignInChunk extends BrowserAutoplayChunk {
                 for (String s : fShares) {
                     // Bug 2: dot shares follow the same hidden toggle.
                     if (!showHidden && s != null && s.startsWith(".")) continue;
-                    items.add(new MediaItem(s, "smb://" + host + "/" + s + "/", true, true, 0));
+                    if (!NetworkGuard.validShareName(s)) continue;
+                    items.add(new MediaItem(s, "smb://" + host + "/"
+                            + NetworkGuard.encodeSegment(s) + "/", true, true, 0));
                 }
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
@@ -190,8 +192,27 @@ abstract class BrowserSignInChunk extends BrowserAutoplayChunk {
                             // network (see PrefsServersChunk).
                             guestFirstAttempt = false;
                             new Prefs(selfBrowserActivity()).saveServer(host, "", smbUser, smbPass);
+                            // Record-on-proof: a user-armed connect
+                            // whose listing just succeeded WITH a
+                            // login records this network as trusted.
+                            // An automatic resume re-listing was
+                            // never armed, so it records nothing.
+                            if (smbUser != null && !smbUser.isEmpty()) {
+                                SecUtil.recordIdentityIfArmed(
+                                        selfBrowserActivity(), host);
+                            }
+                            if (smb.lastListTruncated()) {
+                                android.widget.Toast.makeText(
+                                        selfBrowserActivity(),
+                                        getString(R.string.browser_list_truncated,
+                                                VlcSmb.MAX_BROWSE_ENTRIES),
+                                        android.widget.Toast.LENGTH_LONG).show();
+                            }
                         }
                         if (items.isEmpty() && fErr != null && !fErr.isEmpty()) {
+                            // Failed listing: the armed identity
+                            // record dies with it.
+                            SecUtil.disarmIdentityRecord(host);
                             // v13: SHORT error on screen; the full
                             // diagnostics wall lives behind Details.
                             showListingError(fErr, fDiag, false);

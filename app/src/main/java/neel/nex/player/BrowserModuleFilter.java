@@ -73,7 +73,7 @@ final class BrowserModuleFilter {
     }
 
     private static void warn(Entry e, Throwable t) {
-        try { android.util.Log.w("NexModules", "listing hook failed in " + e.moduleId, t); }
+        try { NexLog.survived("NexModules", "listing hook failed in " + e.moduleId, t); }
         catch (Throwable ignored) { /* JVM unit tests: android.util.Log is a stub */ }
     }
 }

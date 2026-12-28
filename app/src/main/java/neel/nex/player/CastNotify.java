@@ -25,7 +25,7 @@ final class CastNotify {
 
     static void set(String title, String uri,
                     String historyKey) {
-        CastNotify.title = title == null ? "" : title;
+        CastNotify.title = CastUtil.cleanTitle(title);
         CastNotify.uri = uri == null ? "" : uri;
         CastNotify.historyKey =
                 historyKey == null ? "" : historyKey;

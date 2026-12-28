@@ -14,10 +14,15 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **7.0.2** (Dec 2026,
-versionCode 112) · Latest release: [v7.0.2](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.0.2).
+Package: `neel.nex.player` · Current version: **7.5.0** (Dec 2026,
+versionCode 129) · Latest release: [v7.5.0](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.5.0).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
+
+## What's new in 7.5.0
+
+- TV Remote with Apps panel, full VAPT hardening round,
+  audit fixes and cleanup. See `CHANGELOG.md`.
 
 ## What's new in 7.0.2
 
@@ -130,6 +135,9 @@ under `binary-assets/` — the GitHub API only carries text — and
   sorting and filters, copy progress sheet, player and audio player
   redesign, White/Dark/Dimm/System themes. Later fixes and polish build
   on that base.
+
+TV Remote protocol adapted from Pocket Remote
+(https://github.com/xway98/Ad-free-TV-remote), MIT License.
 
 Built on [VideoLAN](https://www.videolan.org/)'s libVLC and the VLC for Android
 open-source project.

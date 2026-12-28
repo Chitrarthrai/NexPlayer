@@ -1,7 +1,6 @@
 package neel.nex.player;
 
 import android.app.Activity;
-import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Handler;
@@ -93,8 +92,8 @@ final class CastHostState {
      *  host Cast only with both permissions and the feature
      *  switched on. */
     static boolean enables(List<String> permissions,
-                           boolean featureOn) {
-        return featureOn && permissions != null
+                           boolean featureOn, boolean official) {
+        return official && featureOn && permissions != null
                 && permissions.contains(CastBridge.PERMISSION)
                 && permissions.contains(
                         HomeModuleSlots.PERMISSION);
@@ -106,7 +105,7 @@ final class CastHostState {
     static ModuleLoader.Loaded installedEnabler(Context c) {
         if (c == null) return null;
         for (ModuleLoader.Loaded l : ModuleLoader.installed(c)) {
-            if (l.manifest.permissions
+            if (l.official && l.manifest.permissions
                     .contains(CastBridge.PERMISSION)
                     && l.manifest.permissions.contains(
                             HomeModuleSlots.PERMISSION))
@@ -140,7 +139,7 @@ final class CastHostState {
             return;
         stopDiscovery();
         moduleId = l.manifest.id;
-        host = new HostBridge(moduleId, l.manifest.permissions);
+        host = new HostBridge(moduleId, l.manifest.permissions, l.official);
         listenerRegistered = false;
         devices = new ArrayList<>();
         selected = null;
@@ -173,7 +172,8 @@ final class CastHostState {
      *  castStops through the contract, as a belt. */
     static void moduleRemoved(Context c,
                               ModuleLoader.Loaded l) {
-        if (l == null || !l.manifest.permissions
+        if (l == null || !l.official
+                || !l.manifest.permissions
                 .contains(CastBridge.PERMISSION))
             return;
         CastHostState s = INSTANCE;
@@ -346,7 +346,7 @@ final class CastHostState {
     /** The file now casting (cast screen / Send to TV):
      *  module page title + notification wording. */
     static void setCastingTitle(String title) {
-        INSTANCE.castingTitle = title == null ? "" : title;
+        INSTANCE.castingTitle = CastUtil.cleanTitle(title);
     }
 
     // ---- discovery ----
@@ -464,7 +464,9 @@ final class CastHostState {
         ClipboardManager clipboard = (ClipboardManager)
                 a.getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard == null) return;
-        clipboard.setPrimaryClip(ClipData.newPlainText(
+        // C11: sensitive clip (redacted + IS_SENSITIVE on
+        // API 33+), same as Browser diagnostics.
+        clipboard.setPrimaryClip(SecUtil.sensitiveClip(
                 "Cast diagnostics", log.copyText()));
         status = "Diagnostics copied.";
         refreshUi();
@@ -475,7 +477,7 @@ final class CastHostState {
     /** True when this loaded module is the Cast enabler and
      *  the host renders its page (ModuleScreenActivity). */
     static boolean isEnabler(ModuleLoader.Loaded l) {
-        return l != null && l.manifest.permissions
+        return l != null && l.official && l.manifest.permissions
                 .contains(CastBridge.PERMISSION)
                 && l.manifest.permissions.contains(
                         HomeModuleSlots.PERMISSION);

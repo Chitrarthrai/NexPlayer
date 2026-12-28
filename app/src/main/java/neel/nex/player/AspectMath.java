@@ -21,7 +21,14 @@ final class AspectMath {
      *  screenW x screenH and a source aspect width/height. */
     static float[] pictureSize(float screenW, float screenH,
                                float sourceAspect, int mode) {
-        if (screenW <= 0 || screenH <= 0 || sourceAspect <= 0) {
+        // NaN fails every <= comparison, so it must be named:
+        // a NaN aspect (0/0 from a broken track) used to return
+        // NaN sizes and poison the layout math downstream.
+        if (screenW <= 0 || screenH <= 0 || sourceAspect <= 0
+                || Float.isNaN(screenW) || Float.isNaN(screenH)
+                || Float.isNaN(sourceAspect)
+                || Float.isInfinite(screenW) || Float.isInfinite(screenH)
+                || Float.isInfinite(sourceAspect)) {
             return new float[]{0f, 0f};
         }
         float aspect = mode == MODE_16_9 ? RATIO_16_9 : sourceAspect;

@@ -23,6 +23,9 @@ final class CastStageLog {
         try {
             java.io.File f = new java.io.File(
                     ctx.getCacheDir(), "cast-stage.log");
+            // Stage markers are tiny fixed tokens: keep the
+            // tighter 256 KiB cap (rotateIfOversized is 2 MiB).
+            DebugLog.capFile(f, 256 * 1024, 128 * 1024);
             try (java.io.FileOutputStream out =
                     new java.io.FileOutputStream(f, true)) {
                 out.write(line(stage, "").getBytes(

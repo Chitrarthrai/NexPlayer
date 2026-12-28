@@ -427,10 +427,12 @@ final class ApkIconLoader {
 
     private static void deleteTreeQuietly(File dir) {
         try {
+            if (SecUtil.isSymlink(dir)) { dir.delete(); return; }
             File[] fs = dir.listFiles();
             if (fs != null) {
                 for (File f : fs) {
-                    if (f.isDirectory()) deleteTreeQuietly(f);
+                    // L28: unlink symlinks, never recurse through.
+                    if (!SecUtil.isSymlink(f) && f.isDirectory()) deleteTreeQuietly(f);
                     else f.delete();
                 }
             }

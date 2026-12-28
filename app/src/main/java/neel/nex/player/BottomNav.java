@@ -66,12 +66,17 @@ import java.io.File;
  * above the keyboard when it is open).
  */
 public final class BottomNav {
-    public static final int HOME = 0, VIDEOS = 1, NETWORK = 2, MODULES = 3, SETTINGS = 4;
-    private static final int[] IDS = {R.id.navHome, R.id.navVideos, R.id.navNetwork, R.id.navModules, R.id.navSettings};
-    private static final int[] ICONS = {R.id.navHomeIcon, R.id.navVideosIcon, R.id.navNetworkIcon, R.id.navModulesIcon, R.id.navSettingsIcon};
-    private static final int[] LABELS = {R.id.navHomeLabel, R.id.navVideosLabel, R.id.navNetworkLabel, R.id.navModulesLabel, R.id.navSettingsLabel};
+    // Tab order: Home -> Remote -> Videos -> Network -> Modules
+    // -> Settings. Remote sits in Videos' old position (second);
+    // ids ARE the visual order (JellyNavView indexes cells by
+    // id), so the arrays below and view_bottom_nav.xml follow
+    // the same order. Every caller uses the symbolic constants.
+    public static final int HOME = 0, REMOTE = 1, VIDEOS = 2, NETWORK = 3, MODULES = 4, SETTINGS = 5;
+    private static final int[] IDS = {R.id.navHome, R.id.navRemote, R.id.navVideos, R.id.navNetwork, R.id.navModules, R.id.navSettings};
+    private static final int[] ICONS = {R.id.navHomeIcon, R.id.navRemoteIcon, R.id.navVideosIcon, R.id.navNetworkIcon, R.id.navModulesIcon, R.id.navSettingsIcon};
+    private static final int[] LABELS = {R.id.navHomeLabel, R.id.navRemoteLabel, R.id.navVideosLabel, R.id.navNetworkLabel, R.id.navModulesLabel, R.id.navSettingsLabel};
     /** Host tab icons, restored when no theme fills the slot. */
-    private static final int[] DEFAULT_ICONS = {R.drawable.ic_home, R.drawable.ic_movie, R.drawable.ic_server, R.drawable.ic_grid, R.drawable.ic_tune};
+    private static final int[] DEFAULT_ICONS = {R.drawable.ic_home, R.drawable.ic_remote, R.drawable.ic_movie, R.drawable.ic_server, R.drawable.ic_grid, R.drawable.ic_tune};
 
     /** Resting geometry of the bar container, dp — must match
      *  view_bottom_nav.xml. Insets are always applied on top of
@@ -111,12 +116,13 @@ public final class BottomNav {
      *  on the next screen mid-toggle continues from the exact
      *  weight the previous screen had reached, not from settled. */
     private static final long TOGGLE_MS = 340L;
-    // Per hideable tab (VIDEOS / MODULES), so both can be mid-glide
+    // Per hideable tab (VIDEOS / MODULES / REMOTE), so all can be mid-glide
     // at once and each screen continues each from its own weight.
-    private static final long[] toggleStartAt = new long[5];
-    private static final float[] toggleFromWeight = {1f, 1f, 1f, 0f, 1f};
+    private static final long[] toggleStartAt = new long[6];
+    // Indexed by tab id: Remote (1) and Modules (4) start hidden.
+    private static final float[] toggleFromWeight = {1f, 0f, 1f, 1f, 0f, 1f};
     private static final boolean[] toggleTargetShown =
-            {true, true, true, false, true};
+            {true, false, true, true, false, true};
 
     /** True while the bar is hidden inside a module page, so the
      *  Modules screen can slide it back in on return. */
@@ -179,7 +185,8 @@ public final class BottomNav {
         bar.setClickable(true);
     }
 
-    /** 4.1.4: is the Videos tab shown? (Prefs, default true.) */
+    /** 4.1.4: is the Videos tab shown? (Prefs, default false
+     *  for fresh installs; stored choice wins.) */
     public static boolean videosTabShown(Context ctx) {
         return new Prefs(ctx).videosTabShown();
     }
@@ -189,9 +196,15 @@ public final class BottomNav {
         return new Prefs(ctx).modulesTabShown();
     }
 
+    /** TV Remote tab shown? (Prefs, default false.) */
+    public static boolean remoteTabShown(Context ctx) {
+        return new Prefs(ctx).remoteTabShown();
+    }
+
     static boolean tabShown(Context ctx, int tab) {
         if (tab == VIDEOS) return videosTabShown(ctx);
         if (tab == MODULES) return modulesTabShown(ctx);
+        if (tab == REMOTE) return remoteTabShown(ctx);
         return true;
     }
 
@@ -209,6 +222,21 @@ public final class BottomNav {
     public static void setModulesTabShown(Activity a, boolean shown) {
         new Prefs(a).setModulesTabShown(shown);
         animateTabToggle(a, MODULES, shown);
+    }
+
+    /** Same glide as Modules: the Remote cell's weight animates
+     *  0 <-> 1 and every other tab re-positions around it.
+     *  Turning it OFF is a full reset (Neel's rule): the live
+     *  session closes, discovery stops, and paired TVs + pins +
+     *  identity are wiped, so the next enable starts clean and
+     *  unpaired. The Settings note says so before it happens. */
+    public static void setRemoteTabShown(Activity a, boolean shown) {
+        if (!shown) {
+            RemoteUiChunk.shutdownActive();
+            RemoteStoreChunk.wipeAll(a);
+        }
+        new Prefs(a).setRemoteTabShown(shown);
+        animateTabToggle(a, REMOTE, shown);
     }
 
     private static void animateTabToggle(Activity a, int tab, boolean shown) {
@@ -278,8 +306,10 @@ public final class BottomNav {
         final JellyNavView jelly = a.findViewById(R.id.jellyNav);
         final boolean videosShown = videosTabShown(a);
         final boolean modulesShown = modulesTabShown(a);
+        final boolean remoteShown = remoteTabShown(a);
         final boolean stranded = (active == VIDEOS && !videosShown)
-                || (active == MODULES && !modulesShown);
+                || (active == MODULES && !modulesShown)
+                || (active == REMOTE && !remoteShown);
         final int shownActive = stranded ? HOME : active;
         // Accent ink (not the brighter accent foreground) keeps the
         // active icon/label readable on the soft indicator in every
@@ -311,6 +341,8 @@ public final class BottomNav {
             applyTabWeight(jelly, VIDEOS, videosShown);
             jelly.setTabSelectable(MODULES, modulesShown);
             applyTabWeight(jelly, MODULES, modulesShown);
+            jelly.setTabSelectable(REMOTE, remoteShown);
+            applyTabWeight(jelly, REMOTE, remoteShown);
         }
         if (jelly != null) {
             // Drag-release on the pill selects the nearest tab.
@@ -371,8 +403,9 @@ public final class BottomNav {
             });
             // setOnClickListener re-enables clickable; a hidden
             // Videos cell must stay out of every input path.
-            if (t == VIDEOS || t == MODULES) {
-                boolean shown = t == VIDEOS ? videosShown : modulesShown;
+            if (t == VIDEOS || t == MODULES || t == REMOTE) {
+                boolean shown = t == VIDEOS ? videosShown
+                        : t == MODULES ? modulesShown : remoteShown;
                 applyItemState(a, item, t, shown, shownActive == t);
                 if (shown && label != null) {
                     item.setContentDescription(shownActive == t
@@ -533,6 +566,22 @@ public final class BottomNav {
                         // it any number of times gives the same result.
                         int bottom = Math.max(bars.bottom, ime.bottom);
                         bar.setPadding(side, top, side, baseBottom + bottom);
+                        // The remote pad page hides the pill, so it
+                        // needs its own clearance: the reference's
+                        // 40dp to the screen bottom, or the nav
+                        // inset + 16dp when that is taller (e.g.
+                        // 3-button navigation). Only the remote
+                        // layout carries this id.
+                        View pad = a.findViewById(R.id.remotePagePad);
+                        if (pad != null) {
+                            int clear = Math.max(
+                                    Math.round(40f * density),
+                                    bars.bottom
+                                            + Math.round(16f * density));
+                            pad.setPadding(pad.getPaddingLeft(),
+                                    pad.getPaddingTop(),
+                                    pad.getPaddingRight(), clear);
+                        }
                         return WindowInsetsCompat.CONSUMED;
                     }
                 });
@@ -554,6 +603,7 @@ public final class BottomNav {
         // this guards any other caller).
         if (to == VIDEOS && !videosTabShown(a)) return;
         if (to == MODULES && !modulesTabShown(a)) return;
+        if (to == REMOTE && !remoteTabShown(a)) return;
         long now = System.currentTimeMillis();
         // One navigation per tap burst: a double-tap (or a tap
         // racing a drag-release) must not stack two destinations.
@@ -583,6 +633,9 @@ public final class BottomNav {
                 break;
             case MODULES:
                 i = new Intent(a, ModulesActivity.class);
+                break;
+            case REMOTE:
+                i = new Intent(a, RemoteActivity.class);
                 break;
             default:
                 i = new Intent(a, SettingsActivity.class);

@@ -10,14 +10,20 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 /** Deterministic URI resolution before libVLC sees a cast
  *  source (docs/CAST_HARD_PLAN.md §6, amended 5.4.8):
  *  - content:// -> the REAL file path when one is readable
- *    (MediaStore DATA column, as VLC Android's
- *    MediaUtils.getContentMediaUri does, or an external-
- *    storage/downloads document id), else a copy in the app
+ *    AND canonically confined to external storage / app
+ *    cache (VAPT H3: provider DATA and document ids are
+ *    untrusted — raw: ids are refused, ../ escapes and
+ *    out-of-root DATA fall back to the granted-stream copy
+ *    instead of streaming an arbitrary readable file to
+ *    the LAN), else a copy in the app
  *    cache under the picked file's real name, cast as that
  *    file path and deleted on stop/error/end/new load.
  *    Never an fd: device evidence on 5.4.7 — Media(fd) gave
@@ -26,15 +32,36 @@ import java.util.Locale;
  *    from an fd MRL. A named file path is what VLC Android
  *    ends up casting for picked media it can resolve, and
  *    the cache copy is the same shape when it cannot.
- *  - file:// / plain path -> verified readable, path passed.
+ *  - file:// / plain path -> canonicalised, confined to
+ *    external storage / app cache, verified readable file.
  *  - smb:// -> SmbHostResolver.toVlc (known name -> IP, cache
  *    only); userinfo (saved login) is kept for libVLC and
  *    never logged — errors carry the scheme only.
- *  - http(s)://, ftp:// -> passed through unchanged.
+ *  - http(s)://, ftp:// -> scheme/host/port/path grammar
+ *    validated, then passed through unchanged.
  *  - anything else -> E_URI_UNSUPPORTED naming the scheme.
  *  Call off the main thread (queries + copy can block). */
 final class CastUriResolver {
     private CastUriResolver() {}
+
+    /** D14: cast cache-copy cap. Picked media can legitimately be
+     *  several GB, so the bound is the cache volume's free space
+     *  (minus a reserve so the copy cannot fill the device), with
+     *  an absolute sanity ceiling when free space is unknowable.
+     *  Enforced while streaming; excess aborts and the partial
+     *  copy is deleted by the existing catch. Pure. */
+    static final long CAST_COPY_RESERVE_BYTES = 64L * 1024 * 1024;
+    static final long CAST_COPY_FALLBACK_CAP = 4L * 1024 * 1024 * 1024;
+
+    static long castCopyCap(long usableBytes) {
+        if (usableBytes <= CAST_COPY_RESERVE_BYTES) {
+            // 0 = full volume or stat error: refuse, never
+            // a multi-GiB allowance exactly when reserve
+            // matters most.
+            return 0;
+        }
+        return usableBytes - CAST_COPY_RESERVE_BYTES;
+    }
 
     enum Kind { CONTENT, FILE_PATH, NETWORK, UNSUPPORTED }
 
@@ -109,20 +136,39 @@ final class CastUriResolver {
         String scheme = CastError.schemeOf(u);
         switch (classify(u)) {
             case CONTENT:
+                if (!isValidCastUri(u))
+                    throw new CastError(
+                            CastError.Code.E_URI_UNSUPPORTED,
+                            "scheme=content");
                 return resolveContent(context, Uri.parse(u),
                         titleHint);
             case FILE_PATH: {
-                String path = filePathOf(u);
-                if (path == null || !new File(path).canRead())
+                // H3: canonical confinement — a plain/file
+                // path may only name external-storage or
+                // app-cache media, never app-private files
+                // (keystore/prefs/vault) for sout to serve
+                // over unauthenticated LAN HTTP.
+                String path = isValidCastUri(u)
+                        ? canonicalConfined(filePathOf(u),
+                                localRoots(context))
+                        : null;
+                File f = path == null ? null : new File(path);
+                if (f == null || !f.isFile() || !f.canRead())
                     throw new CastError(
                             CastError.Code.E_URI_UNREADABLE,
                             "scheme=file");
                 return new Resolved(path, null, "file",
-                        Kind.FILE_PATH, new File(path).getName());
+                        Kind.FILE_PATH,
+                        CastUtil.cleanTitle(f.getName()));
             }
             case NETWORK: {
+                if (!isValidCastUri(u))
+                    throw new CastError(
+                            CastError.Code.E_URI_UNSUPPORTED,
+                            "scheme=" + scheme);
                 String out = "smb".equals(scheme)
                         ? SmbHostResolver.toVlc(u) : u;
+                if (!isValidCastUri(out)) out = u;
                 return new Resolved(out, null, scheme,
                         Kind.NETWORK, "");
             }
@@ -139,8 +185,9 @@ final class CastUriResolver {
      *  step instead of VLC's fd fallback (see class note). */
     private static Resolved resolveContent(Context context,
             Uri uri, String titleHint) throws CastError {
-        String displayName = queryColumn(context, uri,
-                OpenableColumns.DISPLAY_NAME);
+        String displayName = CastUtil.cleanTitle(
+                queryColumn(context, uri,
+                        OpenableColumns.DISPLAY_NAME));
         String real = realPathOf(context, uri);
         if (real != null) {
             File f = new File(real);
@@ -148,7 +195,9 @@ final class CastUriResolver {
                 return new Resolved(real, null, "content",
                         Kind.CONTENT,
                         displayName.isEmpty()
-                                ? f.getName() : displayName);
+                                ? CastUtil.cleanTitle(
+                                        f.getName())
+                                : displayName);
         }
         String mime = null;
         try {
@@ -168,41 +217,141 @@ final class CastUriResolver {
      *  scoped storage may still be unreadable, and then the
      *  cache copy takes over. */
     private static String realPathOf(Context context, Uri uri) {
-        String data = queryColumn(context, uri,
-                MediaStore.MediaColumns.DATA);
-        if (!data.isEmpty()) return data;
+        // DATA is provider-controlled: only a canonically
+        // confined path is trusted; anything else (app-
+        // private, ../ escape, symlink out of storage)
+        // falls through to the granted-stream cache copy.
+        String data = validatedDataPath(
+                queryColumn(context, uri,
+                        MediaStore.MediaColumns.DATA),
+                localRoots(context));
+        if (data != null) return data;
         try {
             String authority = uri.getAuthority();
             if (authority != null
                     && DocumentsContract.isDocumentUri(
-                            context, uri))
-                return documentPath(authority,
+                            context, uri)) {
+                String doc = documentPath(authority,
                         DocumentsContract.getDocumentId(uri));
+                // Granted document root, re-confined to the
+                // same local roots as every other path.
+                return canonicalConfined(doc,
+                        localRoots(context));
+            }
         } catch (Exception ignored) {}
         return null;
     }
 
-    /** Pure document-id -> path for the providers whose ids
-     *  carry a path; null for ids that do not (media ids,
-     *  msf: downloads — the DATA query covers those). */
+    /** Provider DATA value -> confined canonical path, or
+     *  null when it escapes external storage / app cache. */
+    static String validatedDataPath(String data,
+                                    List<String> roots) {
+        if (data == null || data.trim().isEmpty()) return null;
+        return canonicalConfined(data.trim(), roots);
+    }
+
+    /** Pure document-id -> confined path for the external-
+     *  storage provider, whose ids carry a volume-relative
+     *  path; null for every other id shape. Downloads
+     *  "raw:<absolute>" ids are REFUSED (H3: arbitrary
+     *  absolute path) — those grants still cast via the
+     *  cache copy of the granted stream. ../ escapes out
+     *  of the volume root are refused by canonical
+     *  confinement; a .. that stays inside is normalised. */
     static String documentPath(String authority, String docId) {
         if (authority == null || docId == null) return null;
-        if ("com.android.externalstorage.documents"
-                .equals(authority)) {
-            int colon = docId.indexOf(':');
-            if (colon < 0) return null;
-            String volume = docId.substring(0, colon);
-            String rest = docId.substring(colon + 1);
-            String base = "primary".equalsIgnoreCase(volume)
-                    ? "/storage/emulated/0"
-                    : "/storage/" + volume;
-            return rest.isEmpty() ? base : base + "/" + rest;
+        if (!"com.android.externalstorage.documents"
+                .equals(authority))
+            return null;
+        int colon = docId.indexOf(':');
+        if (colon <= 0) return null;
+        String volume = docId.substring(0, colon);
+        String rest = docId.substring(colon + 1);
+        if (rest.isEmpty()
+                || !volume.matches(
+                        "[A-Za-z0-9][A-Za-z0-9._-]*")
+                || volume.contains(".."))
+            return null;
+        String base = "primary".equalsIgnoreCase(volume)
+                ? "/storage/emulated/0"
+                : "/storage/" + volume;
+        return canonicalConfined(base + "/" + rest,
+                Collections.singletonList(base));
+    }
+
+    // ---- canonical confinement (H3) ----
+
+    /** Canonical form of path when it stays inside one of
+     *  roots, else null. Resolves . / .. and symlinks, so
+     *  lexical tricks and symlink escapes both fail. */
+    static String canonicalConfined(String path,
+                                    List<String> roots) {
+        if (path == null || roots == null
+                || !path.startsWith("/")
+                || CastUtil.hasControl(path))
+            return null;
+        final String canon;
+        try {
+            canon = new File(path).getCanonicalPath();
+        } catch (Exception e) {
+            return null;
         }
-        if ("com.android.providers.downloads.documents"
-                .equals(authority)
-                && docId.startsWith("raw:"))
-            return docId.substring("raw:".length());
+        for (String root : roots) {
+            if (root == null || root.length() <= 1) continue;
+            if (canon.equals(root)
+                    || canon.startsWith(root + "/"))
+                return canon;
+        }
         return null;
+    }
+
+    /** Roots a local cast source may live under: external
+     *  storage volumes, removable-media mounts, this app's
+     *  cache (internal + external), and this user's
+     *  emulated-storage backing dir. Never app-private
+     *  files/prefs/databases, never another app's cache. */
+    static List<String> localRoots(Context context) {
+        List<String> roots = new ArrayList<>();
+        roots.add("/storage");
+        roots.add("/mnt/media_rw");
+        if (context == null) return roots;
+        try {
+            addRoot(roots, context.getCacheDir());
+            String cache = context.getCacheDir() == null ? ""
+                    : context.getCacheDir().getAbsolutePath();
+            // /data/user/<id>/<pkg>/cache -> /data/media/<id>
+            String[] seg = cache.split("/");
+            if (seg.length > 4 && "data".equals(seg[1])
+                    && ("user".equals(seg[2])
+                            || "user_de".equals(seg[2]))
+                    && seg[3].matches("[0-9]+"))
+                roots.add("/data/media/" + seg[3]);
+        } catch (Exception ignored) {}
+        try {
+            addRoot(roots, context.getExternalCacheDir());
+        } catch (Exception ignored) {}
+        try {
+            File[] dirs = context.getExternalFilesDirs(null);
+            if (dirs != null)
+                for (File d : dirs) addRoot(roots, d);
+        } catch (Exception ignored) {}
+        return roots;
+    }
+
+    private static void addRoot(List<String> roots, File dir) {
+        if (dir == null) return;
+        try {
+            String canon = dir.getCanonicalPath();
+            if (!roots.contains(canon)) roots.add(canon);
+            // Volume root of an app-specific external dir
+            // (…/Android/data/<pkg>/…) is user storage too.
+            int at = canon.indexOf("/Android/");
+            if (at > 1) {
+                String volume = canon.substring(0, at);
+                if (!roots.contains(volume))
+                    roots.add(volume);
+            }
+        } catch (Exception ignored) {}
     }
 
     private static String queryColumn(Context context, Uri uri,
@@ -246,13 +395,18 @@ final class CastUriResolver {
                     .openInputStream(uri);
             if (in == null)
                 throw new java.io.IOException("no stream");
+            long cap = castCopyCap(dir.getUsableSpace());
             fos = new FileOutputStream(out);
             byte[] buf = new byte[256 * 1024];
             long total = 0;
             int n;
             while ((n = in.read(buf)) > 0) {
-                fos.write(buf, 0, n);
                 total += n;
+                if (total > cap) {
+                    throw new java.io.IOException(
+                            "cast copy exceeds available cache space");
+                }
+                fos.write(buf, 0, n);
             }
             fos.flush();
             if (total == 0)
@@ -282,9 +436,12 @@ final class CastUriResolver {
                     - 24L * 60 * 60 * 1000;
             for (File kid : kids) {
                 if (kid.lastModified() >= cutoff) continue;
-                File[] inner = kid.listFiles();
-                if (inner != null)
-                    for (File f : inner) f.delete();
+                // L28: never list/delete through a symlinked dir.
+                if (!SecUtil.isSymlink(kid)) {
+                    File[] inner = kid.listFiles();
+                    if (inner != null)
+                        for (File f : inner) f.delete();
+                }
                 kid.delete();
             }
         } catch (Exception ignored) {}
@@ -316,7 +473,8 @@ final class CastUriResolver {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
-            out.append(c < 0x20 || c == 0x7f ? '_' : c);
+            out.append(c < 0x20 || c == 0x7f
+                    || CastUtil.isBidi(c) ? '_' : c);
         }
         name = out.toString().trim();
         while (name.startsWith(".")) name = name.substring(1);
@@ -354,6 +512,21 @@ final class CastUriResolver {
         }
     }
 
+
+
+    // Grammar lives in CastUriGrammar (chunk limit);
+    // these delegates keep the resolver's call sites and
+    // tests naming one entry point.
+    static boolean isValidCastUri(String uri) {
+        return CastUriGrammar.isValidCastUri(uri);
+    }
+
+    static boolean isValidSubtitleUri(String subtitle,
+                                      String media) {
+        return CastUriGrammar.isValidSubtitleUri(
+                subtitle, media);
+    }
+
     /** file:///sdcard/a%20b.mp4 -> /sdcard/a b.mp4; a plain
      *  path passes through. Null when not a local file URI. */
     static String filePathOf(String uri) {
@@ -380,7 +553,7 @@ final class CastUriResolver {
         return percentDecode(rest);
     }
 
-    private static String percentDecode(String s) {
+    static String percentDecode(String s) {
         if (s.indexOf('%') < 0) return s;
         StringBuilder out = new StringBuilder(s.length());
         java.io.ByteArrayOutputStream bytes =

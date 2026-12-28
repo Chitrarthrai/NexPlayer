@@ -276,8 +276,7 @@ abstract class AudioEngineChunk extends AudioQueueChunk {
                             && playUri != null
                             && playUri.startsWith("smb://")
                             && smbUser != null && !smbUser.isEmpty()
-                            && !playUri.equals(
-                                    SmbClient.stripCredentials(playUri))) {
+                            && smbUser.indexOf('@') < 0) {
                         smbLegacyUriRetry = true;
                         seekedToResume = false;
                         restartCurrentTrack();

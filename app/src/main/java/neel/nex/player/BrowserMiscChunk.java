@@ -136,7 +136,7 @@ abstract class BrowserMiscChunk extends BrowserStateChunk {
         if (currentUri == null) return;
         Prefs prefs = new Prefs(this);
         String title = ((TextView) findViewById(R.id.tvTitle)).getText().toString();
-        String entry = title + "|" + currentUri;
+        String entry = Prefs.encodeFavorite(title, currentUri);
         boolean added;
         // v3.2: favourites are an ordered list now — pinning
         // APPENDS at the end (first pinned = first shown),
@@ -277,14 +277,15 @@ abstract class BrowserMiscChunk extends BrowserStateChunk {
         // any tap on a rediscovered server ask for a password
         // instead of reusing the forgotten one. The background
         // purge still deletes history/caches/keystore.
-        DataWipe.forgetLoginNow(this, host, null);
+        final java.util.Set<String> forgetAliases =
+                DataWipe.forgetLoginNow(this, host, null);
         if (adapter != null) adapter.setItems(new ArrayList<MediaItem>());
         Toast.makeText(this, getString(R.string.v450_forgotten_toast, host),
                 Toast.LENGTH_LONG).show();
         load();
         new Thread(new Runnable() {
             @Override public void run() {
-                DataWipe.purgeHost(selfBrowserActivity(), host);
+                DataWipe.purgeHost(selfBrowserActivity(), host, forgetAliases);
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (isFinishing() || isDestroyed()) return;
