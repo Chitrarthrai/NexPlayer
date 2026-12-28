@@ -24,7 +24,7 @@ import neel.nex.player.modules.host.ModuleHost;
 /** Pipelined vault crypto: reader thread -> bounded queue ->
  *  2-4 crypto workers -> ordered writer (calling thread).
  *  Chunks are independent (IV = base nonce + counter, AAD binds
- *  index), so encrypt/decrypt parallelizes without changing the
+ *  header/id/index), so encrypt/decrypt parallelizes without changing the
  *  blob format. Buffers are pooled and reused — no per-chunk
  *  allocation churn. Small files take a serial reused-buffer
  *  path. Progress is throttled to ~250 ms; stage timings are
@@ -71,6 +71,7 @@ final class VaultPipeline {
     /** Encrypt plainSize bytes from in as GCM chunks after header. */
     static void encryptChunks(InputStream in, OutputStream rawOut, SecretKey dek,
                               byte[] baseNonce, int chunkSize, long plainSize,
+                              VaultCrypto.Header header,
                               ModuleHost.Progress progress) throws Exception {
         OutputStream out = new BufferedOutputStream(rawOut, 8 * 1024 * 1024);
         Stats st = new Stats();
@@ -84,7 +85,7 @@ final class VaultPipeline {
                 long t0 = System.nanoTime();
                 c.init(Cipher.ENCRYPT_MODE, dek,
                         new GCMParameterSpec(128, VaultCrypto.iv(baseNonce, idx)));
-                c.updateAAD(VaultCrypto.aad(idx));
+                c.updateAAD(VaultCrypto.aad(header, idx));
                 int n = c.doFinal(buf, 0, want, ct, 0);
                 st.cryptoNs.addAndGet(System.nanoTime() - t0);
                 writeTimed(out, ct, n, st);
@@ -98,7 +99,7 @@ final class VaultPipeline {
                         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
                         c.init(Cipher.ENCRYPT_MODE, dek, new GCMParameterSpec(128,
                                 VaultCrypto.iv(baseNonce, task.idx)));
-                        c.updateAAD(VaultCrypto.aad(task.idx));
+                        c.updateAAD(VaultCrypto.aad(header, task.idx));
                         task.outLen = c.doFinal(task.in, 0, task.len, task.out, 0);
                     },
                     out, true);
@@ -128,7 +129,7 @@ final class VaultPipeline {
                     t0 = System.nanoTime();
                     c.init(Cipher.DECRYPT_MODE, h.dek, new GCMParameterSpec(128,
                             VaultCrypto.iv(h.baseNonce, idx)));
-                    c.updateAAD(VaultCrypto.aad(idx));
+                    c.updateAAD(VaultCrypto.aad(h, idx));
                     int n = c.doFinal(ct, 0, want + 16, pt, 0);
                     st.cryptoNs.addAndGet(System.nanoTime() - t0);
                     writeTimed(out, pt, n, st);
@@ -147,7 +148,7 @@ final class VaultPipeline {
                             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
                             c.init(Cipher.DECRYPT_MODE, h.dek, new GCMParameterSpec(128,
                                     VaultCrypto.iv(h.baseNonce, task.idx)));
-                            c.updateAAD(VaultCrypto.aad(task.idx));
+                            c.updateAAD(VaultCrypto.aad(h, task.idx));
                             task.outLen = c.doFinal(task.in, 0, task.len, task.out, 0);
                         },
                         out, false);

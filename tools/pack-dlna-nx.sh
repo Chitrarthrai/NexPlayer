@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pack the DLNA module (media servers in Network; host 5.3),
 # signed with the OFFICIAL module key (../module-keys, never copied into
-# any repo). Output: ../nx-test-kit/11-dlna/dlna-1.0.2.nx
+# any repo). Output: ../nx-test-kit/11-dlna/dlna-1.0.3.nx
 # d8 34 crashes on newer javac output: on Windows run with
 #   JAVAC="/c/Program Files/Java/jdk-17/bin/javac" TMPDIR=C:/... bash tools/pack-dlna-nx.sh
 set -euo pipefail
@@ -50,8 +50,8 @@ cat > "$P/manifest.json" << 'JSON'
 {
   "id": "neel.nex.dlna",
   "name": "DLNA",
-  "version": "1.0.2",
-  "versionCode": 3,
+  "version": "1.0.3",
+  "versionCode": 4,
   "contract": 1,
   "minHost": 79,
   "signing": 2,
@@ -65,7 +65,7 @@ cat > "$P/manifest.json" << 'JSON'
 }
 JSON
 
-NX="$OUT/dlna-1.0.2.nx"
+NX="$OUT/dlna-1.0.3.nx"
 rm -f "$NX"
 "$PY" -I "$KIT/nxpack" sign "$P" --key "$KEY" --out "$NX" --v2
 "$PY" -I "$KIT/nxpack" validate "$NX"

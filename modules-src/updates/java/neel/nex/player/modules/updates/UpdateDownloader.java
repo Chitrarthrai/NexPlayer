@@ -105,8 +105,13 @@ final class UpdateDownloader {
         t.start();
     }
 
-    /** GET with redirects followed by hand: every hop must be HTTPS. */
+    /** GET with redirects followed by hand: the FIRST hop must be
+     *  this repo's pinned GitHub asset URL (B-10 — also covers a
+     *  tampered stored apkUrl in prefs); redirect hops (GitHub's
+     *  signed CDN) must stay HTTPS. */
     private static InputStream open(String url) throws java.io.IOException {
+        if (!UpdateCheck.assetUrlAllowed(url))
+            throw new java.io.IOException("update URL not from the NexPlayer repo");
         String next = url;
         for (int hop = 0; hop <= MAX_HOPS; hop++) {
             if (!hopAllowed(next)) throw new java.io.IOException("not HTTPS");

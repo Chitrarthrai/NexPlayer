@@ -48,7 +48,12 @@ final class UpdateState {
     String releaseUrl() { return s.get(URL); }
     String changelog() { return s.get(LOG); }
     String apkName() { return s.get(APK_NAME); }
-    String apkUrl() { return s.get(APK_URL); }
+    /** Stored state is plaintext prefs: re-pin on read (B-10), so
+     *  a rewritten apk_url cannot point the download elsewhere. */
+    String apkUrl() {
+        String u = s.get(APK_URL);
+        return UpdateCheck.assetUrlAllowed(u) ? u : "";
+    }
     long apkSize() { return s.getLong(APK_SIZE); }
 
     void setCheckDay(String day) { s.put(DAY, day); }
@@ -58,7 +63,7 @@ final class UpdateState {
         s.put(URL, r.releaseUrl);
         s.put(LOG, r.changelog);
         s.put(APK_NAME, r.apkName);
-        s.put(APK_URL, r.apkUrl);
+        s.put(APK_URL, UpdateCheck.assetUrlAllowed(r.apkUrl) ? r.apkUrl : "");
         s.putLong(APK_SIZE, r.apkSize);
     }
 
