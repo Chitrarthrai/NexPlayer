@@ -123,6 +123,40 @@ Binary files (launcher PNGs, Gradle wrapper jar) are stored base64-encoded
 under `binary-assets/` — the GitHub API only carries text — and
 `restore-assets.sh` decodes them back.
 
+## Source tree
+
+```text
+NexPlayer/
+├── app/                        # Android app module
+│   ├── build.gradle            # app build config (version, signing, shrinking)
+│   ├── proguard-rules.pro      # R8 keep rules
+│   ├── proguard-release.pro    # release-only R8 rules
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml
+│       │   ├── java/           # app source (package neel.nex.player)
+│       │   └── res/            # layouts, drawables, values, themes
+│       ├── test/               # unit tests
+│       └── vapt/               # security regression tests
+├── modules-src/                # .nx module sources
+│   ├── abrepeat/  cast/  dlna/  hookprobe/  mediainfo/
+│   ├── nexplayertheme/  playercontrols/  skipintro/
+│   └── smbserver/  subtitles/  themes/  updates/  vault/
+├── tools/                      # module pack/sign scripts (pack-*-nx.sh, nx-sign-v2.sh)
+├── docs/                       # spec, design, module themes, remote protocol, VAPT
+├── binary-assets/              # base64-encoded binaries (icons, wrapper jar, artwork)
+├── restore-assets.sh           # decodes binary-assets/ back into place
+├── build.gradle                # root build config
+├── settings.gradle             # Gradle project settings
+├── gradle.properties           # Gradle/AndroidX properties
+├── gradle/                     # Gradle wrapper
+├── gradlew / gradlew.bat       # Gradle wrapper launchers
+├── MODULE_BOUNDARY.md          # host/module boundary rules
+├── CHANGELOG.md                # release history
+├── LICENSE                     # GPLv2
+└── README.md                   # this file
+```
+
 ## Credits
 
 - **[Chitrarthrai](https://github.com/chitrarthrai)** — collaborator since
