@@ -1,6 +1,7 @@
 package neel.nex.player;
 
 import android.Manifest;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -35,6 +36,9 @@ import java.io.OutputStream;
 public class AboutActivity extends ThemedActivity {
 
     private String versionName;
+    private final java.util.concurrent.atomic.AtomicBoolean
+            shareLogInFlight =
+            new java.util.concurrent.atomic.AtomicBoolean();
     /** 5.1: the update checker is the optional Updates module now. */
     static final String RELEASES_PAGE =
             "https://github.com/OverhaulxNeel/NexPlayer/releases/latest";
@@ -168,27 +172,61 @@ public class AboutActivity extends ThemedActivity {
     }
 
     private void doShareLog() {
-        try {
-            File dir = sharedLogDir();
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("mkdir");
-            File copy = new File(dir, "vlc.log");
-            // M8: the shared copy is REDACTED (smb userinfo,
-            // --smb-pwd= etc.) — the original stays private.
-            try (OutputStream out = new FileOutputStream(copy)) {
-                out.write(redactedLogText()
-                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (!shareLogInFlight.compareAndSet(false, true)) return;
+        // D13: read/redact/write off the UI thread (the
+        // save path already did); only the chooser launch
+        // and the failure toast come back to the UI.
+        new Thread(() -> {
+            try {
+                File dir = sharedLogDir();
+                if (!dir.isDirectory() && !dir.mkdirs())
+                    throw new java.io.IOException("mkdir");
+                File copy = new File(dir, "vlc.log");
+                // M8: the shared copy is REDACTED (smb
+                // userinfo, --smb-pwd= etc.) — the
+                // original stays private.
+                try (OutputStream out =
+                        new FileOutputStream(copy)) {
+                    out.write(redactedLogText().getBytes(
+                            java.nio.charset
+                                    .StandardCharsets.UTF_8));
+                }
+                Uri uri = FileProvider.getUriForFile(this,
+                        ApkInstaller.PROVIDER_AUTHORITY, copy);
+                runOnUiThread(() -> {
+                    shareLogInFlight.set(false);
+                    if (isFinishing() || isDestroyed()) return;
+                    // Revoke the previous log share's grant
+                    // (same URI is re-minted below for this
+                    // share): grants otherwise live until
+                    // reboot (M18).
+                    try {
+                        revokeUriPermission(uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (Exception ignored) {}
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.setClipData(ClipData.newUri(
+                            getContentResolver(), "log", uri));
+                    send.putExtra(Intent.EXTRA_SUBJECT,
+                            getString(R.string.about_log_subject));
+                    send.addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send,
+                            getString(R.string.about_log)));
+                });
+            } catch (Exception e) {
+                NexLog.survived("share vlc.log", e);
+                runOnUiThread(() -> {
+                    shareLogInFlight.set(false);
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(this,
+                            R.string.about_log_share_failed,
+                            Toast.LENGTH_SHORT).show();
+                });
             }
-            Uri uri = FileProvider.getUriForFile(this, ApkInstaller.PROVIDER_AUTHORITY, copy);
-            Intent send = new Intent(Intent.ACTION_SEND);
-            send.setType("text/plain");
-            send.putExtra(Intent.EXTRA_STREAM, uri);
-            send.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.about_log_subject));
-            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(send, getString(R.string.about_log)));
-        } catch (Exception e) {
-            NexLog.survived("share vlc.log", e);
-            Toast.makeText(this, R.string.about_log_share_failed, Toast.LENGTH_SHORT).show();
-        }
+        }).start();
     }
 
     /** Redacted log bundle (M8 + 6.0.3): vlc.log, plus

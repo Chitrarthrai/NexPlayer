@@ -24,6 +24,24 @@ import jcifs.smb.SmbFile;
  */
 public final class FolderTree {
 
+    /** Generous walk caps. A cyclic/hostile tree (SMB junction
+     *  loop, bind-mount cycle) must fail closed — throw, so
+     *  delete/copy refuse — instead of recursing until OOM or
+     *  stack overflow. Far above any real media folder. */
+    static final int MAX_DEPTH = 64;
+    static final int MAX_ENTRIES = 100_000;
+
+    private static void checkCaps(int depth, int entries) throws java.io.IOException {
+        if (depth > MAX_DEPTH) {
+            throw new java.io.IOException(
+                    "This folder is nested too deeply to copy or delete safely.");
+        }
+        if (entries > MAX_ENTRIES) {
+            throw new java.io.IOException(
+                    "This folder has too many items to copy or delete safely.");
+        }
+    }
+
     /** One entry inside a folder tree. */
     public static final class Entry {
         public final String uri;   // full source uri (path or smb://)
@@ -31,17 +49,23 @@ public final class FolderTree {
         public final String name;  // leaf name (decoded)
         public final boolean isDir;
         public final long size;    // 0 for dirs
+        public final long mtime;   // last-modified millis, 0 unknown (D2 manifest)
         /** v3.4: this entry (or a folder above it) has a name that is
          *  not safe to use as a local/SMB path segment — see
          *  isSafeName. Copy refuses it; delete works on the uri and
          *  ignores this. */
         public final boolean unsafeName;
         Entry(String uri, String rel, String name, boolean isDir, long size) {
-            this(uri, rel, name, isDir, size, false);
+            this(uri, rel, name, isDir, size, false, 0);
         }
         Entry(String uri, String rel, String name, boolean isDir, long size, boolean unsafeName) {
+            this(uri, rel, name, isDir, size, unsafeName, 0);
+        }
+        Entry(String uri, String rel, String name, boolean isDir, long size,
+              boolean unsafeName, long mtime) {
             this.uri = uri; this.rel = rel; this.name = name;
             this.isDir = isDir; this.size = size; this.unsafeName = unsafeName;
+            this.mtime = mtime;
         }
     }
 
@@ -82,18 +106,20 @@ public final class FolderTree {
      *  first). */
     public static List<Entry> walkLocal(File root) throws Exception {
         List<Entry> out = new ArrayList<>();
-        walkLocalInto(root, root.getCanonicalPath(), "", out);
+        walkLocalInto(root, root.getCanonicalPath(), "", 0, out);
         return out;
     }
 
     private static void walkLocalInto(File dir, String dirCanonical, String relPrefix,
-                                      List<Entry> out) throws Exception {
+                                      int depth, List<Entry> out) throws Exception {
+        checkCaps(depth, out.size());
         File[] children = dir.listFiles();
         if (children == null) {
             throw new java.io.IOException(
                     "Could not list the contents of “" + dir.getName() + "”.");
         }
         for (File f : children) {
+            checkCaps(depth, out.size());
             String rel = relPrefix.isEmpty() ? f.getName() : relPrefix + "/" + f.getName();
             if (f.isDirectory()) {
                 // v3.4: a symlink to a folder is NOT walked into — a
@@ -104,13 +130,16 @@ public final class FolderTree {
                 String expected = dirCanonical + File.separator + f.getName();
                 String canonical = f.getCanonicalPath();
                 if (!canonical.equals(expected)) {
-                    out.add(new Entry(f.getAbsolutePath(), rel, f.getName(), false, 0));
+                    out.add(new Entry(f.getAbsolutePath(), rel, f.getName(), false, 0,
+                            false, f.lastModified()));
                     continue;
                 }
-                out.add(new Entry(f.getAbsolutePath(), rel, f.getName(), true, 0));
-                walkLocalInto(f, canonical, rel, out);
+                out.add(new Entry(f.getAbsolutePath(), rel, f.getName(), true, 0,
+                        false, f.lastModified()));
+                walkLocalInto(f, canonical, rel, depth + 1, out);
             } else {
-                out.add(new Entry(f.getAbsolutePath(), rel, f.getName(), false, f.length()));
+                out.add(new Entry(f.getAbsolutePath(), rel, f.getName(), false,
+                        f.length(), false, f.lastModified()));
             }
         }
     }
@@ -122,34 +151,43 @@ public final class FolderTree {
                                       String user, String pass) throws Exception {
         List<Entry> out = new ArrayList<>();
         SmbFile root = smb.openFile(ensureTrailingSlash(rootUri), user, pass);
-        walkSmbInto(smb, root, "", false, out);
+        walkSmbInto(smb, root, "", false, 0, out);
         return out;
     }
 
     private static void walkSmbInto(SmbClient smb, SmbFile dir, String relPrefix,
-                                    boolean parentUnsafe, List<Entry> out) throws Exception {
+                                    boolean parentUnsafe, int depth,
+                                    List<Entry> out) throws Exception {
+        checkCaps(depth, out.size());
         SmbFile[] children = dir.listFiles();
         if (children == null) {
             throw new java.io.IOException(
                     "Could not list the contents of “" + dir.getName() + "”.");
         }
         for (SmbFile f : children) {
+            checkCaps(depth, out.size());
             String raw = f.getName();
             if (raw == null) continue;
             String name = decodeName(raw);
+            // D1: "." / ".." (raw or encoded) are navigation,
+            // never tree entries: walking/deleting through them
+            // escapes the root.
             if (name.equals(".") || name.equals("..") || name.isEmpty()) continue;
+            if (FileOps.hasDotSegment(raw)) continue;
             boolean unsafe = parentUnsafe || !isSafeName(name);
             String rel = relPrefix.isEmpty() ? name : relPrefix + "/" + name;
             String uri;
             try { uri = SmbClient.stripCredentials(f.getURL().toString()); }
             catch (Exception e) { uri = ensureTrailingSlash(dir.getPath()) + raw; }
+            long mt = 0;
+            try { mt = f.getLastModified(); } catch (Exception ignored) {}
             if (f.isDirectory()) {
-                out.add(new Entry(uri, rel, name, true, 0, unsafe));
-                walkSmbInto(smb, f, rel, unsafe, out);
+                out.add(new Entry(uri, rel, name, true, 0, unsafe, mt));
+                walkSmbInto(smb, f, rel, unsafe, depth + 1, out);
             } else {
                 long len = 0;
                 try { len = f.length(); } catch (Exception ignored) {}
-                out.add(new Entry(uri, rel, name, false, len, unsafe));
+                out.add(new Entry(uri, rel, name, false, len, unsafe, mt));
             }
         }
     }
@@ -175,10 +213,20 @@ public final class FolderTree {
         return d;
     }
 
+    /** D12 saturating addition: overflow pins at Long.MAX_VALUE
+     *  instead of wrapping negative/small, so a hostile server's
+     *  absurd sizes can never bypass the free-space preflight
+     *  (which only fires for totalBytes > 0). Pure. */
+    public static long saturatingAdd(long a, long b) {
+        if (b < 0) return Long.MAX_VALUE;
+        long r = a + b;
+        return r < a ? Long.MAX_VALUE : r;
+    }
+
     /** Total bytes of the files in a walk (dirs are 0). */
     public static long totalBytes(List<Entry> entries) {
         long total = 0;
-        for (Entry e : entries) if (!e.isDir) total += e.size;
+        for (Entry e : entries) if (!e.isDir) total = saturatingAdd(total, e.size);
         return total;
     }
 }

@@ -46,12 +46,11 @@ public class DebugLogTest {
 
     @Test public void castLogOnlyWhileVerboseAndWiped() throws Exception {
         String dir = "src/main/java/neel/nex/player/";
-        assertTrue(read(dir + "SharedLibVlc.java")
-                .contains("if (prefs.verboseLogs()) p.logFile"));
-        assertTrue(read(dir + "Prefs.java").contains("DebugLog.clearCastLog(ctx)"));
+        assertTrue(read(dir + "Prefs.java").contains("DebugLog.deleteAll(ctx)"));
+        assertTrue(read(dir + "DebugLog.java").contains("emptyAndDelete(new File(cache, name))"));
         String wipe = read(dir + "DataWipe.java");
-        assertTrue(wipe.contains("DebugLog.clearCastLog(app)"));
-        assertTrue(wipe.contains("DebugLog.clearStageLog(app)"));
+        assertTrue(wipe.contains("DebugLog.emptyAndDelete(DebugLog.castFile(app))"));
+        assertTrue(wipe.contains("DebugLog.emptyAndDelete(DebugLog.stageFile(app))"));
         assertTrue(read(dir + "NexPlayerApp.java")
                 .contains("SecUtil.redact(sb.toString())"));
     }

@@ -5,6 +5,13 @@ local.properties
 *.apk
 *.aab
 .DS_Store
-# Release signing secrets must never be committed.
+# Signing secrets must never be committed (B-12): release
+# keystore/properties, module private keys, test-debug
+# keystore, hookprobe dev key.
 release.keystore
 release-signing.properties
+*.keystore
+*.jks
+*.pem
+module-keys/
+.dev-key/

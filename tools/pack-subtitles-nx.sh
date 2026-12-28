@@ -2,7 +2,7 @@
 # Pack the Subtitles module (OpenSubtitles downloads in the player's
 # Audio & Subtitles panel, auto re-attach),
 # signed with the OFFICIAL module key (../module-keys, never copied into
-# any repo). Output: ../nx-test-kit/5-subtitles/subtitles-1.0.2.nx
+# any repo). Output: ../nx-test-kit/5-subtitles/subtitles-1.0.3.nx
 # d8 34 crashes on newer javac output: on Windows run with
 #   JAVAC="/c/Program Files/Java/jdk-17/bin/javac" TMPDIR=C:/... bash tools/pack-subtitles-nx.sh
 set -euo pipefail
@@ -51,8 +51,8 @@ cat > "$P/manifest.json" << 'JSON'
 {
   "id": "neel.nex.subtitles",
   "name": "Subtitles",
-  "version": "1.0.2",
-  "versionCode": 3,
+  "version": "1.0.3",
+  "versionCode": 4,
   "contract": 1,
   "minHost": 77,
   "signing": 2,
@@ -67,7 +67,7 @@ cat > "$P/manifest.json" << 'JSON'
 }
 JSON
 
-NX="$OUT/subtitles-1.0.2.nx"
+NX="$OUT/subtitles-1.0.3.nx"
 rm -f "$NX"
 "$PY" -I "$KIT/nxpack" sign "$P" --key "$KEY" --out "$NX" --v2
 "$PY" -I "$KIT/nxpack" validate "$NX"

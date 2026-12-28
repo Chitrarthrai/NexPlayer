@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- YouTube mark: Neel's supplied SVG, verbatim path,
+     tinted white on the brand-red tile in the layout. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="20" android:viewportHeight="20">
+    <path android:fillColor="#FF000000"
+        android:pathData="M11.603,9.833L9.357,8.785C9.161,8.694 9,8.796 9,9.013v1.974c0,0.217 0.161,0.319 0.357,0.228l2.245,-1.048c0.197,-0.092 0.197,-0.242 0.001,-0.334zM10,0.4C4.698,0.4 0.4,4.698 0.4,10s4.298,9.6 9.6,9.6 9.6,-4.298 9.6,-9.6S15.302,0.4 10,0.4zM10,13.9c-4.914,0 -5,-0.443 -5,-3.9s0.086,-3.9 5,-3.9 5,0.443 5,3.9 -0.086,3.9 -5,3.9z"/>
+</vector>

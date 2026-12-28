@@ -31,7 +31,7 @@ public class ProfileLockGuardTest {
         has("VideoIndex", "return ProfileLock.filter(out)");
         has("HomeOpenChunk", "ProfileLock.showsFolder(uri)");
         has("SelectionManager", "if (ProfileLock.on()) return false;");
-        has("BottomNav", "if (tab == MODULES || tab == SETTINGS) return false;");
+        has("BottomNav", "if (tab == MODULES || tab == SETTINGS || tab == REMOTE) return false;");
         for (String f : new String[]{"HistoryStore", "TrackPrefs", "FolderAudioPrefs", "FolderSubtitlePrefs"})
             has(f, "if (ProfileLock.on()) return true;");
     }

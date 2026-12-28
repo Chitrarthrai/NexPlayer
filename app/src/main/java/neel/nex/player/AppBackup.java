@@ -18,7 +18,7 @@ import java.util.Set;
 
 import neel.nex.player.modules.host.ModuleHost;
 
-/** 7.1: what goes into a backup and how it comes back. A restore adds
+/** 7.6: what goes into a backup and how it comes back. A restore adds
  *  and updates; it never deletes. The file is not trusted: only listed
  *  settings and known fields are read from it, each checked. Vault files,
  *  the profile PIN, custom libVLC options, module themes and the app icon

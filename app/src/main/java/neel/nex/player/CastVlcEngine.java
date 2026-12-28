@@ -283,6 +283,10 @@ final class CastVlcEngine implements CastBridge.Backend,
     }
 
     private static void truncateCastLog(Context ctx) {
+        // D3: with verbose off there is no cast log to
+        // truncate — and truncating must not recreate an
+        // empty one the verbose-off deletion just removed.
+        if (!new Prefs(ctx).verboseLogs()) return;
         try (RandomAccessFile f = new RandomAccessFile(
                 castLogFile(ctx), "rw")) {
             f.setLength(0);
@@ -361,6 +365,7 @@ final class CastVlcEngine implements CastBridge.Backend,
         Context ctx = app;
         if (ctx == null) return;
         synchronized (CastVlcEngine.class) {
+            DebugLog.rotateIfOversized(castStageFile(ctx));
             try (FileOutputStream out = new FileOutputStream(
                     castStageFile(ctx), true)) {
                 out.write(CastStageLog.line(stage, scheme)
@@ -440,7 +445,8 @@ final class CastVlcEngine implements CastBridge.Backend,
         if (selected != null && !machine.ticking()
                 && machine.state()
                         != CastStateMachine.State.LOADING)
-            deviceLost(selected.displayName);
+            deviceLost(CastUtil.sanitiseDeviceName(
+                selected.displayName));
         else
             broadcastState();
     }
@@ -499,7 +505,11 @@ final class CastVlcEngine implements CastBridge.Backend,
         RendererItem item = event.getItem();
         // Capture identity fields on the callback thread;
         // the item itself is only retained if selected.
-        String id = item.name + "|" + item.type;
+        // M8: name/type are LAN-attacker-controlled —
+        // sanitised/capped before they become an id, a
+        // list row, or an error string.
+        String baseId = CastUtil.rendererId(
+                item.name, item.type);
         int type = event.type;
         main.post(() -> {
             if (type == RendererDiscoverer.Event.ItemAdded) {
@@ -511,14 +521,35 @@ final class CastVlcEngine implements CastBridge.Backend,
                 // re-added instance is the selected one. The
                 // discoverer owns unselected items, as in
                 // VLC's LiveDataset.
+                // M8 duplicates: the same instance re-added
+                // keeps its id (no change, no broadcast); a
+                // DISTINCT renderer with the same name|type
+                // gets a suffixed id and its own row, so it
+                // can never silently replace the real TV.
+                for (Map.Entry<String, RendererItem> e
+                        : items.entrySet())
+                    if (e.getValue() == item) return;
+                if (items.size() >= CastUtil.MAX_RENDERERS)
+                    return; // cap: discovery flood bound
+                String id = CastUtil.allocateRendererId(
+                        baseId, items.keySet());
                 items.put(id, item);
                 broadcastDevices();
             } else if (type
                     == RendererDiscoverer.Event.ItemDeleted) {
-                // Only drop the list entry if it is still
-                // this instance (a re-add may have replaced it).
-                if (items.get(id) == item) items.remove(id);
-                broadcastDevices();
+                // Drop only this instance's entry (a same-
+                // name duplicate keeps its own row/id).
+                String gone = null;
+                for (Map.Entry<String, RendererItem> e
+                        : items.entrySet())
+                    if (e.getValue() == item) {
+                        gone = e.getKey();
+                        break;
+                    }
+                if (gone != null) {
+                    items.remove(gone);
+                    broadcastDevices();
+                }
             }
         });
     }
@@ -571,6 +602,8 @@ final class CastVlcEngine implements CastBridge.Backend,
             Context context, String moduleId,
             ModuleHost.CastListener listener) {
         onMain(() -> {
+            if (!listeners.containsKey(moduleId)
+                    && listeners.size() >= 64) return;
             listeners.put(moduleId, listener);
             ensureDiscovery(context);
             main.post(() -> {
@@ -591,6 +624,9 @@ final class CastVlcEngine implements CastBridge.Backend,
                 listeners.remove(moduleId);
                 shutdownDiscoveryIfIdle();
             } else {
+                if (!listeners.containsKey(moduleId)
+                        && listeners.size() >= 64)
+                    return false;
                 listeners.put(moduleId, listener);
                 ensureDiscovery(context);
                 // Force-deliver the current snapshot to the
@@ -611,47 +647,19 @@ final class CastVlcEngine implements CastBridge.Backend,
                                      String deviceId) {
         return onMainBool(() -> {
             ensureDiscovery(context);
-            RendererItem item = items.get(deviceId);
+            // M8 exact identity only: the id must be one
+            // this discovery allocated (deviceList). No
+            // bare-name, prefix or suffix fuzzy match — a
+            // stored/legacy id that no longer matches fails
+            // honestly and the user re-picks from the list,
+            // instead of binding a same-name impostor.
+            RendererItem item = deviceId == null
+                    ? null : items.get(deviceId);
             String id = deviceId;
-            if (item == null) {
-                // Tolerate a bare name from older module state, and
-                // libVLC 3.7.8 mDNS names that now embed the model:
-                // a stored pre-3.7.8 "name|type" id still matches
-                // when the type is identical and the stored name is
-                // the whole new name or a space-delimited part of
-                // it (model prefix/suffix). Exact map hit above
-                // stays first, so matching ids are unchanged.
-                String storedName = deviceId;
-                String storedType = null;
-                int bar = deviceId.lastIndexOf('|');
-                if (bar > 0) {
-                    storedName = deviceId.substring(0, bar);
-                    storedType = deviceId.substring(bar + 1);
-                }
-                for (Map.Entry<String, RendererItem> e
-                        : items.entrySet()) {
-                    RendererItem v = e.getValue();
-                    if (storedType != null
-                            && !storedType.equals(v.type)) continue;
-                    if (v.name.equals(deviceId)
-                            || v.displayName.equals(deviceId)
-                            || v.name.equals(storedName)
-                            || v.displayName.equals(storedName)
-                            || v.name.startsWith(storedName + " ")
-                            || v.name.endsWith(" " + storedName)
-                            || v.displayName
-                                    .startsWith(storedName + " ")
-                            || v.displayName
-                                    .endsWith(" " + storedName)) {
-                        item = v;
-                        id = e.getKey();
-                        break;
-                    }
-                }
-            }
             if (item == null || libVlc == null) {
+                // L13: never echo the caller-supplied id.
                 lastError = new CastError(
-                        CastError.Code.E_NO_DEVICE, deviceId);
+                        CastError.Code.E_NO_DEVICE, "");
                 broadcastState();
                 return false;
             }
@@ -932,7 +940,7 @@ final class CastVlcEngine implements CastBridge.Backend,
             knownDurationMs = p.durationMs;
             positionEventAtMs = System.currentTimeMillis();
             seekable = true;
-            loadTitle = p.title;
+            loadTitle = NetworkGuard.capDisplay(p.title, 512);
             loadFileSizeBytes = p.fileSizeBytes;
             lastSentBytes = -1;
             lastTxBytes = -1;
@@ -1010,11 +1018,14 @@ final class CastVlcEngine implements CastBridge.Backend,
                             && !CastStageLog.hasUserinfo(p.url)
                             && !CastStageLog.hasUserinfo(
                                     mediaRes.libVlcUri)) {
-                        media.addOption(":smb-user=" + p.smbUser);
-                        media.addOption(":smb-pwd=" + p.smbPass);
-                        if (!p.smbDomain.isEmpty())
-                            media.addOption(
-                                    ":smb-domain=" + p.smbDomain);
+                        // L13: newline/control in any
+                        // credential drops the whole login
+                        // option set (option smuggling).
+                        for (String opt : CastVlcOptions
+                                .smbCredentialOptions(
+                                        p.smbUser, p.smbPass,
+                                        p.smbDomain))
+                            media.addOption(opt);
                     }
                     // VLCOptions.setMediaOptions HW copy:
                     // disabled (false,false), full/decoding
@@ -1036,9 +1047,23 @@ final class CastVlcEngine implements CastBridge.Backend,
                         else if ("decoding".equals(hwMode))
                             media.setHWDecoderEnabled(true, true);
                     } catch (Exception ignored) {}
-                    if (!p.subtitleUrl.isEmpty())
-                        subRes = CastUriResolver.resolve(
-                                ctx, p.subtitleUrl);
+                    if (!p.subtitleUrl.isEmpty()
+                            && CastBridge
+                                    .isCastableSubtitleUri(
+                                            p.subtitleUrl,
+                                            p.url)) {
+                        // Slave gate re-checked host-side
+                        // (scheme/host/ext + confinement in
+                        // resolve). A bad/unreadable sidecar
+                        // is dropped, never fails the cast
+                        // and never reaches addSlave.
+                        try {
+                            subRes = CastUriResolver.resolve(
+                                    ctx, p.subtitleUrl);
+                        } catch (CastError dropped) {
+                            subRes = null;
+                        }
+                    }
                     // PlayerController.startPlayback copied:
                     // on IO, mediaplayer.media = media.apply
                     // { if (hasRenderer) parse() }.
@@ -1628,7 +1653,9 @@ final class CastVlcEngine implements CastBridge.Backend,
                         previousSessionStage);
         ModuleHost.CastState s = new ModuleHost.CastState(
                 machine.connected(), selectedId,
-                selected == null ? "" : selected.displayName,
+                selected == null ? ""
+                        : CastUtil.sanitiseDeviceName(
+                                selected.displayName),
                 playerState, pos, dur, volumeModel.reported(),
                 volumeModel.muted(),
                 lastError == null ? 0 : lastError.number(),
@@ -1640,10 +1667,23 @@ final class CastVlcEngine implements CastBridge.Backend,
 
     private List<ModuleHost.CastDevice> deviceList() {
         List<ModuleHost.CastDevice> out = new ArrayList<>();
-        for (Map.Entry<String, RendererItem> e : items.entrySet())
+        for (Map.Entry<String, RendererItem> e
+                : items.entrySet()) {
+            String name = CastUtil.sanitiseDeviceName(
+                    e.getValue().displayName);
+            // Surface duplicates honestly: base#2 shows as
+            // "Name (2)" so two same-name TVs are two rows
+            // the user can tell apart, not one silent swap.
+            int hash = e.getKey().lastIndexOf('#');
+            if (hash > 0)
+                name = name + " ("
+                        + e.getKey().substring(hash + 1)
+                        + ")";
             out.add(new ModuleHost.CastDevice(e.getKey(),
-                    e.getValue().displayName,
-                    e.getValue().type));
+                    name,
+                    CastUtil.sanitiseDeviceType(
+                            e.getValue().type)));
+        }
         return out;
     }
 

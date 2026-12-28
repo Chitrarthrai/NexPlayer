@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV Remote (test): Settings toggle (default off), saved-TV list,
+     add/pair flow and the remote page. Turning the toggle off is a
+     full reset (paired TVs + identity wiped), and the Settings note
+     says so before it happens. -->
+<resources>
+    <string name="nav_remote">Remote</string>
+    <string name="settings_remote_tab">TV Remote</string>
+    <string name="settings_remote_tab_note">Show Remote in the bottom bar · turning it off removes paired TVs</string>
+    <string name="remote_title">TV Remote</string>
+    <string name="remote_subtitle">Control your TV from here</string>
+
+    <!-- Saved-TV list page -->
+    <string name="remote_saved_head">Paired TVs</string>
+    <string name="remote_empty_title">No TVs paired yet</string>
+    <string name="remote_empty_note">Add a TV on the same Wi-Fi to control it from here.</string>
+    <string name="remote_add_tv">Add TV</string>
+    <string name="remote_add_tv_desc">Add a TV</string>
+    <string name="remote_tv_row_desc">Open remote for %1$s</string>
+    <string name="remote_forget_title">Remove %1$s?</string>
+    <string name="remote_forget_note">This TV will need pairing again before you can control it.</string>
+    <string name="remote_forget">Remove</string>
+    <string name="remote_cancel">Cancel</string>
+
+    <!-- Add-TV sheet + pairing -->
+    <string name="remote_add_title">Add a TV</string>
+    <string name="remote_searching">Searching for TVs…</string>
+    <string name="remote_searching_note">Make sure the TV is on and on the same Wi-Fi.</string>
+    <string name="remote_no_tvs_yet">No TVs found yet. Keep this open — TVs appear here as they are found.</string>
+    <string name="remote_manual_ip">Enter IP address</string>
+    <string name="remote_manual_ip_title">TV IP address</string>
+    <string name="remote_manual_ip_hint">e.g. 192.168.1.50</string>
+    <string name="remote_manual_ip_bad">Enter a private Wi-Fi address, like 192.168.1.50.</string>
+    <string name="remote_continue">Continue</string>
+    <string name="remote_pair_waiting">Waiting for the TV…</string>
+    <string name="remote_pair_waiting_note">Accept the pairing request on your TV if it asks.</string>
+    <string name="remote_pair_title">Enter the code shown on your TV</string>
+    <string name="remote_pair_note">Pairing with %1$s</string>
+    <string name="remote_pair">Pair</string>
+    <string name="remote_pair_failed">Pairing failed. Check the code on the TV and try again.</string>
+    <string name="remote_paired">Paired with %1$s</string>
+    <string name="remote_save_failed">Paired, but the TV could not be saved securely.</string>
+    <string name="remote_discovery_unavailable">TV discovery is not available in this build yet.</string>
+
+    <!-- Remote page -->
+    <string name="remote_close_desc">Close remote</string>
+    <string name="remote_power_desc">Power</string>
+    <string name="remote_device_desc">Choose device or control style</string>
+    <string name="remote_open_keyboard">Open keyboard</string>
+    <string name="remote_keyboard_title">Start typing on your phone to see it on TV</string>
+    <string name="remote_keyboard_hint">Type here…</string>
+    <string name="remote_done">Done</string>
+    <string name="remote_back_desc">Back</string>
+    <string name="remote_home_desc">Home</string>
+    <string name="remote_mute_desc">Mute</string>
+    <string name="remote_vol_down_desc">Volume down</string>
+    <string name="remote_vol_up_desc">Volume up</string>
+    <string name="remote_dpad_desc">Directional pad. Tap a direction, or OK in the middle.</string>
+    <string name="remote_touchpad_desc">Swipe pad. Swipe to move, tap for OK, two-finger tap for Back.</string>
+    <string name="remote_touchpad_hint">Swipe to move · Tap for OK</string>
+    <string name="remote_ok">OK</string>
+    <string name="remote_connected">Connected</string>
+    <string name="remote_connecting">Connecting…</string>
+    <string name="remote_pair_again">Pair this TV again to reconnect</string>
+    <string name="remote_not_connected">Not connected — tap a button to reconnect</string>
+
+    <!-- Device pill menu -->
+    <string name="remote_menu_select">Select device</string>
+    <string name="remote_menu_disconnect">Disconnect</string>
+    <string name="remote_menu_swipe">Swipe control</string>
+    <string name="remote_menu_dpad">D-pad control</string>
+    <string name="remote_waking">Waking TV…</string>
+    <string name="remote_wake_failed">Could not send the wake packet — check Wi-Fi</string>
+    <string name="remote_tv_menu_mac">Wake-on-LAN (MAC address)</string>
+    <string name="remote_mac_title">Wake-on-LAN for %1$s</string>
+    <string name="remote_mac_note">Enter the TV\'s MAC address (your router\'s device list shows it) so Power can wake the TV from standby. The TV also needs its network standby / Wake-on-LAN setting on. Leave empty to remove.</string>
+    <string name="remote_mac_hint">AA:BB:CC:DD:EE:FF</string>
+    <string name="remote_mac_bad">That is not a valid MAC address.</string>
+    <string name="remote_mac_saved">Wake-on-LAN MAC saved</string>
+    <string name="remote_mac_cleared">Wake-on-LAN MAC removed</string>
+    <string name="settings_remote_off_title">Turn off TV Remote?</string>
+    <string name="settings_remote_off_msg">This removes your paired TVs and their pairing. You will need to pair again next time.</string>
+    <string name="settings_remote_off_confirm">Turn off</string>
+    <string name="remote_apps_desc">Open apps</string>
+    <string name="remote_apps_panel_desc">Apps</string>
+    <string name="remote_apps_close_desc">Close apps</string>
+    <string name="remote_app_crunchyroll">Crunchyroll</string>
+    <string name="remote_app_youtube">YouTube</string>
+    <string name="remote_app_nexplayer">NexPlayer</string>
+    <string name="remote_app_crunchyroll_desc">Launch Crunchyroll on TV</string>
+    <string name="remote_app_youtube_desc">Launch YouTube on TV</string>
+    <string name="remote_app_nexplayer_desc">Launch NexPlayer on TV</string>
+</resources>

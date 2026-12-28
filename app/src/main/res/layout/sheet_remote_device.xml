@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Device-pill menu: Select device / Disconnect / Swipe control /
+     D-pad control, check on the active control style. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:background="@drawable/sheet_bg"
+    android:clipToOutline="true"
+    android:paddingTop="8dp" android:paddingBottom="20dp">
+    <View android:layout_width="36dp" android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/sheet_handle"/>
+    <TextView android:id="@+id/remoteMenuTitle" style="@style/NexText.RowTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:paddingTop="4dp" android:paddingBottom="10dp"/>
+
+    <LinearLayout android:id="@+id/remoteMenuSelect"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="52dp" android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:background="@drawable/ripple_r12_inset"
+        android:clickable="true" android:focusable="true">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp"
+            android:src="@drawable/ic_list" app:tint="?attr/nexAccentFg"
+            android:importantForAccessibility="no"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="16dp"
+            android:text="@string/remote_menu_select"
+            android:textSize="15sp" android:textColor="?attr/nexText"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/remoteMenuDisconnect"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="52dp" android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:background="@drawable/ripple_r12_inset"
+        android:clickable="true" android:focusable="true">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp"
+            android:src="@drawable/ic_close" app:tint="?attr/nexAccentFg"
+            android:importantForAccessibility="no"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="16dp"
+            android:text="@string/remote_menu_disconnect"
+            android:textSize="15sp" android:textColor="?attr/nexText"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/remoteMenuSwipe"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="52dp" android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:background="@drawable/ripple_r12_inset"
+        android:clickable="true" android:focusable="true">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp"
+            android:src="@drawable/ic_remote_keyboard"
+            app:tint="?attr/nexAccentFg"
+            android:importantForAccessibility="no"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="16dp"
+            android:text="@string/remote_menu_swipe"
+            android:textSize="15sp" android:textColor="?attr/nexText"/>
+        <ImageView android:id="@+id/remoteMenuSwipeCheck"
+            android:layout_width="22dp" android:layout_height="22dp"
+            android:src="@drawable/ic_done" app:tint="?attr/nexAccentFg"
+            android:visibility="gone"
+            android:importantForAccessibility="no"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/remoteMenuDpad"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="52dp" android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:background="@drawable/ripple_r12_inset"
+        android:clickable="true" android:focusable="true">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp"
+            android:src="@drawable/ic_remote" app:tint="?attr/nexAccentFg"
+            android:importantForAccessibility="no"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="16dp"
+            android:text="@string/remote_menu_dpad"
+            android:textSize="15sp" android:textColor="?attr/nexText"/>
+        <ImageView android:id="@+id/remoteMenuDpadCheck"
+            android:layout_width="22dp" android:layout_height="22dp"
+            android:src="@drawable/ic_done" app:tint="?attr/nexAccentFg"
+            android:visibility="gone"
+            android:importantForAccessibility="no"/>
+    </LinearLayout>
+</LinearLayout>

@@ -7,8 +7,8 @@ import java.util.regex.Pattern;
 
 /** Tail filter for the cast instance's file log
  *  (cache/cast-vlc.log, 5.4.9, docs/CAST_HARD_PLAN.md §22).
- *  libvlc 3.6.5 has no Java log API, so the cast LibVLC
- *  always file-logs (CastVlcOptions) and, on
+ *  libvlc has no Java log API, so the cast LibVLC
+ *  file-logs while verbose is on (CastVlcOptions) and, on
  *  EncounteredError, the engine reads the file tail and
  *  this pure filter keeps only the lines that can explain
  *  a sout/chromecast failure, redacts credentials, and
@@ -21,11 +21,15 @@ final class CastLogTail {
     static final int MAX_CHARS = 1500;
     static final int MAX_LINE_CHARS = 240;
 
-    // Hoisted: clean() runs per log line of the tail scan.
-    private static final Pattern USERINFO =
-            Pattern.compile("://\\S+@(?=[^/\\s]*(?:/|\\s|$))");
+    // D7: redaction is SecUtil.redact (URL/encoded/bare
+    // userinfo, :smb-pwd=, password:/=, JSON secrets,
+    // Authorization) — the old local patterns missed
+    // several of those forms. This pattern only adds the
+    // token/secret/passwd key=value forms SecUtil does
+    // not cover.
     private static final Pattern SECRET_VALUE = Pattern.compile(
-            "(?i)(--smb-pwd|--smb-user|password|passwd|pwd|token|secret)=\\S*");
+            "(?i)(passwd|token|secret)\\s*[:=]\\s*"
+                    + "(?:\"[^\"]*\"|'[^']*'|[^\\n]*$|\\S+)");
 
     private static final String[] KEYWORDS = {
             "chromecast", "sout", "transcode", "error"};
@@ -94,9 +98,9 @@ final class CastLogTail {
             char c = raw.charAt(i);
             sb.append(c >= 0x20 && c != 0x7f ? c : ' ');
         }
-        String line = sb.toString().trim();
-        line = USERINFO.matcher(line).replaceAll("://***@");
-        line = SECRET_VALUE.matcher(line).replaceAll("$1=***");
+        String line = SecUtil.redact(sb.toString().trim());
+        line = SECRET_VALUE.matcher(line)
+                .replaceAll("$1=[redacted]");
         if (line.length() > MAX_LINE_CHARS)
             line = line.substring(0, MAX_LINE_CHARS).trim() + "…";
         return line;

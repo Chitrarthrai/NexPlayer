@@ -34,6 +34,11 @@ import neel.nex.player.modules.host.ModuleHost;
 final class LanMedia {
     static final String PERMISSION = "lan-media";
     static final long LIST_TIMEOUT_MS = 15_000;
+    /** Generous caps: a hostile/broken server streaming entries
+     *  forever must not grow the list (and the UI) without bound.
+     *  Far above any real folder/server count. */
+    static final int MAX_LIST_ENTRIES = 5_000;
+    static final int MAX_DISCOVERED_SERVERS = 512;
     static final String ERROR_REACH = "Can't reach this server";
     static final String ERROR_PERMISSION = "Not allowed";
     private static final long PARSED_GRACE_MS = 500;
@@ -66,6 +71,8 @@ final class LanMedia {
 
     private static String kindByExt(String e) {
         if (e == null) return null;
+        // H2: playlist/manifest types are never playable rows.
+        if (NetworkGuard.isPlaylistName("x." + e)) return "other";
         for (String v : MediaItem.VIDEO_EXT) if (v.equals(e)) return "video";
         for (String a : MediaItem.AUDIO_EXT) if (a.equals(e)) return "audio";
         for (String i : IMAGE_EXT) if (i.equals(e)) return "other";
@@ -98,7 +105,12 @@ final class LanMedia {
     /** Stable server id: the UDN libVLC reports (Meta Description, slot 6); else the
      *  "uuid:…" inside the server's MRL; else the MRL itself. */
     static String serverId(String trackIdMeta, String uri) {
-        if (!empty(trackIdMeta)) return trackIdMeta.trim();
+        // L16: a UDN is server-claimed; cap/sanitise it before
+        // it is persisted as a remembered-server identity.
+        if (!empty(trackIdMeta)) {
+            String id = NetworkGuard.capDisplay(trackIdMeta.trim(), 128);
+            if (!id.isEmpty()) return id;
+        }
         if (uri != null) {
             int u = uri.indexOf("uuid:");
             if (u >= 0) {
@@ -111,13 +123,14 @@ final class LanMedia {
                 if (end > u + 5) return uri.substring(u, end);
             }
         }
-        return uri == null ? "" : uri;
+        return uri == null ? "" : NetworkGuard.capDisplay(uri, 512);
     }
 
     /** The server's name as it gives it, without Windows' trailing ':'. */
     static String serverName(String title) {
         String t = title == null ? "" : title.trim();
         while (t.endsWith(":")) t = t.substring(0, t.length() - 1).trim();
+        t = NetworkGuard.capDisplay(t, 128);
         return t.isEmpty() ? "Media server" : t;
     }
 
@@ -125,30 +138,67 @@ final class LanMedia {
      *  (10/8, 172.16/12, 192.168/16, 169.254/16, fe80::/10, fc00::/7);
      *  no login, no host names. */
     static boolean listable(String uri) {
-        if (uri == null) return false;
+        if (uri == null || uri.length() > 4096) return false;
+        // L15: no controls/spaces/backslashes anywhere — a
+        // parser differential must not let libVLC read a
+        // different authority than the one validated here.
+        for (int i = 0; i < uri.length(); i++) {
+            char c = uri.charAt(i);
+            if (c <= 0x20 || c == 0x7f || c == '\\') return false;
+        }
         String rest;
         if (uri.startsWith("upnp://")) rest = uri.substring(7);
         else if (uri.startsWith("http://")) rest = uri.substring(7);
         else return false;
-        int slash = rest.indexOf('/');
-        String auth = slash >= 0 ? rest.substring(0, slash) : rest;
-        int q = auth.indexOf('?');
-        if (q >= 0) auth = auth.substring(0, q);
+        int end = rest.length();
+        for (char sep : new char[] {'/', '?', '#'}) {
+            int i = rest.indexOf(sep);
+            if (i >= 0 && i < end) end = i;
+        }
+        String auth = rest.substring(0, end);
         if (auth.isEmpty() || auth.indexOf('@') >= 0) return false;
         if (auth.startsWith("[")) {
             int close = auth.indexOf(']');
             if (close < 0) return false;
-            String v6 = auth.substring(1, close).toLowerCase(Locale.ROOT);
-            return v6.startsWith("fe8") || v6.startsWith("fe9") || v6.startsWith("fea")
-                    || v6.startsWith("feb") || v6.startsWith("fc") || v6.startsWith("fd");
+            String tail = auth.substring(close + 1);
+            if (!tail.isEmpty()
+                    && !(tail.startsWith(":") && validPort(tail.substring(1))))
+                return false;
+            return NetworkGuard.isPrivateIpv6(auth.substring(1, close));
         }
         int colon = auth.indexOf(':');
         String host = colon >= 0 ? auth.substring(0, colon) : auth;
+        if (colon >= 0 && !validPort(auth.substring(colon + 1)))
+            return false;
+        return isPrivateV4(host);
+    }
+
+    /** Port grammar: digits only, 1-65535, no leading-zero
+     *  ambiguity beyond a single zero (rejected: port 0). */
+    static boolean validPort(String port) {
+        if (port == null || port.isEmpty() || port.length() > 5)
+            return false;
+        for (int i = 0; i < port.length(); i++)
+            if (!Character.isDigit(port.charAt(i))) return false;
+        if (port.length() > 1 && port.charAt(0) == '0') return false;
+        int v = Integer.parseInt(port);
+        return v >= 1 && v <= 65535;
+    }
+
+    /** THE shared private-IPv4 check (DLNA listable + SMB host
+     *  resolver): a literal dotted quad in 10/8, 172.16/12,
+     *  192.168/16 or 169.254/16. An octet with a leading zero
+     *  ("010.0.0.1") is REJECTED, never decimal-parsed: some
+     *  resolvers read it as octal (010 = 8), so a host that
+     *  looks private here could reach a public address there. */
+    static boolean isPrivateV4(String host) {
+        if (host == null) return false;
         String[] p = host.split("\\.", -1);
         if (p.length != 4) return false;
         int[] o = new int[4];
         for (int i = 0; i < 4; i++) {
             if (!OCTET.matcher(p[i]).matches()) return false;
+            if (p[i].length() > 1 && p[i].charAt(0) == '0') return false;
             o[i] = Integer.parseInt(p[i]);
             if (o[i] > 255) return false;
         }
@@ -156,6 +206,41 @@ final class LanMedia {
                 || (o[0] == 172 && o[1] >= 16 && o[1] <= 31)
                 || (o[0] == 192 && o[1] == 168)
                 || (o[0] == 169 && o[1] == 254);
+    }
+
+    /** True for a dotted-quad lookalike carrying a leading-zero
+     *  octet — the spelling isPrivateV4 refuses and a typed host
+     *  must be told about instead of silently reinterpreted. */
+    static boolean hasLeadingZeroOctet(String host) {
+        if (host == null) return false;
+        String[] p = host.trim().split("\\.", -1);
+        if (p.length != 4) return false;
+        boolean leading = false;
+        for (String octet : p) {
+            if (!OCTET.matcher(octet).matches()) return false;
+            if (octet.length() > 1 && octet.charAt(0) == '0') leading = true;
+        }
+        return leading;
+    }
+
+    /** A sub-entry a server may list into the browser/player: the
+     *  same private-IP validation as a server root (TV DlnaClient),
+     *  and never an .apk — by URI path or by title, since the phone
+     *  keys its install prompt off the row name. A malicious LAN
+     *  server must not list public http/smb/file or .apk entries
+     *  into playback/install flows. */
+    static boolean entryAllowed(String title, String uri) {
+        if (!listable(uri)) return false;
+        if (NetworkGuard.hasDotSegment(uri)) return false;
+        // H2: playlist/manifest entries (by URI or title) can
+        // name arbitrary hosts/schemes when followed natively.
+        if (NetworkGuard.isPlaylistName(uri)
+                || NetworkGuard.isPlaylistName(title)) return false;
+        // L15: .apk by decoded path/title, incl. %-encoded,
+        // ';'-parameter and NUL evasions.
+        if (NetworkGuard.looksLikeApk(path(uri))
+                || NetworkGuard.looksLikeApk(title)) return false;
+        return true;
     }
 
     private static boolean empty(String s) { return s == null || s.trim().isEmpty(); }
@@ -218,7 +303,8 @@ final class LanMedia {
                 servers.setEventListener(LanMedia::onServerEvent, null); // main-thread handler
                 discoverer.start();
             } else if (servers != null) {
-                for (int i = 0; i < servers.getCount(); i++) {
+                int replay = Math.min(servers.getCount(), MAX_DISCOVERED_SERVERS);
+                for (int i = 0; i < replay; i++) {
                     // getMediaAt hands over a retained native media;
                     // release it once read or every re-join of the
                     // running discovery leaks one per known server.
@@ -352,6 +438,7 @@ final class LanMedia {
             subs.setEventListener(ev -> {
                 if (ev == null) return;
                 if (ev.type == MediaList.Event.ItemAdded && ev.media != null) {
+                    if (out.size() >= MAX_LIST_ENTRIES) return; // cap: see MAX_LIST_ENTRIES
                     ModuleHost.LanEntry e = toEntry(ev.media);
                     if (e != null) out.add(e);
                 } else if (ev.type == MediaList.Event.EndReached) {
@@ -390,8 +477,10 @@ final class LanMedia {
             boolean dir = m.getType() == IMedia.Type.Directory;
             String title = m.getMeta(IMedia.Meta.Title);
             if (empty(title)) title = Uri.decode(u.getLastPathSegment() == null ? uri : u.getLastPathSegment());
+            if (!entryAllowed(title, uri)) return null;
             String kind = kindOf(dir, title, uri, m.getMeta(IMedia.Meta.Artist), m.getMeta(IMedia.Meta.Album));
-            return new ModuleHost.LanEntry(title.trim(), uri, kind, 0, 0);
+            return new ModuleHost.LanEntry(
+                    NetworkGuard.capDisplay(title.trim(), 512), uri, kind, 0, 0);
         } catch (Throwable t) {
             return null;
         }

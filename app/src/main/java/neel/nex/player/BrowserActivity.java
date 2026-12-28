@@ -447,6 +447,24 @@ public class BrowserActivity extends BrowserSignInChunk {
                 selection.purgeHost(DataWipe.normalizeHost(resumeHost));
             }
         }
+        // Network changed while this folder sat in the back
+        // stack (both identities KNOWN and different): do not
+        // auto-send the held login on the reload below — a
+        // same-address device here is not the trusted server.
+        // Drop to guest-first; sign-in is offered on failure,
+        // and answering it re-arms record-on-proof. First resume
+        // is exempt: the user just tapped this server on purpose.
+        if (resumedOnce && resumeHost != null && !resumeHost.isEmpty()
+                && smbUser != null && !smbUser.isEmpty()
+                && SecUtil.identityKnownDifferent(this, resumeHost)) {
+            smbUser = "";
+            smbPass = "";
+            guestFirstAttempt = true;
+            credPromptShown = false;
+            shownListingKey = null;
+            SecUtil.disarmIdentityRecord(resumeHost);
+            if (adapter != null) adapter.setSmbCreds("", "");
+        }
         // v15: the adapter's SMB credentials go stale after a sign-in
         // in this activity (askCredentialsForServer updates the
         // fields but the adapter kept the onCreate values — thumbnails

@@ -24,11 +24,15 @@ final class ThemeIcons {
     static final String SLOT_NAV_VIDEOS = "navVideos";
     static final String SLOT_NAV_NETWORK = "navNetwork";
     static final String SLOT_NAV_MODULES = "navModules";
+    static final String SLOT_NAV_REMOTE = "navRemote";
     static final String SLOT_NAV_SETTINGS = "navSettings";
 
     /** Bottom-nav tab id -> icon slot, in BottomNav tab order. */
-    static final String[] NAV_SLOTS = {SLOT_NAV_HOME, SLOT_NAV_VIDEOS,
-            SLOT_NAV_NETWORK, SLOT_NAV_MODULES, SLOT_NAV_SETTINGS};
+    // BottomNav order: Home, Remote, Videos, Network, Modules,
+    // Settings (Remote second, in Videos' old position).
+    static final String[] NAV_SLOTS = {SLOT_NAV_HOME, SLOT_NAV_REMOTE,
+            SLOT_NAV_VIDEOS, SLOT_NAV_NETWORK, SLOT_NAV_MODULES,
+            SLOT_NAV_SETTINGS};
 
     private static final Map<String, Bitmap> CACHE = new HashMap<>();
 

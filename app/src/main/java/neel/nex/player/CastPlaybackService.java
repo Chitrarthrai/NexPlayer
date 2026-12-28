@@ -136,7 +136,8 @@ public class CastPlaybackService extends Service {
         }
         if (intent != null) {
             String t = intent.getStringExtra("title");
-            if (t != null && !t.isEmpty()) title = t;
+            if (t != null && !t.isEmpty())
+                title = CastUtil.cleanTitle(t);
             String hk = intent.getStringExtra("historyKey");
             if (hk != null && !hk.isEmpty()) historyKey = hk;
             String action = intent.getAction();

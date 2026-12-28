@@ -1,0 +1,525 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV Remote: two pages in one activity.
+     Page 1 (remotePageList): paired-TV list + Add TV button in the
+     bottom-right corner, same btn_primary style as Modules'
+     Install-module button, right edge aligned with the pill
+     (12dp) and resting above it.
+     Page 2 (remotePagePad): full-page remote; opening it fades the
+     bottom pill out (RemoteActivity), Back/X fades it back in.
+     Theme attrs only, so White/Dark/Dimm/module themes all colour
+     it. The old empty voice slot in the Back/Home row now holds
+     the Apps button (Neel's grid icon): it opens a thin, low
+     right side panel over a pre-calculated frosted blur of the
+     remote — Crunchyroll / YouTube / NexPlayer, cross at the
+     panel bottom, panel mid aligned to the clicked button. -->
+<!-- FrameLayout overlay root (7.0.12 frame-rate fix): the pages
+     frame is ALWAYS full-height and header/pill overlay it, so
+     the open/close transition is alpha/translation/scale only.
+     The old vertical flow collapsed header/pill layout height
+     every animation frame, forcing a full measure/layout of
+     the whole tree per frame — visibly low frame rate. List
+     content padding + Add-TV margin reserve the header/pill
+     space instead (RemoteActivity syncs them to the measured
+     chrome heights once, not per frame). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="?attr/nexBg">
+
+    <FrameLayout android:id="@+id/remotePages"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <!-- Page 1: paired TVs -->
+        <FrameLayout android:id="@+id/remotePageList"
+            android:layout_width="match_parent" android:layout_height="match_parent">
+            <ScrollView android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="never" android:scrollbars="none">
+                <LinearLayout android:id="@+id/remoteListContent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="16dp" android:paddingEnd="16dp"
+                    android:paddingTop="92dp"
+                    android:paddingBottom="164dp">
+                    <TextView style="@style/NexText.GroupHead"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/remote_saved_head"/>
+                    <LinearLayout android:id="@+id/remoteTvList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical"/>
+                    <LinearLayout android:id="@+id/remoteEmpty"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="56dp"
+                        android:orientation="vertical"
+                        android:gravity="center_horizontal">
+                        <ImageView android:layout_width="72dp"
+                            android:layout_height="72dp"
+                            android:src="@drawable/ic_remote"
+                            app:tint="?attr/nexAccentSoft"
+                            android:importantForAccessibility="no"/>
+                        <TextView style="@style/NexText.RowTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:text="@string/remote_empty_title"/>
+                        <TextView style="@style/NexText.Sub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:text="@string/remote_empty_note"/>
+                    </LinearLayout>
+                </LinearLayout>
+            </ScrollView>
+            <!-- Add TV: bottom-right, btn_primary like Modules'
+                 moduleAdd, aligned above the pill. -->
+            <TextView android:id="@+id/remoteAddTv"
+                android:layout_width="wrap_content" android:layout_height="48dp"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="12dp" android:layout_marginBottom="80dp"
+                android:paddingStart="18dp" android:paddingEnd="22dp"
+                android:gravity="center"
+                android:drawableStart="@drawable/ic_remote_plus"
+                android:drawablePadding="6dp"
+                android:drawableTint="?attr/nexOnAccent"
+                android:text="@string/remote_add_tv"
+                android:textSize="15sp" android:textStyle="bold"
+                android:textColor="?attr/nexOnAccent"
+                android:background="@drawable/btn_primary"
+                android:clickable="true" android:focusable="true"
+                android:contentDescription="@string/remote_add_tv_desc"/>
+        </FrameLayout>
+
+        <!-- Page 2: the remote itself. Geometry measured pixel-
+             exact from the Google TV remote reference (921x2048
+             shot; 2.25px/dp, calibrated from the known 32dp pad
+             edge in Neel's own screenshot, so the screen is
+             ~409x910dp): close/power round 40x40dp circles at
+             18dp edges, device pill 40dp tall (chevron
+             segment 48dp, 3dp gap), 33dp gap (status line lives
+             in it), keyboard pill 40dp, 20dp gap, pad/D-pad
+             edges 32dp (345dp wide, pad 476dp tall on that
+             screen; weight absorbs other heights), 33dp gap,
+             Back 81x80 / Home 129x80 / Apps 81x80
+             on 24dp edges with 35dp gaps, 24dp gap, Mute 73 /
+             Vol- 130 / Vol+ 130, 57dp tall, gaps 24+4dp, and
+             40dp clearance below the volume row to the screen
+             bottom (BottomNav raises it to nav-inset+16dp when
+             that is taller, e.g. 3-button nav). Back/Home/slot
+             are FIXED dp with flexible gap spacers, so Home is
+             exactly 129x80 and narrower screens only lose gap;
+             the volume row is weighted 73:130:130 (exact at
+             409dp, scales down instead of clipping at 360dp).
+             Buttons are FLAT nine-patch stadium assets (solid
+             fill, no gradient/gloss; light set here,
+             RemotePadChunk swaps dark/Dimm). -->
+        <LinearLayout android:id="@+id/remotePagePad"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:orientation="vertical" android:visibility="gone"
+            android:paddingTop="9dp" android:paddingBottom="40dp">
+
+            <FrameLayout android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:paddingStart="18dp" android:paddingEnd="18dp">
+                <ImageButton android:id="@+id/remoteClose"
+                    android:layout_width="40dp" android:layout_height="40dp"
+                    android:layout_gravity="start|center_vertical"
+                    android:background="@drawable/remote_circlebtn_light"
+                    android:src="@drawable/ic_remote_close"
+                    app:tint="@color/remote_icon_tint"
+                    android:padding="11dp"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="@string/remote_close_desc"/>
+                <!-- Split pill: name segment + chevron segment
+                     with a 3dp gap, one tap target. -->
+                <LinearLayout android:id="@+id/remoteDevicePill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center"
+                    android:orientation="horizontal"
+                    android:clickable="true" android:focusable="true"
+                    android:contentDescription="@string/remote_device_desc">
+                    <LinearLayout android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingStart="26dp" android:paddingEnd="24dp"
+                        android:duplicateParentState="true"
+                        android:background="@drawable/remote_pill_accent">
+                        <ImageView android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/ic_remote_tv"
+                            app:tint="?attr/nexOnAccent"
+                            android:importantForAccessibility="no"/>
+                        <TextView android:id="@+id/remoteDeviceName"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:maxWidth="160dp" android:maxLines="1"
+                            android:ellipsize="end"
+                            android:textSize="15sp" android:textStyle="bold"
+                            android:textColor="?attr/nexOnAccent"/>
+                    </LinearLayout>
+                    <FrameLayout android:layout_width="48dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="3dp"
+                        android:duplicateParentState="true"
+                        android:background="@drawable/remote_pill_accent_end">
+                        <ImageView android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_remote_chevron_down"
+                            app:tint="?attr/nexOnAccent"
+                            android:importantForAccessibility="no"/>
+                    </FrameLayout>
+                </LinearLayout>
+                <ImageButton android:id="@+id/remotePower"
+                    android:layout_width="40dp" android:layout_height="40dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:background="@drawable/remote_circlebtn_light"
+                    android:src="@drawable/ic_remote_power"
+                    app:tint="@color/remote_icon_tint" android:padding="11dp"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="@string/remote_power_desc"/>
+            </FrameLayout>
+
+            <!-- Real connection state, fixed height inside the
+                 reference's 33dp gap so the pad never shifts. -->
+            <TextView android:id="@+id/remoteStatus" style="@style/NexText.Caption"
+                android:layout_width="wrap_content"
+                android:layout_height="16dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="4dp"
+                android:gravity="center" android:maxLines="1"/>
+
+            <LinearLayout android:id="@+id/remoteKeyboardBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="11dp"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:paddingStart="22dp" android:paddingEnd="22dp"
+                android:background="@drawable/remote_pill_outline"
+                android:clickable="true" android:focusable="true">
+                <ImageView android:layout_width="22dp" android:layout_height="22dp"
+                    android:src="@drawable/ic_remote_keyboard"
+                    app:tint="?attr/nexText"
+                    android:importantForAccessibility="no"/>
+                <TextView android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/remote_open_keyboard"
+                    android:textSize="14sp" android:fontFamily="sans-serif-medium"
+                    android:textColor="?attr/nexText"/>
+            </LinearLayout>
+
+            <FrameLayout android:id="@+id/remotePadArea"
+                android:layout_width="match_parent"
+                android:layout_height="0dp" android:layout_weight="1"
+                android:layout_marginStart="32dp" android:layout_marginEnd="32dp"
+                android:layout_marginTop="20dp" android:layout_marginBottom="33dp">
+                <neel.nex.player.RemoteDpadView android:id="@+id/remoteDpad"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/remote_dpad_desc"/>
+                <FrameLayout android:id="@+id/remoteTouchpadWrap"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone">
+                    <neel.nex.player.RemoteTouchpadView
+                        android:id="@+id/remoteTouchpad"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/remote_touchpad_bg"
+                        android:contentDescription="@string/remote_touchpad_desc"/>
+                </FrameLayout>
+            </FrameLayout>
+
+            <!-- Typing page (Open keyboard / TV asked): in-page,
+                 like the Google TV remote recording — header stays,
+                 pad + bottom rows swap out, title top-left, typed
+                 text under it (no input box), Done pill bottom-
+                 right riding just above the keyboard (RemotePadChunk
+                 drives this page's bottom padding from the IME
+                 inset, per-frame through the IME animation, so
+                 Done glides down with the keyboard when it is
+                 dismissed and the page stays until Done/Back). -->
+            <FrameLayout android:id="@+id/remoteTypingPage"
+                android:layout_width="match_parent"
+                android:layout_height="0dp" android:layout_weight="1"
+                android:visibility="gone">
+                <LinearLayout android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="24dp" android:paddingEnd="24dp"
+                    android:paddingTop="36dp">
+                    <TextView android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/remote_keyboard_title"
+                        android:textSize="26sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:lineSpacingMultiplier="1.15"
+                        android:textColor="?attr/nexText"/>
+                    <EditText android:id="@+id/remoteKeyboardInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="52dp"
+                        android:layout_marginTop="18dp"
+                        android:paddingStart="0dp" android:paddingEnd="0dp"
+                        android:background="@null"
+                        android:hint="@string/remote_keyboard_hint"
+                        android:textSize="20sp"
+                        android:textColor="?attr/nexText"
+                        android:textColorHint="?attr/nexText2"
+                        android:inputType="text|textNoSuggestions"
+                        android:imeOptions="actionDone"
+                        android:maxLines="3"/>
+                </LinearLayout>
+                <TextView android:id="@+id/remoteKeyboardDone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_gravity="bottom|end"
+                    android:layout_marginEnd="16dp"
+                    android:layout_marginBottom="16dp"
+                    android:paddingStart="30dp" android:paddingEnd="30dp"
+                    android:gravity="center"
+                    android:text="@string/remote_done"
+                    android:textSize="15sp" android:textStyle="bold"
+                    android:textColor="?attr/nexOnAccent"
+                    android:background="@drawable/btn_primary"
+                    android:clickable="true" android:focusable="true"/>
+            </FrameLayout>
+
+            <!-- Back / Home / Apps stadiums:
+                 fixed 81x80 / 129x80 / 81x80 on 24dp edges;
+                 the two spacers are the reference's 35dp gaps
+                 at 409dp wide and shrink first on narrower
+                 screens, so the buttons never distort. -->
+            <LinearLayout android:id="@+id/remoteBackRow"
+                android:layout_width="match_parent"
+                android:layout_height="80dp"
+                android:paddingStart="24dp" android:paddingEnd="24dp"
+                android:orientation="horizontal">
+                <ImageButton android:id="@+id/remoteBack"
+                    android:layout_width="81dp" android:layout_height="80dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="@drawable/remote_btn77_light"
+                    android:src="@drawable/ic_remote_back"
+                    app:tint="@color/remote_icon_tint"
+                    android:paddingStart="30dp" android:paddingEnd="30dp"
+                    android:paddingTop="29dp" android:paddingBottom="29dp"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="@string/remote_back_desc"/>
+                <View android:layout_width="0dp" android:layout_height="1dp"
+                    android:layout_weight="1"
+                    android:importantForAccessibility="no"/>
+                <ImageButton android:id="@+id/remoteHome"
+                    android:layout_width="129dp" android:layout_height="80dp"
+                    android:background="@drawable/remote_btn77_light"
+                    android:src="@drawable/ic_remote_home"
+                    app:tint="@color/remote_icon_tint"
+                    android:paddingStart="54dp" android:paddingEnd="54dp"
+                    android:paddingTop="29dp" android:paddingBottom="29dp"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="@string/remote_home_desc"/>
+                <View android:layout_width="0dp" android:layout_height="1dp"
+                    android:layout_weight="1"
+                    android:importantForAccessibility="no"/>
+                <!-- Apps button in the old voice slot: same
+                     81x80 half-pill stadium as Back, Neel's
+                     2x2 grid+plus icon. Opens the apps panel. -->
+                <ImageButton android:id="@+id/remoteApps"
+                    android:layout_width="81dp" android:layout_height="80dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="@drawable/remote_btn77_light"
+                    android:src="@drawable/ic_remote_apps"
+                    app:tint="@color/remote_icon_tint"
+                    android:paddingStart="29dp" android:paddingEnd="29dp"
+                    android:paddingTop="28dp" android:paddingBottom="28dp"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="@string/remote_apps_desc"/>
+            </LinearLayout>
+
+            <!-- Mute / Vol- / Vol+ stadiums, 57dp tall on 24dp
+                 edges, weights 73:130:130 (exact at 409dp);
+                 Mute stands 24dp apart, the volume pair 4dp. -->
+            <LinearLayout android:id="@+id/remoteVolRow"
+                android:layout_width="match_parent"
+                android:layout_height="57dp"
+                android:paddingStart="24dp" android:paddingEnd="24dp"
+                android:layout_marginTop="24dp"
+                android:orientation="horizontal">
+                <ImageButton android:id="@+id/remoteMute"
+                    android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="73"
+                    android:background="@drawable/remote_btn54_light"
+                    android:src="@drawable/ic_remote_mute"
+                    app:tint="@color/remote_icon_tint" android:padding="18dp"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="@string/remote_mute_desc"/>
+                <ImageButton android:id="@+id/remoteVolDown"
+                    android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="130"
+                    android:layout_marginStart="24dp"
+                    android:background="@drawable/remote_btn54_light"
+                    android:src="@drawable/ic_remote_vol_down"
+                    app:tint="@color/remote_icon_tint" android:padding="18dp"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="@string/remote_vol_down_desc"/>
+                <ImageButton android:id="@+id/remoteVolUp"
+                    android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="130"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/remote_btn54_light"
+                    android:src="@drawable/ic_remote_vol_up"
+                    app:tint="@color/remote_icon_tint" android:padding="18dp"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="@string/remote_vol_up_desc"/>
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <LinearLayout android:id="@+id/remoteHeader"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:orientation="vertical"
+        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:paddingTop="20dp">
+        <TextView style="@style/NexText.ScreenTitle"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/remote_title"/>
+        <TextView style="@style/NexText.Sub"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:text="@string/remote_subtitle"/>
+    </LinearLayout>
+
+    <include layout="@layout/view_bottom_nav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"/>
+
+    <!-- Apps panel overlay (above everything, incl. the pill):
+         frosted snapshot of the remote (pre-calculated once on
+         open, RemoteAppsChunk) + thin low right panel. Panel is
+         128dp wide, 294dp tall, bottom margin 14dp, so its mid
+         (161dp from the bottom) sits exactly on the Apps
+         button's centre (40 clearance + 57 vol + 24 gap + 40
+         half-row) and it covers the button at rest. Cross at
+         the panel BOTTOM. Animation is transform/alpha only
+         (bouncy overshoot scale about the button-centre pivot
+         + blur crossfade), never layout per frame. -->
+    <FrameLayout android:id="@+id/remoteAppsOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        android:contentDescription="@string/remote_apps_panel_desc">
+        <ImageView android:id="@+id/remoteAppsBlur"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitXY"
+            android:clickable="true" android:focusable="false"
+            android:contentDescription="@string/remote_apps_close_desc"/>
+        <LinearLayout android:id="@+id/remoteAppsPanel"
+            android:layout_width="104dp" android:layout_height="260dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="53dp"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:paddingTop="10dp" android:paddingBottom="10dp"
+            android:background="@drawable/remote_apps_panel_bg"
+            android:clickable="true" android:focusable="true">
+            <LinearLayout android:id="@+id/remoteAppCrunchyroll"
+                android:layout_width="match_parent"
+                android:layout_height="62dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true" android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/remote_app_crunchyroll_desc">
+                <ImageView android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/remote_app_tile_crunchyroll"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_remote_app_crunchyroll"
+                    app:tint="#FFFFFFFF"
+                    android:importantForAccessibility="no"/>
+                <TextView android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/remote_app_crunchyroll"
+                    android:textSize="12sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="?attr/nexText2"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/remoteAppYoutube"
+                android:layout_width="match_parent"
+                android:layout_height="62dp"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true" android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/remote_app_youtube_desc">
+                <ImageView android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/remote_app_tile_youtube"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_remote_app_youtube"
+                    app:tint="#FFFFFFFF"
+                    android:importantForAccessibility="no"/>
+                <TextView android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/remote_app_youtube"
+                    android:textSize="12sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="?attr/nexText2"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/remoteAppNexplayer"
+                android:layout_width="match_parent"
+                android:layout_height="62dp"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true" android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/remote_app_nexplayer_desc">
+                <ImageView android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:alpha="0.92"
+                    android:background="@drawable/remote_app_tile_nexplayer"
+                    android:clipToOutline="true"
+                    android:src="@mipmap/ic_launcher"
+                    android:scaleType="centerCrop"
+                    android:importantForAccessibility="no"/>
+                <TextView android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/remote_app_nexplayer"
+                    android:textSize="12sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="?attr/nexText2"/>
+            </LinearLayout>
+            <!-- Cross at the panel bottom (Neel), round 40dp
+                 circle like close/power. -->
+            <ImageButton android:id="@+id/remoteAppsClose"
+                android:layout_width="40dp" android:layout_height="40dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/remote_circlebtn_light"
+                android:src="@drawable/ic_remote_close"
+                app:tint="@color/remote_icon_tint"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:contentDescription="@string/remote_apps_close_desc"/>
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

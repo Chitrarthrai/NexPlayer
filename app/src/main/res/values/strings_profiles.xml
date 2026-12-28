@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Profiles (7.1): the lock on Home and the PIN dialogs. -->
+<!-- Profiles (7.6): the lock on Home and the PIN dialogs. -->
 <resources>
     <string name="profile_running">%1$s profile</string>
     <string name="profile_end_desc">End this profile</string>

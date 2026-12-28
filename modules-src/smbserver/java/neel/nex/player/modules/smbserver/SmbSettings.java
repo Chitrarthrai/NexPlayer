@@ -154,11 +154,24 @@ final class SmbSettings {
     }
 
     private static void deleteTree(File f) {
-        if (f == null || !f.exists()) return;
-        File[] kids = f.listFiles();
-        if (kids != null) for (File k : kids) deleteTree(k);
+        if (f == null) return;
+        if (!isSymlink(f)) {
+            if (!f.exists()) return;
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) deleteTree(k);
+        }
         f.delete();
     }
+    /** L28: unlink symlinks, never recurse through them. */
+    private static boolean isSymlink(File f) {
+        try {
+            return android.system.OsConstants.S_ISLNK(
+                    android.system.Os.lstat(f.getAbsolutePath()).st_mode);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
 
     // ------------------------------------------------ Keystore seal
     private String seal(byte[] plain) {

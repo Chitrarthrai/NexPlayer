@@ -47,6 +47,31 @@ public final class ModuleFeatures {
         s.put(key(m.id), sb.toString());
     }
 
+    /** M13: features an update adds start OFF, whatever their
+     *  manifest default says, until the user switches them on.
+     *  Features the old version already declared keep the
+     *  user's stored choice (or their default). */
+    public static void seedNewFeaturesOff(Store s,
+            NxPackage.Manifest oldManifest, NxPackage.Manifest newManifest) {
+        if (oldManifest == null || newManifest == null) return;
+        Map<String, Boolean> state = read(s, newManifest.id);
+        boolean changed = false;
+        for (NxPackage.Feature f : newManifest.features) {
+            if (declared(oldManifest, f.id) == null) {
+                state.put(f.id, false);
+                changed = true;
+            }
+        }
+        if (!changed) return;
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Boolean> e : state.entrySet()) {
+            if (declared(newManifest, e.getKey()) == null) continue;
+            if (sb.length() > 0) sb.append(';');
+            sb.append(e.getKey()).append('=').append(e.getValue() ? '1' : '0');
+        }
+        s.put(key(newManifest.id), sb.toString());
+    }
+
     public static void wipe(Store s, String moduleId) {
         s.remove(key(moduleId));
     }

@@ -48,13 +48,13 @@ abstract class SmbSetupCredsChunk extends SmbSetupSharesChunk {
                             refreshSavedHosts();
                             refreshManualForm();
                         }
-                        openShare(host, "", pendingUser, pendingPass);
+                        openShare(host, "", pendingUser, pendingPass, true);
                     }
                     @Override public void onGuest() {
                         DataWipe.clearForgotten(host);
                         pendingUser = "";
                         pendingPass = "";
-                        openShare(host, "", "", "");
+                        openShare(host, "", "", "", false);
                     }
                 });
     }
@@ -84,6 +84,20 @@ abstract class SmbSetupCredsChunk extends SmbSetupSharesChunk {
             status.setText(R.string.smb_enter_host);
             return;
         }
+        // "010.0.0.1" is not a safe spelling: some resolvers read
+        // the octet as octal and reach a different (public) host.
+        // Refuse it honestly instead of reinterpreting it.
+        if (LanMedia.hasLeadingZeroOctet(host)
+                || !NetworkGuard.validSmbHost(host)) {
+            // M10: host grammar — user@evil, evil/path, :port,
+            // ?/# and friends must never reach a built URI.
+            status.setText(R.string.smb_invalid_host);
+            return;
+        }
+        if (!share.isEmpty() && !NetworkGuard.validShareName(share)) {
+            status.setText(R.string.smb_invalid_host);
+            return;
+        }
         // A manual CONNECT is the user answering with a login
         // (or guest fields) themselves: clear any forget marker
         // so the Browser shares/folder opens directly, with no
@@ -105,10 +119,11 @@ abstract class SmbSetupCredsChunk extends SmbSetupSharesChunk {
             new Prefs(this).saveServer(host, share, user, pass);
             refreshSavedHosts();
         }
-        openShare(host, share, user, pass);
+        openShare(host, share, user, pass, !user.isEmpty());
     }
 
-    protected void openShare(String host, String share, String user, String pass) {
+    protected void openShare(String host, String share, String user, String pass,
+                             boolean explicitSignIn) {
         // v5: do NOT save credentials here — they are unverified at
         // this point (manual CONNECT, a saved-login tap, or the
         // sign-in dialog, whose callers save before calling). A
@@ -118,8 +133,18 @@ abstract class SmbSetupCredsChunk extends SmbSetupSharesChunk {
         // after a successful share/folder listing (BrowserActivity).
         // Blank share (auto-detect): smb://host/ is the server root —
         // BrowserActivity lists its shares, it never opens an empty folder.
-        SecUtil.recordNetworkIdentity(this, host);
-        String uri = "smb://" + host + "/" + (share == null ? "" : share);
+        // Record-on-proof: this tap only ARMS the network-identity
+        // record; BrowserActivity records it when the listing
+        // actually succeeds with a login. A failed/hostile tap
+        // records nothing.
+        // A5(ii): only an explicit typed sign-in may replace
+        // a trusted network identity; a saved-login tap arms
+        // record-if-none only.
+        if (explicitSignIn) SecUtil.armIdentityRecordExplicit(host);
+        else SecUtil.armIdentityRecord(host);
+        String uri = "smb://" + host + "/"
+                + (share == null || share.isEmpty() ? ""
+                        : NetworkGuard.encodeSegment(share));
         Intent i = new Intent(this, BrowserActivity.class);
         i.putExtra(BrowserActivity.EXTRA_MODE, BrowserActivity.MODE_SMB);
         i.putExtra(BrowserActivity.EXTRA_URI, uri);

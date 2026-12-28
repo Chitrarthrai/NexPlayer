@@ -144,7 +144,7 @@ final class PlayerModuleSlots {
     }
 
     private static void warn(Entry e, Throwable t) {
-        try { android.util.Log.w("NexModules", "player slot failed in " + e.moduleId, t); }
+        try { NexLog.survived("NexModules", "player slot failed in " + e.moduleId, t); }
         catch (Throwable ignored) { /* JVM unit tests: android.util.Log is a stub */ }
     }
 }

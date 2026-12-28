@@ -15,12 +15,17 @@ import org.junit.Test;
 
 public class ModulePermissionsTest {
     @Test public void plainWordsAndUnknownNamesKept() {
-        String s = ModulePermissions.describe(Arrays.asList("player-events", "made-up"));
+        String s = ModulePermissions.lines(Arrays.asList("player-events", "made-up"));
         assertTrue(s.contains("See which videos you play"));
         assertFalse(s.contains("player-events"));
         assertTrue(s.contains("• made-up"));
-        assertEquals("This module asks for no special access.",
-                ModulePermissions.describe(Collections.<String>emptyList()));
+        assertEquals("", ModulePermissions.lines(Collections.<String>emptyList()));
+    }
+
+    /** 7.6: the lock and the backup are for official modules only. */
+    @Test public void lockAndBackupAreSensitive() {
+        assertTrue(neel.nex.player.modules.host.NxPackage.SENSITIVE_PERMISSIONS
+                .containsAll(Arrays.asList(ProfileLock.PERMISSION, AppBackup.PERMISSION)));
     }
 
     /** Every permission an official module declares has plain words. */
@@ -34,6 +39,8 @@ public class ModulePermissionsTest {
                 if (p.isEmpty()) continue;
                 seen++;
                 assertFalse(f.getName() + ": " + p, p.equals(ModulePermissions.label(p)));
+                assertTrue(f.getName() + " would be refused: " + p, neel.nex.player.modules.host
+                        .NxPackage.KNOWN_PERMISSIONS.contains(p));
             }
         }
         assertTrue(seen > 10);

@@ -44,7 +44,7 @@ public class PlayerActivity extends PlayerLifecycleChunk {
      *  switched on or off on the Modules page applies at once. */
     @Override protected void onResume() {
         super.onResume();
-        // 7.1: also a video left open in another app's task.
+        // 7.6: also a video left open in another app's task.
         if (!ProfileLock.allowsPlayer(playUri, vaultPlayback)) { finish(); return; }
         CastHeader.refresh(this,
                 findViewById(R.id.btnCast), true);

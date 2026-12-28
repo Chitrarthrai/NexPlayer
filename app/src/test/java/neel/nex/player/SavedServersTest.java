@@ -1,6 +1,7 @@
 package neel.nex.player;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -12,6 +13,15 @@ import java.util.List;
 /** Saved SMB logins: the JSON store and the one-time move from the
  *  pre-3.4 "host|share|user|pass" strings. */
 public class SavedServersTest {
+
+    @Test public void sameSavedHostFoldsSpellings() {
+        assertTrue(Prefs.sameSavedHost("NAS", "nas:445"));
+        assertTrue(Prefs.sameSavedHost("nas.", "NAS"));
+        assertTrue(Prefs.sameSavedHost("smb://user@NAS/share", "nas"));
+        assertFalse(Prefs.sameSavedHost("NAS", "192.168.1.9"));
+        assertFalse(Prefs.sameSavedHost("", ""));
+        assertFalse(Prefs.sameSavedHost(null, "nas"));
+    }
 
     @Test public void jsonRoundTripKeepsPipesInEveryField() {
         List<Prefs.SavedServer> in = Arrays.asList(

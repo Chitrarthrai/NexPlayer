@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Share-only FileProvider paths (M18/C5). Used ONLY by
+     ItemMenu.share for a file/folder the user picked: internal
+     storage (external-path) or a USB/SD volume (root-path storage/
+     — volume names are not known ahead of time, so this cannot be
+     narrowed statically; both are kept because canonical paths
+     differ across devices). Split from the main provider so the
+     APK-install/update/log flows cannot mint shared-storage URIs,
+     and so share grants can be revoked as a class. Provider is
+     not exported; per-URI grants only; symlinks are skipped by
+     the share flow before minting. -->
+<paths>
+    <external-path name="shared-media" path="." />
+    <root-path name="shared-volumes" path="storage/" />
+</paths>

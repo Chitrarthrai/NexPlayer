@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV Remote tab icon: approved Google-style glyph (capsule body,
+     ring near the top, 6 dots 2x3), recreated as a clean tintable
+     alpha-mask vector from the 512px preview
+     (your_files/remote-icon-preview). Glyph height 20.6/24 = 86%
+     of the canvas, slightly bigger than the other nav glyphs;
+     holes are transparent (evenOdd), so BottomNav tint colours it
+     exactly like every other tab. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:fillType="evenOdd"
+        android:pathData="M7.4,6.3a4.6,4.6 0,0 1,9.2 0v11.4a4.6,4.6 0,0 1,-9.2 0z
+            M10.45,6.3a1.55,1.55 0,1 0,3.1 0a1.55,1.55 0,1 0,-3.1 0
+            M11.05,6.3a0.95,0.95 0,1 0,1.9 0a0.95,0.95 0,1 0,-1.9 0
+            M9.3,12.4a0.8,0.8 0,1 0,1.6 0a0.8,0.8 0,1 0,-1.6 0
+            M13.1,12.4a0.8,0.8 0,1 0,1.6 0a0.8,0.8 0,1 0,-1.6 0
+            M9.3,15.2a0.8,0.8 0,1 0,1.6 0a0.8,0.8 0,1 0,-1.6 0
+            M13.1,15.2a0.8,0.8 0,1 0,1.6 0a0.8,0.8 0,1 0,-1.6 0
+            M9.3,18a0.8,0.8 0,1 0,1.6 0a0.8,0.8 0,1 0,-1.6 0
+            M13.1,18a0.8,0.8 0,1 0,1.6 0a0.8,0.8 0,1 0,-1.6 0"/>
+</vector>

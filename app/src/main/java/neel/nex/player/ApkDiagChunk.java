@@ -93,8 +93,16 @@ import jcifs.smb.SmbFile;
  *  original single file. See ApkInstaller for the assembled class. */
 abstract class ApkDiagChunk {
     protected static final String TAG = "ApkInstaller";
-    /** Must match the FileProvider authority in AndroidManifest.xml. */
-    public static final String PROVIDER_AUTHORITY = "neel.nex.player.fileprovider";
+    /** Must match the FileProvider authority in
+     *  AndroidManifest.xml (${applicationId}.fileprovider;
+     *  B-03: the vapt build's distinct id needs its own
+     *  authority or it cannot install beside release). */
+    public static final String PROVIDER_AUTHORITY =
+            BuildConfig.APPLICATION_ID + ".fileprovider";
+    /** Share-only provider authority (M18/C5 split;
+     *  likewise applicationId-derived, B-03). */
+    public static final String SHARE_PROVIDER_AUTHORITY =
+            BuildConfig.APPLICATION_ID + ".fileprovider.share";
     /** Runtime storage-permission request code (Android 8 and below). */
     public static final int REQUEST_WRITE_STORAGE = 1401;
 
@@ -107,6 +115,49 @@ abstract class ApkDiagChunk {
      *  restored. One bounded 64 KB array; the APK is never loaded
      *  into RAM. */
     protected static final int DOWNLOAD_BUFFER_SIZE = 64 * 1024;
+
+    /** M19/B-09: hard cap on a staged APK. A hostile/broken share
+     *  must not fill internal storage before any check runs.
+     *  500 MiB is far past any real NexPlayer-sized APK. */
+    protected static final long MAX_APK_BYTES = 500L * 1024 * 1024;
+
+    /** Stated size pre-check; unknown size (<=0) is bounded by the
+     *  in-copy cap instead. */
+    protected static boolean apkSizeAllowed(long statedSize) {
+        return statedSize <= 0 || statedSize <= MAX_APK_BYTES;
+    }
+
+    /** Free-space pre-check for staging (+ the public Downloads
+     *  second copy when that will be made). Unknown usable space
+     *  (<=0) does not block — the copy cap still bounds the fill. */
+    protected static boolean spaceOk(long usableBytes, long statedSize,
+                                     boolean secondCopy) {
+        if (usableBytes <= 0) return true;
+        long need;
+        if (statedSize > 0) {
+            long capped = Math.min(statedSize, MAX_APK_BYTES);
+            need = secondCopy ? capped * 2 : capped;
+        } else {
+            need = 128L * 1024 * 1024;
+        }
+        return usableBytes >= need + 8L * 1024 * 1024;
+    }
+
+    /** Plain-words signer status for the parsed-identity confirm. */
+    protected static String signerNote(boolean samePackageAsSelf,
+                                       boolean installed, boolean sameSigner) {
+        if (samePackageAsSelf && sameSigner)
+            return "Signed with the same key as the installed NexPlayer.";
+        if (samePackageAsSelf)
+            return "WARNING: same package as NexPlayer but signed with a "
+                    + "DIFFERENT key — Android will refuse it as an update.";
+        if (installed && sameSigner)
+            return "Update to an installed app, same signing key.";
+        if (installed)
+            return "WARNING: this app is installed but the signing key "
+                    + "differs — Android will refuse it as an update.";
+        return "New app (not currently installed).";
+    }
 
     /** Pending download while the storage permission is being asked
      *  for (Android 8 and below only). No Activity is held here —

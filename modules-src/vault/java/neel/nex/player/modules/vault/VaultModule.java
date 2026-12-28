@@ -74,16 +74,81 @@ public final class VaultModule implements NexModule {
         return "All " + (count > 0 ? count + " " : "")
                 + "vaulted file(s) will be restored to their original "
                 + "places first, then the module is deleted. "
+                + (biometricUsable(activity)
+                        ? "Biometric confirmation is asked before restoring. "
+                        : "No biometric is enrolled, so no confirmation "
+                                + "can be asked before restoring. ")
                 + "If any restore fails, the module and files stay.";
     }
 
     /** Delete hook: restore everything first; failure keeps both
-     *  module and files (host deletes the .nx only on success). */
+     *  module and files (host deletes the .nx only on success).
+     *  B-02: restore-all is a decrypt-everything path, so it asks
+     *  for the same biometric as opening the vault whenever one
+     *  is available — deleting the module is no longer a
+     *  fingerprint-free way out. When NO biometric is available
+     *  (none enrolled / hardware gone) restore still proceeds:
+     *  that is the documented anti-stranding escape hatch, and
+     *  the module copy says so. The key itself is not yet
+     *  auth-bound (design item, see VAPT report). */
     @Override public int[] onRemove(Activity activity, ModuleHost.Progress progress,
                                     String[] errorOut) {
+        if (!new VaultStore(activity).isEmpty() && !confirmBiometric(activity)) {
+            if (errorOut != null && errorOut.length > 0)
+                errorOut[0] = "biometric confirmation not completed";
+            return new int[]{0, 1};
+        }
         int[] r = restoreAll(activity, progress, errorOut);
         if (r[1] == 0) VaultSession.lock();
         return r;
+    }
+
+    /** Block the (background) removal thread on a biometric
+     *  prompt shown on the UI thread. True when confirmed, or
+     *  when no biometric exists to confirm with (escape hatch
+     *  above). False on cancel/error/timeout — module is kept. */
+    private boolean biometricUsable(Activity activity) {
+        try {
+            return host != null && activity != null
+                    && host.biometricAvailable(activity);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean confirmBiometric(Activity activity) {
+        if (host == null || activity == null) return false;
+        try {
+            if (!host.biometricAvailable(activity)) return true;
+        } catch (Exception e) {
+            return false; // unknown state: keep module, retry
+        }
+        final java.util.concurrent.CountDownLatch latch =
+                new java.util.concurrent.CountDownLatch(1);
+        final boolean[] ok = {false};
+        activity.runOnUiThread(() -> {
+            try {
+                host.authenticateBiometric(activity,
+                        "Private Vault",
+                        "Confirm restoring all vault files",
+                        new ModuleHost.BiometricCallback() {
+                            @Override public void onSuccess() {
+                                ok[0] = true; latch.countDown();
+                            }
+                            @Override public void onError() {
+                                latch.countDown();
+                            }
+                        });
+            } catch (Throwable t) {
+                latch.countDown();
+            }
+        });
+        try {
+            return latch.await(120, java.util.concurrent.TimeUnit.SECONDS) && ok[0];
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     @Override public void lock() { VaultSession.lock(); }
@@ -154,7 +219,15 @@ public final class VaultModule implements NexModule {
         });
     }
 
+    private static boolean isLink(File f) {
+        try {
+            return java.nio.file.Files.isSymbolicLink(f.toPath());
+        } catch (Exception e) {
+            return false;
+        }
+    }
     private static void collectLocal(File f, List<File> out) {
+        if (isLink(f)) return; // never hide through a link
         if (f.isFile()) { out.add(f); return; }
         File[] kids = f.listFiles();
         if (kids == null) return;
@@ -162,8 +235,10 @@ public final class VaultModule implements NexModule {
         for (File k : kids) collectLocal(k, out);
     }
     private static void deleteEmptyDirs(File f) {
+        if (isLink(f)) { f.delete(); return; }
         File[] kids = f.listFiles();
-        if (kids != null) for (File k : kids) if (k.isDirectory()) deleteEmptyDirs(k);
+        if (kids != null) for (File k : kids)
+            if (k.isDirectory() || isLink(k)) deleteEmptyDirs(k);
         f.delete();
     }
 }

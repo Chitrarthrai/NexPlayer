@@ -1,0 +1,905 @@
+package neel.nex.player;
+
+import android.os.Handler;
+import android.os.Looper;
+
+import java.io.Closeable;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.net.URI;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import javax.net.ssl.SSLSocket;
+
+/**
+ * TV Remote protocol logic (Android TV Remote v2), chunk 4 of 5:
+ * a live command session to a paired TV on TLS 6466 — keys
+ * (short/long), IME text, app links in; power, volume and
+ * text-field state out. The TV pings every ~5s and every ping is
+ * answered; 20s of silence means the connection is dead.
+ *
+ * Adapted from Pocket Remote (Ad-free-TV-remote) by Shivu,
+ * https://github.com/xway98/Ad-free-TV-remote, upstream commit
+ * 64c004ecfeca86fabc8f06015a94417c446a5ab7 — MIT License:
+ *
+ * Copyright (c) 2026 Shivu
+ *
+ * Permission is hereby granted, free of charge, to any person
+ * obtaining a copy of this software and associated documentation
+ * files (the "Software"), to deal in the Software without
+ * restriction, including without limitation the rights to use,
+ * copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the
+ * Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be
+ * included in all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+ * OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+ * NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+ * HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+ * WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+ * OTHER DEALINGS IN THE SOFTWARE.
+ *
+ * NexPlayer hardening vs the source: the host must pass the
+ * private-LAN gate, a 32-byte pin is mandatory (no unpinned
+ * command session ever), callbacks are delivered on the main
+ * thread, and a stuck-key guard tracks every START_LONG so
+ * close()/releaseAllKeys() always sends the matching END_LONG
+ * before the socket goes away.
+ *
+ * VAPT M2/M3: the writer queue is bounded in frames and bytes
+ * (END_LONG/close are priority and never dropped for a full
+ * queue; pongs and handshake replies coalesce to one queued
+ * copy; DEL repeats coalesce into one slot), a write watchdog
+ * kills a session whose TV stopped reading, close() force-
+ * closes after a short grace if the writer is wedged, inbound
+ * frames are rate-limited, and volume/text/keyboard callbacks
+ * coalesce latest-wins on the main thread.
+ *
+ * Threading: connect() blocks (call off the UI thread);
+ * sendKey/sendText/launchApp/close are safe from any thread —
+ * every frame is written by one ordered background writer
+ * thread, never by the caller (a touch handler writing the TLS
+ * socket directly crashed with NetworkOnMainThreadException);
+ * every Listener callback runs on the main thread.
+ */
+final class RemoteSessionChunk implements Closeable {
+    static final int PORT = 6466;
+
+    // Feature bits negotiated with the TV.
+    private static final int FEATURE_PING = 1, FEATURE_KEY = 2, FEATURE_IME = 4,
+            FEATURE_POWER = 32, FEATURE_VOLUME = 64, FEATURE_APP_LINK = 512;
+    private static final int WANTED = FEATURE_PING | FEATURE_KEY | FEATURE_IME
+            | FEATURE_POWER | FEATURE_VOLUME | FEATURE_APP_LINK;
+
+    /** Key directions for sendKey. */
+    static final int KEY_SHORT = 3, KEY_START_LONG = 1, KEY_END_LONG = 2;
+
+    /** Android key codes the TV understands (protocol RemoteKeyCode). */
+    static final int KEY_HOME = 3, KEY_BACK = 4;
+    static final int KEY_UP = 19, KEY_DOWN = 20, KEY_LEFT = 21,
+            KEY_RIGHT = 22, KEY_CENTER = 23;
+    static final int KEY_VOLUME_UP = 24, KEY_VOLUME_DOWN = 25, KEY_POWER = 26;
+    static final int KEY_ENTER = 66, KEY_DEL = 67, KEY_MENU = 82, KEY_SEARCH = 84;
+    static final int KEY_PLAY_PAUSE = 85, KEY_STOP = 86, KEY_NEXT = 87,
+            KEY_PREVIOUS = 88, KEY_REWIND = 89, KEY_FAST_FORWARD = 90;
+    static final int KEY_VOLUME_MUTE = 164, KEY_INFO = 165,
+            KEY_CHANNEL_UP = 166, KEY_CHANNEL_DOWN = 167;
+    static final int KEY_SETTINGS = 176, KEY_TV_INPUT = 178;
+    static final int KEY_HDMI_1 = 243, KEY_HDMI_2 = 244,
+            KEY_HDMI_3 = 245, KEY_HDMI_4 = 246;
+
+    interface Listener {
+        /** TV accepted the session; keys will work now.
+         *  Fires at most once per session. */
+        void onReady();
+
+        /** TV volume state; max is 0 if the TV reports none. */
+        void onVolume(int level, int max, boolean muted);
+
+        /** TV power state, first reported just before onReady. */
+        void onPower(boolean on);
+
+        /**
+         * The connection died on its own (not via close()).
+         * Fires exactly once; the session is unusable afterwards.
+         */
+        void onClosed(Exception reason);
+
+        /** A text field on the TV wants keyboard input. */
+        default void onKeyboard() {}
+
+        /** Current text of the TV's focused field ("" if empty). */
+        default void onTextField(String text) {}
+
+        /** Same, plus whether the field label says it is a
+         *  password/PIN field (the protocol carries no input
+         *  type, only a label) so the UI can mask it. */
+        default void onTextField(String text, boolean passwordLikely) {
+            onTextField(text);
+        }
+    }
+
+    private final RemoteIdentityChunk identity;
+    private final String host;
+    private final byte[] pin;
+    private final Listener listener;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    private final Object sendLock = new Object();
+    // Single ordered writer: frames reach the TV in the exact
+    // order the UI produced them (START_LONG before END_LONG,
+    // DELs before IME text), and no caller thread — least of all
+    // the main/touch thread — ever touches the socket. The
+    // queue is hard-bounded (VAPT M2): normal frames stop
+    // queueing at the soft caps, END_LONG/close may use the
+    // hard capacity above them and are never dropped for space.
+    static final int MAX_PENDING_FRAMES = 256;
+    static final int MAX_PENDING_BYTES = 262_144;
+    private static final int HARD_QUEUE_FRAMES = 512;
+    private final ExecutorService writer = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<Runnable>(HARD_QUEUE_FRAMES),
+            new ThreadFactory() {
+                @Override public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "nexplayer-tv-remote-writer");
+                    t.setDaemon(true);
+                    return t;
+                }
+            }, new ThreadPoolExecutor.AbortPolicy());
+    private int pendingFrames; // guarded by sendLock
+    private int pendingBytes;  // guarded by sendLock
+    // Coalesced reply slots (guarded by sendLock): at most one
+    // queued pong / configure reply / set-active reply, however
+    // fast the TV asks.
+    private boolean pongQueued, configureQueued, activeQueued;
+    private static final int COALESCE_NONE = 0, COALESCE_PONG = 1,
+            COALESCE_CONFIGURE = 2, COALESCE_ACTIVE = 3;
+    /** DEL-repeat coalescing: deleting a long paste is one
+     *  queued slot carrying a count, not thousands of frames.
+     *  Only coalesces while it is still the last queued frame,
+     *  so DELs can never jump ahead of text queued after them. */
+    private static final class DelSlot {
+        int count;
+        boolean started;
+    }
+    private DelSlot delSlot;        // guarded by sendLock
+    private Object lastQueued;      // guarded by sendLock
+    /** When the current socket write began (0 = writer idle). */
+    private volatile long writeStartedAt;
+    private volatile ScheduledFuture<?> writeWatchdog;
+    private final RemoteIdentityChunk.ConnectHandle connectHandle =
+            new RemoteIdentityChunk.ConnectHandle();
+    // Latest-wins main-thread callbacks (volume/text/keyboard).
+    private final Map<String, Runnable> pendingMain = new HashMap<>();
+    private boolean mainDrainQueued; // guarded by pendingMain
+    private final Set<Integer> heldKeys = new HashSet<>(); // guarded by sendLock
+    /** Short arrow frames queued on the writer but not yet
+     *  written (guarded by sendLock). Capped at 2 (see sendKey):
+     *  a newer arrow evicts the oldest queued one and an
+     *  opposite arrow cancels queued stale opposites, so a
+     *  backlog never lags behind the finger (logic grafted
+     *  from Neel Deb's Muse's session coalesce patch, whose
+     *  writer shape differed). Control frames (END_LONG,
+     *  power, text, pong) are never counted, evicted or
+     *  dropped. A cancelled slot's writer runnable skips the
+     *  write. */
+    private static final class ArrowSlot {
+        final int keyCode;
+        volatile boolean cancelled;
+        ArrowSlot(int keyCode) { this.keyCode = keyCode; }
+    }
+    private final java.util.ArrayDeque<ArrowSlot> pendingArrows =
+            new java.util.ArrayDeque<>();
+    private static final int MAX_PENDING_ARROWS = 2;
+    /** Last inbound frame time (TV pings ~5s): half-open
+     *  detection for a TV that vanished into standby without
+     *  closing the socket. */
+    private volatile long lastInboundAt;
+    private final AtomicBoolean closedNotified = new AtomicBoolean(false);
+    private final AtomicBoolean closeStarted = new AtomicBoolean(false);
+    private final AtomicBoolean connectStarted = new AtomicBoolean(false);
+    private final AtomicBoolean failStarted = new AtomicBoolean(false);
+    private final AtomicBoolean readyNotified = new AtomicBoolean(false);
+    private volatile SSLSocket socket;
+    private volatile OutputStream out;
+    private volatile boolean closed;
+    private volatile int active = FEATURE_PING | FEATURE_KEY;
+    private volatile int imeCounter;
+    private volatile int fieldCounter;
+
+    /**
+     * @param pinSha256 the pin captured at pairing
+     *        (RemoteIdentityChunk.pinFor); must be 32 bytes —
+     *        an unpinned session is refused outright.
+     */
+    RemoteSessionChunk(RemoteIdentityChunk identity, String host,
+                       byte[] pinSha256, Listener listener) {
+        RemoteIdentityChunk.requirePrivateHost(host);
+        if (pinSha256 == null || pinSha256.length != 32) {
+            throw new IllegalArgumentException(
+                    "a paired TV pin is required; pair first");
+        }
+        if (listener == null) throw new IllegalArgumentException("listener required");
+        if (identity == null) throw new IllegalArgumentException("identity required");
+        this.identity = identity;
+        this.host = host;
+        this.pin = pinSha256.clone();
+        this.listener = listener;
+    }
+
+    /**
+     * Connects (pin-checked TLS) and starts the reader thread.
+     * Listener.onReady fires on the main thread once the TV
+     * accepts commands. Blocks: call off the UI thread. One
+     * connect per instance; make a new session to reconnect.
+     */
+    void connect() throws IOException {
+        // Exactly one connect attempt per instance, even racing
+        // callers: a second socket can never leak.
+        if (!connectStarted.compareAndSet(false, true)) {
+            throw new IllegalStateException("already connected");
+        }
+        if (closed) throw new IllegalStateException("session closed");
+        // Short connect/handshake bound (a TV off the network
+        // must fail fast so the 3s reconnect loop stays a 3s
+        // loop, not 20s+3s), then 20s read silence = dead
+        // (the TV pings every ~5s).
+        if (closed) throw new IOException("session closed");
+        SSLSocket s = identity.connectPinned(host, PORT, pin, 4_000,
+                connectHandle);
+        s.setSoTimeout(20_000);
+        lastInboundAt = System.currentTimeMillis();
+        socket = s;
+        if (closed) {
+            // close() ran while connecting and saw no socket yet.
+            RemoteIdentityChunk.closeAsync(s);
+            throw new IOException("session closed while connecting");
+        }
+        out = s.getOutputStream();
+        final InputStream in = s.getInputStream();
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() { readLoop(in); }
+        }, "nexplayer-tv-remote");
+        t.setDaemon(true);
+        t.start();
+        // Write watchdog (VAPT M2): a TV that stops reading
+        // wedges the writer mid-frame; 10s of that is a dead
+        // session, not a queue to keep feeding. fail() closes
+        // the socket, which unblocks the writer.
+        writeWatchdog = RemoteIdentityChunk.scheduleRepeating(
+                new Runnable() {
+                    @Override public void run() {
+                        long started = writeStartedAt;
+                        if (!closed && started > 0L
+                                && System.currentTimeMillis() - started
+                                        > 10_000L) {
+                            fail(new IOException(
+                                    "the TV stopped reading"));
+                        }
+                    }
+                }, 2_000L);
+    }
+
+    boolean isOpen() {
+        SSLSocket s = socket;
+        return s != null && !closed && !s.isClosed();
+    }
+
+    /**
+     * Half-open link: socket looks open but the TV has sent
+     * nothing (not even its ~5s ping) for 15s — it left the
+     * network into standby without a close. Only judged when
+     * the ping feature was negotiated; a TV that never pings
+     * is never called stale. The caller reconnects (and, for
+     * power, wakes) instead of pressing into the void.
+     */
+    boolean isStale() {
+        return isOpen() && (active & FEATURE_PING) != 0
+                && lastInboundAt > 0L
+                && System.currentTimeMillis() - lastInboundAt > 15_000L;
+    }
+
+    /** Short key press. @return false if not connected. */
+    boolean sendKey(int keyCode) {
+        return sendKey(keyCode, KEY_SHORT);
+    }
+
+    /**
+     * Key press with direction KEY_SHORT / KEY_START_LONG /
+     * KEY_END_LONG. A repeated START_LONG for a key already held
+     * is dropped; END_LONG is always sent. Held keys are
+     * released by releaseAllKeys() and by close().
+     *
+     * @return false if not connected (the press is dropped; the
+     *         caller decides whether to reconnect).
+     */
+    boolean sendKey(int keyCode, int direction) {
+        if (keyCode <= 0) throw new IllegalArgumentException("bad key code");
+        if (direction != KEY_SHORT && direction != KEY_START_LONG
+                && direction != KEY_END_LONG) {
+            throw new IllegalArgumentException("bad key direction " + direction);
+        }
+        synchronized (sendLock) {
+            if (direction == KEY_START_LONG && heldKeys.contains(keyCode)) {
+                return isOpen();
+            }
+            if (keyCode == KEY_DEL && direction == KEY_SHORT) {
+                return sendDelLocked();
+            }
+            ArrowSlot slot = null;
+            if (direction == KEY_SHORT && isArrow(keyCode)) {
+                // Direction change: queued opposite arrows are
+                // stale intent, cancel them before they write.
+                for (java.util.Iterator<ArrowSlot> it =
+                        pendingArrows.iterator(); it.hasNext(); ) {
+                    ArrowSlot q = it.next();
+                    if (isOppositeArrow(q.keyCode, keyCode)) {
+                        q.cancelled = true;
+                        it.remove();
+                    }
+                }
+                while (pendingArrows.size() >= MAX_PENDING_ARROWS) {
+                    // Newest wins: evict the oldest queued arrow.
+                    pendingArrows.pollFirst().cancelled = true;
+                }
+                slot = new ArrowSlot(keyCode);
+                pendingArrows.addLast(slot);
+            }
+            boolean sent = sendLocked(keyMessage(keyCode, direction), slot,
+                    direction == KEY_END_LONG, COALESCE_NONE);
+            if (!sent && slot != null) pendingArrows.remove(slot);
+            if (sent && direction == KEY_START_LONG) heldKeys.add(keyCode);
+            if (direction == KEY_END_LONG) heldKeys.remove(keyCode);
+            return sent;
+        }
+    }
+
+    /** Short VOLUME_UP press. @return false if not connected. */
+    boolean volumeUp() {
+        return sendKey(KEY_VOLUME_UP);
+    }
+
+    /** Short VOLUME_DOWN press. @return false if not connected. */
+    boolean volumeDown() {
+        return sendKey(KEY_VOLUME_DOWN);
+    }
+
+    /** Short VOLUME_MUTE press. @return false if not connected. */
+    boolean mute() {
+        return sendKey(KEY_VOLUME_MUTE);
+    }
+
+    /** Short POWER press. @return false if not connected. */
+    boolean power() {
+        return sendKey(KEY_POWER);
+    }
+
+    /**
+     * Stuck-key guard: sends END_LONG for every key currently
+     * held via START_LONG. Call on touch cancel, page leave and
+     * any UI teardown; close() calls it too.
+     */
+    void releaseAllKeys() {
+        synchronized (sendLock) {
+            for (Integer keyCode : new HashSet<>(heldKeys)) {
+                sendLocked(keyMessage(keyCode, KEY_END_LONG), null,
+                        true, COALESCE_NONE);
+            }
+            heldKeys.clear();
+        }
+    }
+
+    /**
+     * Inserts text into the TV's focused field (IME inject, with
+     * the counters the TV last reported). Empty text is a no-op.
+     * @return false if not connected or text empty.
+     */
+    boolean sendText(String text) {
+        // Hard cap (VAPT M2): a huge paste is truncated here as
+        // a backstop; the typing page caps its field at the
+        // same length so mirroring stays in sync.
+        String capped = RemotePbChunk.capText(text);
+        if (capped.isEmpty()) return false;
+        synchronized (sendLock) {
+            return sendLocked(textMessage(capped, imeCounter, fieldCounter));
+        }
+    }
+
+    /**
+     * Opens an app/link on the TV: "market://launch?id=<package>"
+     * or an http(s) URL. Anything else is refused.
+     * @return false if not connected.
+     */
+    boolean launchApp(String link) {
+        if (!isValidLaunchLink(link)) {
+            throw new IllegalArgumentException("unsupported app link");
+        }
+        synchronized (sendLock) {
+            return sendLocked(new RemotePbChunk.Writer()
+                    .message(90, new RemotePbChunk.Writer().string(1, link))
+                    .toBytes());
+        }
+    }
+
+    /**
+     * Launch-link gate (VAPT L8): a market link must carry
+     * exactly one well-formed package id and nothing else; an
+     * http(s) link must parse, have a host, carry no userinfo
+     * and stay within a sane length. No control characters or
+     * spaces anywhere. Pure, guard-tested.
+     */
+    static boolean isValidLaunchLink(String link) {
+        if (link == null || link.isEmpty() || link.length() > 2_048) {
+            return false;
+        }
+        for (int i = 0; i < link.length(); i++) {
+            char c = link.charAt(i);
+            if (c <= 0x20 || c == 0x7F) return false;
+        }
+        String market = "market://launch?id=";
+        if (link.startsWith(market)) {
+            return RemoteAppsChunk.isValidPackage(
+                    link.substring(market.length()));
+        }
+        if (!link.startsWith("https://") && !link.startsWith("http://")) {
+            return false;
+        }
+        try {
+            URI uri = new URI(link);
+            return uri.getHost() != null && uri.getUserInfo() == null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Releases held keys, then closes. Does NOT fire onClosed —
+     * that callback is only for connections that die on their own.
+     */
+    @Override
+    public void close() {
+        if (!closeStarted.compareAndSet(false, true)) return;
+        releaseAllKeys(); // END_LONG frames queue first
+        closed = true;
+        // Abort an in-flight connect off-thread. A live session
+        // must NOT be handle-cancelled here: that closed the
+        // SSLSocket synchronously on the caller (main thread in
+        // onStop -> TLS close_notify write ->
+        // NetworkOnMainThreadException, the 7.5.0 crash) and
+        // would cut off the queued END_LONG releases. Live
+        // sessions close on the writer below, behind END_LONG,
+        // with forceCloseLater() as the wedged-writer bound.
+        if (out == null) connectHandle.cancelAsync();
+        stopWatchdog();
+        forceCloseLater();
+        final SSLSocket s = socket;
+        // Socket closes on the writer, behind the queued key
+        // releases, so END_LONG is never cut off by the close.
+        try {
+            writer.execute(new Runnable() {
+                @Override public void run() {
+                    RemoteIdentityChunk.closeAsync(s);
+                }
+            });
+        } catch (RejectedExecutionException ignored) {
+            // Writer full/stopped: still never close on the
+            // caller's thread.
+            RemoteIdentityChunk.closeAsync(s);
+        }
+        writer.shutdown();
+    }
+
+    // ---- message builders (pure, JVM-tested) ---------------------
+
+    static byte[] keyMessage(int keyCode, int direction) {
+        return new RemotePbChunk.Writer()
+                .message(10, new RemotePbChunk.Writer()
+                        .varint(1, keyCode).varint(2, direction))
+                .toBytes();
+    }
+
+    static byte[] textMessage(String text, int imeCounter, int fieldCounter) {
+        text = RemotePbChunk.capText(text);
+        int last = Math.max(0, text.length() - 1);
+        RemotePbChunk.Writer field = new RemotePbChunk.Writer()
+                .varint(1, last).varint(2, last).string(3, text);
+        RemotePbChunk.Writer edit = new RemotePbChunk.Writer()
+                .varint(1, 1).message(2, field);
+        return new RemotePbChunk.Writer()
+                .message(21, new RemotePbChunk.Writer()
+                        .varint(1, imeCounter).varint(2, fieldCounter)
+                        .message(3, edit))
+                .toBytes();
+    }
+
+    // ---- wire ----------------------------------------------------
+
+    /** Posts a state callback to the main thread, dropped if the
+     *  session has closed by delivery time (no stale onReady /
+     *  onVolume after close or onClosed). onClosed itself does
+     *  not go through here — it must always fire. */
+    private void postMain(final Runnable r) {
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (!closed) r.run();
+            }
+        });
+    }
+
+    /** Latest-wins coalescing for high-frequency callbacks
+     *  (VAPT M3): a flood of volume/text/keyboard frames becomes
+     *  one main-thread drain carrying only the newest value of
+     *  each kind, never one post per frame. */
+    private void postMainCoalesced(String key, Runnable r) {
+        synchronized (pendingMain) {
+            pendingMain.put(key, r);
+            if (mainDrainQueued) return;
+            mainDrainQueued = true;
+        }
+        main.post(new Runnable() {
+            @Override public void run() {
+                java.util.List<Runnable> drain;
+                synchronized (pendingMain) {
+                    drain = new java.util.ArrayList<>(pendingMain.values());
+                    pendingMain.clear();
+                    mainDrainQueued = false;
+                }
+                if (closed) return;
+                for (Runnable task : drain) task.run();
+            }
+        });
+    }
+
+    private void stopWatchdog() {
+        ScheduledFuture<?> w = writeWatchdog;
+        writeWatchdog = null;
+        if (w != null) w.cancel(false);
+    }
+
+    /** close() grace: END_LONG gets first chance on the writer,
+     *  but a wedged writer must not keep the socket (and a
+     *  stuck key on the TV) alive forever (VAPT M2). */
+    private void forceCloseLater() {
+        RemoteIdentityChunk.schedule(new Runnable() {
+            @Override public void run() {
+                SSLSocket s = socket;
+                if (s != null && !s.isClosed()) {
+                    RemoteIdentityChunk.closeAsync(s);
+                }
+            }
+        }, 3_000L);
+    }
+
+    /**
+     * Caller holds sendLock. Queues the frame on the ordered
+     * writer and returns immediately — the actual socket write
+     * never happens on the caller's thread. @return false only
+     * when there is no live session to queue onto; a write that
+     * fails on the writer reports through onClosed/reconnect.
+     */
+    private static boolean isArrow(int keyCode) {
+        return keyCode == KEY_UP || keyCode == KEY_DOWN
+                || keyCode == KEY_LEFT || keyCode == KEY_RIGHT;
+    }
+
+    private boolean sendLocked(final byte[] msg) {
+        return sendLocked(msg, null, false, COALESCE_NONE);
+    }
+
+    /** Caller holds sendLock. DEL repeats coalesce into the
+     *  last queued slot when nothing else queued after it. */
+    private boolean sendDelLocked() {
+        if (out == null || closed) return false;
+        if (delSlot != null && !delSlot.started
+                && lastQueued == delSlot) {
+            if (delSlot.count < RemotePbChunk.MAX_TEXT_CHARS) {
+                delSlot.count++;
+            }
+            return true;
+        }
+        final DelSlot slot = new DelSlot();
+        slot.count = 1;
+        final byte[] delMsg = keyMessage(KEY_DEL, KEY_SHORT);
+        if (!queueFrame(delMsg, null, slot, false, COALESCE_NONE)) {
+            return false;
+        }
+        delSlot = slot;
+        return true;
+    }
+
+    /** @param slot queued-arrow slot tracked by the caller, or
+     *  null for control frames (never cancelled). The writer
+     *  skips a cancelled slot and untracks it either way.
+     *  @param priority END_LONG: never dropped for a full queue.
+     *  @param coalesceId reply kind that keeps one queued copy. */
+    private boolean sendLocked(final byte[] msg, final ArrowSlot slot,
+                               boolean priority, int coalesceId) {
+        return queueFrame(msg, slot, null, priority, coalesceId);
+    }
+
+    /** Caller holds sendLock. Bounded queue accounting lives
+     *  here and nowhere else. */
+    private boolean queueFrame(final byte[] msg, final ArrowSlot slot,
+                               final DelSlot del, boolean priority,
+                               int coalesceId) {
+        final OutputStream o = out;
+        if (o == null || closed) return false;
+        if (coalesceId == COALESCE_PONG && pongQueued) return true;
+        if (coalesceId == COALESCE_CONFIGURE && configureQueued) return true;
+        if (coalesceId == COALESCE_ACTIVE && activeQueued) return true;
+        if (!priority && (pendingFrames >= MAX_PENDING_FRAMES
+                || pendingBytes + msg.length > MAX_PENDING_BYTES)) {
+            // Queue full (TV not reading): drop normal frames,
+            // the write watchdog fails the session shortly.
+            return false;
+        }
+        pendingFrames++;
+        pendingBytes += msg.length;
+        if (coalesceId == COALESCE_PONG) pongQueued = true;
+        if (coalesceId == COALESCE_CONFIGURE) configureQueued = true;
+        if (coalesceId == COALESCE_ACTIVE) activeQueued = true;
+        lastQueued = del != null ? del : new Object();
+        try {
+            writer.execute(new Runnable() {
+                @Override public void run() {
+                    synchronized (sendLock) {
+                        pendingFrames--;
+                        pendingBytes -= msg.length;
+                        if (coalesceId == COALESCE_PONG) pongQueued = false;
+                        if (coalesceId == COALESCE_CONFIGURE) {
+                            configureQueued = false;
+                        }
+                        if (coalesceId == COALESCE_ACTIVE) {
+                            activeQueued = false;
+                        }
+                    }
+                    try {
+                        if (del != null) {
+                            int count;
+                            synchronized (sendLock) {
+                                del.started = true;
+                                count = del.count;
+                                if (delSlot == del) delSlot = null;
+                            }
+                            final byte[] delFrame = msg;
+                            for (int i = 0; i < count; i++) {
+                                writeStartedAt =
+                                        System.currentTimeMillis();
+                                RemotePbChunk.writeFrame(o, delFrame);
+                            }
+                        } else if (slot == null || !slot.cancelled) {
+                            writeStartedAt = System.currentTimeMillis();
+                            RemotePbChunk.writeFrame(o, msg);
+                        }
+                    } catch (IOException | RuntimeException e) {
+                        fail(e instanceof IOException
+                                ? (IOException) e
+                                : new IOException(e));
+                    } finally {
+                        writeStartedAt = 0L;
+                        if (slot != null) {
+                            synchronized (sendLock) {
+                                pendingArrows.remove(slot);
+                            }
+                        }
+                    }
+                }
+            });
+            return true;
+        } catch (RejectedExecutionException e) {
+            pendingFrames--;
+            pendingBytes -= msg.length;
+            if (coalesceId == COALESCE_PONG) pongQueued = false;
+            if (coalesceId == COALESCE_CONFIGURE) configureQueued = false;
+            if (coalesceId == COALESCE_ACTIVE) activeQueued = false;
+            return false;
+        }
+    }
+
+    private static boolean isOppositeArrow(int a, int b) {
+        return (a == KEY_LEFT && b == KEY_RIGHT)
+                || (a == KEY_RIGHT && b == KEY_LEFT)
+                || (a == KEY_UP && b == KEY_DOWN)
+                || (a == KEY_DOWN && b == KEY_UP);
+    }
+
+    private boolean send(RemotePbChunk.Writer msg, int coalesceId) {
+        synchronized (sendLock) {
+            return sendLocked(msg.toBytes(), null, false, coalesceId);
+        }
+    }
+
+    private void readLoop(InputStream in) {
+        // Inbound rate bound (VAPT M3): a real TV sends a ping
+        // every ~5s plus occasional state; 100 frames/s is far
+        // above honest use. Beyond it the session is failed
+        // rather than letting the peer burn reader/main CPU.
+        long windowStart = System.currentTimeMillis();
+        int inWindow = 0;
+        try {
+            while (!closed) {
+                byte[] frame = RemotePbChunk.readFrame(in);
+                long now = System.currentTimeMillis();
+                if (now - windowStart >= 1_000L) {
+                    windowStart = now;
+                    inWindow = 0;
+                }
+                if (++inWindow > 100) {
+                    throw new IOException("the TV is flooding frames");
+                }
+                handle(RemotePbChunk.parse(frame));
+            }
+        } catch (IOException | RuntimeException e) {
+            fail(e);
+        }
+    }
+
+    private void handle(List<RemotePbChunk.Field> msg) {
+        lastInboundAt = System.currentTimeMillis();
+        RemotePbChunk.Field f;
+        if ((f = RemotePbChunk.find(msg, 1)) != null) {            // remote_configure
+            RemotePbChunk.Field features = RemotePbChunk.find(f.sub(), 1);
+            active = (features == null ? FEATURE_PING | FEATURE_KEY
+                    : (int) features.num) & WANTED;
+            // Device-info values are the protocol's expected shape
+            // (package name field included), as device-proved.
+            RemotePbChunk.Writer info = new RemotePbChunk.Writer()
+                    .varint(3, 1).string(4, "1")
+                    .string(5, "atvremote").string(6, "1.0.0");
+            send(new RemotePbChunk.Writer().message(1,
+                    new RemotePbChunk.Writer().varint(1, active).message(2, info)),
+                    COALESCE_CONFIGURE);
+        } else if (RemotePbChunk.find(msg, 2) != null) {           // remote_set_active
+            send(new RemotePbChunk.Writer().message(2,
+                    new RemotePbChunk.Writer().varint(1, active)),
+                    COALESCE_ACTIVE);
+        } else if ((f = RemotePbChunk.find(msg, 8)) != null) {     // ping -> pong
+            RemotePbChunk.Field v = RemotePbChunk.find(f.sub(), 1);
+            send(new RemotePbChunk.Writer().message(9,
+                    new RemotePbChunk.Writer().varint(1, v == null ? 0 : v.num)),
+                    COALESCE_PONG);
+        } else if ((f = RemotePbChunk.find(msg, 40)) != null) {    // remote_start
+            RemotePbChunk.Field started = RemotePbChunk.find(f.sub(), 1);
+            final boolean on = started != null && started.num != 0;
+            postMain(new Runnable() {
+                @Override public void run() {
+                    listener.onPower(on);
+                    if (readyNotified.compareAndSet(false, true)) {
+                        listener.onReady();
+                    }
+                }
+            });
+        } else if ((f = RemotePbChunk.find(msg, 50)) != null) {    // volume
+            List<RemotePbChunk.Field> v = f.sub();
+            RemotePbChunk.Field max = RemotePbChunk.find(v, 6);
+            RemotePbChunk.Field level = RemotePbChunk.find(v, 7);
+            RemotePbChunk.Field muted = RemotePbChunk.find(v, 8);
+            final int mx = clampVolume(max == null ? 0 : max.num, 10_000);
+            final int lvl = clampVolume(level == null ? 0 : level.num,
+                    mx > 0 ? mx : 10_000);
+            final boolean mut = muted != null && muted.num != 0;
+            postMainCoalesced("volume", new Runnable() {
+                @Override public void run() { listener.onVolume(lvl, mx, mut); }
+            });
+        } else if ((f = RemotePbChunk.find(msg, 22)) != null) {    // keyboard wanted
+            postMainCoalesced("keyboard", new Runnable() {
+                @Override public void run() { listener.onKeyboard(); }
+            });
+            reportText(f.sub());
+        } else if ((f = RemotePbChunk.find(msg, 20)) != null) {    // field changed
+            reportText(f.sub());
+        } else if ((f = RemotePbChunk.find(msg, 21)) != null) {    // IME counters
+            List<RemotePbChunk.Field> v = f.sub();
+            RemotePbChunk.Field a = RemotePbChunk.find(v, 1);
+            RemotePbChunk.Field b = RemotePbChunk.find(v, 2);
+            if (a != null) imeCounter = (int) a.num;
+            if (b != null) fieldCounter = (int) b.num;
+        }
+    }
+
+    private static int clampVolume(long value, int cap) {
+        if (value < 0) return 0;
+        return value > cap ? cap : (int) value;
+    }
+
+    /**
+     * Whether a TV field label names a secret field. The
+     * protocol sends no input type, only this label (field 3
+     * of the text-field status), so masking keys off it and
+     * stays off when the label says nothing (VAPT M5). Pure.
+     */
+    static boolean isPasswordLabel(String label) {
+        if (label == null) return false;
+        String l = label.toLowerCase(Locale.ROOT);
+        if (l.contains("password") || l.contains("passcode")
+                || l.contains("passphrase") || l.contains("secret")
+                || l.contains("one-time") || l.contains("otp")) {
+            return true;
+        }
+        // "PIN" as a word, not inside "shopping"/"typing".
+        for (String word : l.split("[^a-z0-9]+")) {
+            if (word.equals("pin")) return true;
+        }
+        return false;
+    }
+
+    /** Field status is field 2; its text is field 2 again inside,
+     *  absent when the field is empty; its label is field 3. */
+    private void reportText(List<RemotePbChunk.Field> msg) {
+        try {
+            RemotePbChunk.Field status = RemotePbChunk.find(msg, 2);
+            if (status == null || status.wire != 2) return;
+            List<RemotePbChunk.Field> fields = status.sub();
+            RemotePbChunk.Field value = RemotePbChunk.find(fields, 2);
+            final String text;
+            if (value == null) text = "";
+            else if (value.wire == 2) {
+                text = RemotePbChunk.capText(value.str());
+            } else return;
+            RemotePbChunk.Field label = RemotePbChunk.find(fields, 3);
+            final boolean passwordLikely = label != null
+                    && label.wire == 2
+                    && isPasswordLabel(RemotePbChunk.capText(label.str()));
+            postMainCoalesced("text", new Runnable() {
+                @Override public void run() {
+                    listener.onTextField(text, passwordLikely);
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // Not the expected shape: leave the text box alone.
+        }
+    }
+
+    private void fail(final Exception e) {
+        // Exactly one failure path runs, however many threads
+        // (reader + a failing writer) hit it together.
+        if (!failStarted.compareAndSet(false, true)) return;
+        if (closed && !closeStarted.get()) return;
+        // A write failing during close()'s key release is part of
+        // the user-initiated close, not a death to report.
+        boolean userClosing = closeStarted.get();
+        closed = true;
+        stopWatchdog();
+        // Async even though today's fail() callers are background
+        // threads: no path may close the TLS socket on whatever
+        // thread happens to report the failure.
+        connectHandle.cancelAsync();
+        writer.shutdownNow();
+        synchronized (sendLock) {
+            heldKeys.clear(); // socket is dead; nothing to release to
+            pendingArrows.clear();
+            delSlot = null;
+            lastQueued = null;
+            pongQueued = configureQueued = activeQueued = false;
+        }
+        synchronized (pendingMain) {
+            pendingMain.clear();
+        }
+        RemoteIdentityChunk.closeAsync(socket);
+        if (!userClosing && closedNotified.compareAndSet(false, true)) {
+            main.post(new Runnable() {
+                @Override public void run() { listener.onClosed(e); }
+            });
+        }
+    }
+}

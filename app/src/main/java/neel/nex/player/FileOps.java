@@ -77,8 +77,31 @@ final class FileOps {
         if (isSmb && (name.endsWith(".") || name.endsWith(" "))) {
             return "A name on a network share can’t end with a dot or a space.";
         }
-        if (name.length() > 200) return "That name is too long.";
+        if (isSmb && isReservedName(name)) {
+            return "That name is reserved on a network share.";
+        }
+        // The limit that bites is BYTES (255 per path component
+        // on ext4/f2fs and SMB), not chars: 100 Bengali/emoji
+        // chars can already exceed it while length() looks fine.
+        if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 255) {
+            return "That name is too long.";
+        }
         return null;
+    }
+
+    /** Windows/SMB reserved device names, with or without an
+     *  extension ("CON", "con.txt", "COM1.mkv"). Pure. Tested. */
+    static boolean isReservedName(String name) {
+        if (name == null) return false;
+        String base = name.trim();
+        int dot = base.indexOf('.');
+        if (dot >= 0) base = base.substring(0, dot);
+        base = base.toUpperCase(java.util.Locale.US);
+        if (base.equals("CON") || base.equals("PRN") || base.equals("AUX")
+                || base.equals("NUL")) return true;
+        return base.length() == 4
+                && (base.startsWith("COM") || base.startsWith("LPT"))
+                && base.charAt(3) >= '1' && base.charAt(3) <= '9';
     }
 
     /** The item's own name split into the editable part and the fixed
@@ -212,9 +235,64 @@ final class FileOps {
      *  (normalized: decoded, dot-segments resolved, SMB case-fold).
      *  "smb://h/share2/x" is NOT inside "smb://h/share". */
     static boolean isStrictlyInside(String destUri, String folderUri) {
+        // D1: encoded dot segments survive normalizeForCompare
+        // (%2e%2e is not decoded there) yet a downstream
+        // decoder turns them into navigation — refuse outright.
+        if (hasDotSegment(destUri) || hasDotSegment(folderUri))
+            return false;
         String d = normalizeForCompare(destUri);
         String f = normalizeForCompare(folderUri);
         return !f.isEmpty() && d.startsWith(f + "/");
+    }
+
+    /** D1: true when any path segment is "." or ".." AFTER
+     *  percent-decoding (encoded forms like %2e%2e, .%2e, %2E.),
+     *  or an encoded separator (%2f/%5c) hides inside a segment.
+     *  Such a URI must never reach a file op: a downstream decoder
+     *  (JCIFS decodeSmbPath, the server) can turn it into real
+     *  navigation out of the browsed folder/share. A literal dot
+     *  inside a longer name ("a..b", "..hidden") is fine. Pure. */
+    static boolean hasDotSegment(String uri) {
+        if (uri == null) return true;
+        boolean smb = uri.startsWith("smb://");
+        String u = smb ? SmbClient.stripCredentials(uri) : uri;
+        if (!smb) {
+            // Local path / raw name: a literal "%2f" or
+            // "%2e%2e" in a filename is legal and must stay
+            // deletable/copyable — only literal dot
+            // segments are navigation here. Percent-decoding
+            // applies to SMB URIs, where a downstream
+            // decoder would turn them into navigation.
+            for (String seg : u.replace('\\', '/').split("/", -1))
+                if (seg.equals(".") || seg.equals(".."))
+                    return true;
+            return false;
+        }
+        // decodeSmbPath leaves %2f/%5c encoded; check those first,
+        // on the raw segments, before decoding the dots.
+        for (String seg : u.replace('\\', '/').split("/", -1)) {
+            String low = seg.toLowerCase(java.util.Locale.US);
+            if (low.contains("%2f") || low.contains("%5c")) return true;
+            // Percent-decode this segment (decodeSmbPath only
+            // takes whole smb:// URIs). Invalid %XX stays literal.
+            StringBuilder dec = new StringBuilder(seg.length());
+            for (int i = 0; i < seg.length(); i++) {
+                char c = seg.charAt(i);
+                if (c == '%' && i + 2 < seg.length()) {
+                    int hi = Character.digit(seg.charAt(i + 1), 16);
+                    int lo = Character.digit(seg.charAt(i + 2), 16);
+                    if (hi >= 0 && lo >= 0) {
+                        dec.append((char) ((hi << 4) | lo));
+                        i += 2;
+                        continue;
+                    }
+                }
+                dec.append(c);
+            }
+            String d = dec.toString();
+            if (d.equals(".") || d.equals("..")) return true;
+        }
+        return false;
     }
 
     /** True when dest is src itself or inside src (both normalized). */
@@ -336,6 +414,35 @@ final class FileOps {
                     return Outcome.failed(a.getString(R.string.rename_not_allowed_local));
                 }
                 return Outcome.ok();
+            }
+            // No-overwrite, race-free for a plain file: hard-link
+            // the destination name first (fails atomically if it
+            // was created since the exists() check above — a bare
+            // renameTo would silently replace it), then drop the
+            // old name. Filesystems without hard links (FAT
+            // USB/SD) and folders fall back to renameTo after a
+            // last-moment recheck.
+            if (src.isFile() && android.os.Build.VERSION.SDK_INT >= 26) {
+                try {
+                    java.nio.file.Files.createLink(dst.toPath(), src.toPath());
+                    if (!src.delete()) {
+                        dst.delete(); // roll back the new name
+                        return Outcome.failed(a.getString(
+                                R.string.rename_not_allowed_local));
+                    }
+                    return Outcome.ok();
+                } catch (java.nio.file.FileAlreadyExistsException e) {
+                    return Outcome.failed(a.getString(
+                            R.string.rename_exists, newName));
+                } catch (Exception linkFailed) {
+                    if (dst.exists()) {
+                        return Outcome.failed(a.getString(
+                                R.string.rename_exists, newName));
+                    }
+                    // fall through to renameTo
+                }
+            } else if (dst.exists()) {
+                return Outcome.failed(a.getString(R.string.rename_exists, newName));
             }
             if (!src.renameTo(dst)) {
                 return Outcome.failed(a.getString(R.string.rename_not_allowed_local));

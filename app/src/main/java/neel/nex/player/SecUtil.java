@@ -32,8 +32,11 @@ final class SecUtil {
     private SecUtil() {}
 
     // ------------------------------------------------------------ redaction
+    // Greedy to the LAST '@' before the path: a password holding
+    // a literal '@' (user:pa@ss@host) must not leave its tail
+    // ("ss@host") behind as a fragment.
     private static final Pattern USERINFO =
-            Pattern.compile("(?i)([a-z][a-z0-9+.-]*://)[^/@\\s\"']+@");
+            Pattern.compile("(?i)([a-z][a-z0-9+.-]*://)[^/\\s\"']+@");
     // Whole userinfo percent-encoded: user%3Apass%40host (the
     // colon and @ themselves encoded, password may carry %XX).
     private static final Pattern ENCODED_USERINFO = Pattern.compile(
@@ -44,15 +47,32 @@ final class SecUtil {
     // lines: location='user:pass%3Aword@host/share/file'. The
     // password may contain percent-escapes and extra colons.
     private static final Pattern BARE_USERINFO = Pattern.compile(
-            "(?<![\\w@.\\-])[A-Za-z0-9._~%+\\-]+:[^\\s/'\"@]+@"
+            "(?<![\\w@.\\-])[A-Za-z0-9._~%+\\-]+:[^\\s/'\"]+@"
                     + "(?=[A-Za-z0-9.\\-]+(?::\\d+)?(?:[/\\s\"']|$))");
     // Bare username-only userinfo: user@host/share.
     private static final Pattern BARE_USER = Pattern.compile(
             "(?<![\\w@.\\-])[A-Za-z0-9._~%+\\-]+@"
                     + "(?=[A-Za-z0-9.\\-]+(?::\\d+)?/)");
+    // Option forms: --smb-pwd=, -smb-user= and the per-media
+    // :smb-pwd= / :smb-user= libVLC prints; password=/pwd: pairs.
+    // A quoted value is consumed to its closing quote; an
+    // unquoted one to end-of-line, because a password may itself
+    // contain spaces ("password: my pass phrase") and stopping
+    // at the first space would leak the rest. Over-redacting
+    // the tail of a diagnostic line is the safe side.
     private static final Pattern PWD_OPT =
-            Pattern.compile("(?i)(--?smb-(?:pwd|user|domain)=|password\\s*[:=]\\s*|pwd\\s*[:=]\\s*)"
-                    + "(?:\"[^\"]*\"|'[^']*'|[^\\s\"',;]+)");
+            Pattern.compile("(?i)([:\\-]{0,2}smb-(?:pwd|user|domain)=|password\\s*[:=]\\s*|pwd\\s*[:=]\\s*)"
+                    + "(?:\"[^\"]*\"|'[^']*'"
+                    // Unquoted: to end of line, but stop before a
+                    // following option so its quoted value is
+                    // matched (and redacted) as its own pair.
+                    + "|(?:(?!\\s+(?:--?smb-|:smb-|password\\s*[:=]|pwd\\s*[:=]))"
+                    + "[^\\r\\n\"'])*)");
+    // JSON pairs: {"password":"..."} / {"smb-user": "..."} —
+    // the quoted key defeats the plain password pattern above.
+    private static final Pattern JSON_SECRET = Pattern.compile(
+            "(?i)(\"(?:password|pwd|smb-pwd|smb-user)\"\\s*:\\s*)"
+                    + "(?:\"(?:[^\"\\\\]|\\\\.)*\"|[^,}\\s]+)");
     private static final Pattern AUTH =
             Pattern.compile("(?i)(authorization\\s*:\\s*)[^\\s\"',;]+(\\s+[^\\s\"',;]+)?");
 
@@ -66,6 +86,7 @@ final class SecUtil {
     static String redact(String s) {
         if (s == null) return "";
         String out = AUTH.matcher(s).replaceAll("$1[redacted]");
+        out = JSON_SECRET.matcher(out).replaceAll("$1\"[redacted]\"");
         out = PWD_OPT.matcher(out).replaceAll("$1[redacted]");
         out = ENCODED_USERINFO.matcher(out).replaceAll("[redacted]@");
         out = USERINFO.matcher(out).replaceAll("$1[redacted]@");
@@ -118,10 +139,27 @@ final class SecUtil {
      *  no SSID. A null identity means "unknown network" — callers
      *  must not auto-send credentials. */
     static String currentNetworkIdentity(Context ctx) {
+        return currentNetworkIdentity(ctx, false);
+    }
+
+    /** @param probeGateway when the ARP table has no gateway
+     *  entry yet, touch the gateway once (TCP only, no login)
+     *  so the kernel resolves its MAC, then re-read. Only the
+     *  record path pays this; the auto-auth check never blocks
+     *  on it. A still-unknown MAC means identity unknown —
+     *  never a weaker IP-only identity, and never written over
+     *  a good recorded one. */
+    private static String currentNetworkIdentity(Context ctx,
+                                                 boolean probeGateway) {
         try {
             String gw = defaultGateway(ctx);
             if (gw == null || gw.isEmpty() || "0.0.0.0".equals(gw)) return null;
             String mac = arpMacFor(gw);
+            if ((mac == null || mac.isEmpty()
+                    || "00:00:00:00:00:00".equals(mac)) && probeGateway) {
+                tcpProbe(gw, 250);
+                mac = arpMacFor(gw);
+            }
             if (mac == null || mac.isEmpty()
                     || "00:00:00:00:00:00".equals(mac)) return null;
             return gw + "|" + mac.toLowerCase(java.util.Locale.US);
@@ -195,16 +233,110 @@ final class SecUtil {
         }
     }
 
-    /** Record the current network identity for a host. Call ONLY
-     *  from user-initiated connects (sign-in, setup, tapping a
-     *  server/Continue card) — never from an automatic probe. */
-    static void recordNetworkIdentity(Context ctx, String host) {
+    /** True only when BOTH identities are known and differ:
+     *  the phone is provably on a different network than the
+     *  one this host was trusted on. Unknown either side is
+     *  NOT different (a held login in an open folder must not
+     *  be dropped just because the MAC is unreadable). */
+    static boolean identityKnownDifferent(Context ctx, String host) {
         try {
+            String saved = new Prefs(ctx).netIdentityFor(host);
+            if (saved == null || saved.isEmpty()) return false;
             String now = currentNetworkIdentity(ctx);
-            if (now != null && host != null && !host.isEmpty()) {
-                new Prefs(ctx).setNetIdentityFor(host, now);
-            }
+            return now != null && !now.equals(saved);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Record the current network identity for a host. Call ONLY
+     *  once a user-initiated connect has PROVEN itself (a share/
+     *  folder listing succeeded with a login) — never on tap,
+     *  never from an automatic probe or a resume re-listing: a
+     *  hostile LAN tap or a failed connect must not poison or
+     *  overwrite the trusted identity. Unknown identity now
+     *  records nothing (the previous good one stands). */
+    static void recordNetworkIdentity(Context ctx, String host) {
+        recordNetworkIdentity(ctx, host, false);
+    }
+
+    /** A5(ii): an existing trusted identity is never silently
+     *  overwritten by a saved-login tap that proved itself on
+     *  another network (attacker server at the same address
+     *  accepting the harvested login). Only an explicit typed
+     *  sign-in (allowOverwrite) re-trusts a new network; a
+     *  first record (none saved) always lands. */
+    static void recordNetworkIdentity(Context ctx, String host,
+                                      boolean allowOverwrite) {
+        try {
+            String now = currentNetworkIdentity(ctx, true);
+            if (now == null || host == null || host.isEmpty()) return;
+            Prefs prefs = new Prefs(ctx);
+            String saved = prefs.netIdentityFor(host);
+            if (!allowOverwrite && saved != null && !saved.isEmpty()
+                    && !saved.equals(now)) return;
+            prefs.setNetIdentityFor(host, now);
         } catch (Exception ignored) {}
+    }
+
+    // ---- record-on-proof arming ----
+    // A user tap (server row, manual CONNECT, Continue/favourite
+    // card, sign-in answer) ARMS a one-shot record for that host;
+    // the proven-listing success path consumes it. A failed
+    // listing disarms it, so a later automatic resume success
+    // cannot record a network the user never chose. Process-
+    // local on purpose: an arm must not survive a restart.
+    private static final java.util.Map<String, Long> ARMED_IDENTITY =
+            java.util.Collections.synchronizedMap(
+                    new java.util.HashMap<String, Long>());
+    /** Hosts whose arm came from an explicit typed sign-in —
+     *  the only arm allowed to replace a trusted identity. */
+    private static final java.util.Set<String> ARMED_EXPLICIT =
+            java.util.Collections.synchronizedSet(
+                    new java.util.HashSet<String>());
+    /** An arm older than this is stale (the user may have moved
+     *  networks since the tap) and records nothing. */
+    static final long ARM_TTL_MS = 10 * 60_000L;
+
+    static void armIdentityRecord(String host) {
+        String h = DataWipe.normalizeHost(host);
+        if (!h.isEmpty()) {
+            ARMED_IDENTITY.put(h, System.currentTimeMillis());
+            ARMED_EXPLICIT.remove(h);
+        }
+    }
+
+    /** Arm from an explicit typed sign-in (user just entered
+     *  the password for this host): may replace the trusted
+     *  identity on proof — the legitimate network-move path. */
+    static void armIdentityRecordExplicit(String host) {
+        String h = DataWipe.normalizeHost(host);
+        if (!h.isEmpty()) {
+            ARMED_IDENTITY.put(h, System.currentTimeMillis());
+            ARMED_EXPLICIT.add(h);
+        }
+    }
+
+    /** Listing for this host just proved itself: record iff a
+     *  user-initiated connect armed it recently. Always disarms. */
+    static void recordIdentityIfArmed(Context ctx, String host) {
+        String h = DataWipe.normalizeHost(host);
+        if (h.isEmpty()) return;
+        Long at = ARMED_IDENTITY.remove(h);
+        boolean explicit = ARMED_EXPLICIT.remove(h);
+        if (at != null && SmbHostResolver.isFresh(
+                at, System.currentTimeMillis(), ARM_TTL_MS)) {
+            recordNetworkIdentity(ctx, host, explicit);
+        }
+    }
+
+    /** Listing failed (or was abandoned): the arm dies with it. */
+    static void disarmIdentityRecord(String host) {
+        String h = DataWipe.normalizeHost(host);
+        if (!h.isEmpty()) {
+            ARMED_IDENTITY.remove(h);
+            ARMED_EXPLICIT.remove(h);
+        }
     }
 
     /** TCP-only reachability probe (no credentials, no SMB
@@ -225,8 +357,11 @@ final class SecUtil {
 
     // ------------------------------------------------- update APK check
     /** Null when the file is a genuine update for THIS app: its
-     *  package equals the running app's package AND its signing
-     *  certificate(s) match the installed app's. Otherwise a
+     *  package equals the running app's package, its signing
+     *  certificate(s) match the installed app's, AND its
+     *  versionCode is strictly newer (monotonicity — a same-signer
+     *  old APK is a downgrade, refused here in plain words instead
+     *  of failing cryptically in the installer). Otherwise a
      *  human-readable refusal reason. Filename/size never count. */
     static String verifyUpdateApk(Context ctx, File apk) {
         if (apk == null || !apk.isFile()) return "The downloaded file is missing.";
@@ -244,6 +379,9 @@ final class SecUtil {
                         + ctx.getPackageName() + ".";
             }
             PackageInfo installed = pm.getPackageInfo(ctx.getPackageName(), flags);
+            String versionRefusal = versionRefusal(
+                    longVersionCode(archive), longVersionCode(installed));
+            if (versionRefusal != null) return versionRefusal;
             Set<String> a = certHashes(archive);
             Set<String> b = certHashes(installed);
             if (a.isEmpty() || b.isEmpty() || !a.equals(b)) {
@@ -256,7 +394,25 @@ final class SecUtil {
         }
     }
 
-    private static Set<String> certHashes(PackageInfo info) {
+    /** Monotonicity rule, pure for guard tests: strictly newer
+     *  only. Equal is a reinstall of the same build, not an
+     *  update — refused so a re-tagged/mis-tagged release with a
+     *  higher version NAME cannot loop the update prompt. */
+    static String versionRefusal(long archiveVersionCode, long installedVersionCode) {
+        if (archiveVersionCode > installedVersionCode) return null;
+        return "That APK is version " + archiveVersionCode
+                + ", which is not newer than the installed version "
+                + installedVersionCode + ", so it will not be installed.";
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long longVersionCode(PackageInfo info) {
+        return Build.VERSION.SDK_INT >= 28
+                ? info.getLongVersionCode() : info.versionCode;
+    }
+
+    /** Package-private: ApkInstaller's identity confirm reuses it. */
+    static Set<String> certHashes(PackageInfo info) {
         Set<String> out = new HashSet<>();
         try {
             Signature[] sigs = null;
@@ -312,8 +468,37 @@ final class SecUtil {
         return freed;
     }
 
+    /** L28: true when f itself is a symlink (lstat, never follows).
+     *  Recursive deletes must unlink a link, never walk through
+     *  it into the folder it points at. */
+    static boolean isSymlink(File f) {
+        if (f == null) return false;
+        try {
+            return android.system.OsConstants.S_ISLNK(
+                    android.system.Os.lstat(f.getAbsolutePath()).st_mode);
+        } catch (Exception e) {
+            try {
+                // Canonical parent (ancestors resolved) + own name
+                // differs from the canonical path only when f
+                // itself is a link.
+                File parent = f.getAbsoluteFile().getParentFile();
+                if (parent == null) return false;
+                return !new File(parent.getCanonicalPath(), f.getName())
+                        .getPath().equals(f.getCanonicalPath());
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+    }
+
     private static long deleteTree(File f) {
-        if (f == null || !f.exists()) return 0;
+        if (f == null) return 0;
+        // L28: a symlinked dir/file is unlinked as a link only;
+        // its target's contents are never walked or counted.
+        if (isSymlink(f)) {
+            return f.delete() ? 0 : 0;
+        }
+        if (!f.exists()) return 0;
         long freed = 0;
         if (f.isDirectory()) {
             File[] kids = f.listFiles();

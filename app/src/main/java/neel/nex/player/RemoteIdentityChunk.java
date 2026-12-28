@@ -1,0 +1,852 @@
+package neel.nex.player;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.math.BigInteger;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.security.Principal;
+import java.security.interfaces.RSAPublicKey;
+import java.security.PrivateKey;
+import java.security.SecureRandom;
+import java.security.Signature;
+import java.security.cert.CertificateException;
+import java.security.cert.CertificateExpiredException;
+import java.security.cert.CertificateNotYetValidException;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TimeZone;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509KeyManager;
+import javax.net.ssl.X509TrustManager;
+
+/**
+ * TV Remote protocol logic (Android TV Remote v2), chunk 2 of 5:
+ * this phone's identity towards the TV — a self-signed RSA-2048
+ * certificate the TV remembers after pairing — plus the pinned
+ * TLS connect both pairing (6467) and commands (6466) ride on,
+ * per-TV certificate pins, and the toggle-off wipe.
+ *
+ * Adapted from Pocket Remote (Ad-free-TV-remote) by Shivu,
+ * https://github.com/xway98/Ad-free-TV-remote, upstream commit
+ * 64c004ecfeca86fabc8f06015a94417c446a5ab7 — MIT License:
+ *
+ * Copyright (c) 2026 Shivu
+ *
+ * Permission is hereby granted, free of charge, to any person
+ * obtaining a copy of this software and associated documentation
+ * files (the "Software"), to deal in the Software without
+ * restriction, including without limitation the rights to use,
+ * copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the
+ * Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be
+ * included in all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+ * OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+ * NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+ * HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+ * WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+ * OTHER DEALINGS IN THE SOFTWARE.
+ *
+ * NexPlayer hardening vs the source (which kept a plaintext PKCS#8
+ * key file): the private key, certificate and every TV pin are
+ * stored ONLY as SecretStore-sealed strings (AES-256-GCM, key in
+ * the Android Keystore) inside the existing backup-excluded
+ * "nexplayer" prefs file. If sealing fails, storing is REFUSED —
+ * there is no plaintext fallback. A stored value that is not
+ * sealed is treated as absent/corrupt and never used. Every
+ * connect is gated to a private-LAN IPv4 literal via
+ * LanMedia.isPrivateV4; hostnames and public addresses never
+ * reach a socket. Key material is never logged.
+ */
+final class RemoteIdentityChunk {
+
+    // All remote secrets live under this prefix in the main prefs
+    // file so the toggle-off wipe is one sweep.
+    private static final String KEY_IDENTITY = "remote_identity_v1";
+    private static final String KEY_PIN_PREFIX = "remote_pin_";
+    private static final String KEY_PREFIX = "remote_";
+
+    /**
+     * Secret generation (VAPT M1/L10): bumped by every wipeAll()
+     * BEFORE the sweep, under SECRET_LOCK. Work that started
+     * before a toggle-off captures the generation and must pass
+     * it to every secret write (loadOrCreate / savePin / store
+     * save); a write whose generation is stale is refused, so a
+     * wedged handshake finishing after the wipe can never
+     * resurrect the identity, a pin or a saved TV. All secret
+     * writes and the wipe itself hold SECRET_LOCK, so the check
+     * and the commit are atomic against the wipe.
+     */
+    static final Object SECRET_LOCK = new Object();
+    private static final AtomicLong SECRET_GENERATION = new AtomicLong();
+
+    static long generation() {
+        return SECRET_GENERATION.get();
+    }
+
+    /** Throws if a wipe happened since {@code gen} was captured. */
+    static void checkGeneration(long gen) throws IOException {
+        if (gen != SECRET_GENERATION.get()) {
+            throw new IOException("the remote was reset");
+        }
+    }
+
+    /**
+     * Cancellable connect handle (VAPT M1): the caller keeps the
+     * handle from before the socket exists, so close/cancel/
+     * shutdown can abort a connect or TLS handshake that is
+     * still in flight instead of waiting for it to return.
+     * Cancelling closes the raw socket, which unblocks the
+     * connecting thread immediately.
+     */
+    static final class ConnectHandle {
+        private volatile Socket socket;
+        private volatile boolean cancelled;
+        private volatile boolean deadlineArmed;
+        private final AtomicBoolean asyncCloseScheduled =
+                new AtomicBoolean(false);
+
+        void attach(Socket s) throws IOException {
+            socket = s;
+            if (cancelled) {
+                closeQuietly(s);
+                throw new IOException("connection cancelled");
+            }
+        }
+
+        /** Synchronous cancel: background threads only. Closing
+         *  an SSLSocket writes the TLS close_notify, so calling
+         *  this on the main thread crashes with
+         *  NetworkOnMainThreadException (7.5.0 onStop crash). */
+        void cancel() {
+            cancelled = true;
+            Socket s = socket;
+            if (s != null) closeQuietly(s);
+        }
+
+        /** Main-thread-safe cancel: the cancelled flag flips
+         *  synchronously (attach()/connect checks see it at
+         *  once, so nothing resurrects), but the actual socket
+         *  close — TLS close_notify write included — runs on
+         *  the deadline thread. Deduped: repeated cancels
+         *  schedule at most one close. If no socket is attached
+         *  yet, attach() sees the flag and closes on the
+         *  connecting (background) thread. */
+        void cancelAsync() {
+            cancelled = true;
+            final Socket s = socket;
+            if (s != null
+                    && asyncCloseScheduled.compareAndSet(false, true)) {
+                DEADLINES.execute(new Runnable() {
+                    @Override public void run() { closeQuietly(s); }
+                });
+            }
+        }
+
+        boolean isCancelled() {
+            return cancelled;
+        }
+
+        /** Deadline watchdog entry point: a deadline that fires
+         *  in the same instant the guarded phase completes must
+         *  not kill the now-live socket, so completion disarms
+         *  first and a late expire() is a no-op. Explicit
+         *  cancel() (user close) always works. */
+        void expire() {
+            if (deadlineArmed) cancel();
+        }
+
+        void disarmDeadline() {
+            deadlineArmed = false;
+        }
+
+        /** The live socket, for deadline watchdogs that must
+         *  close it out from under a blocked read/write. */
+        Socket socket() {
+            return socket;
+        }
+    }
+
+    /** Pin mismatch is its own type so the caller can stop the
+     *  reconnect loop and ask for re-pairing (VAPT L9) instead
+     *  of retrying a TV that will never match again. */
+    static final class PinMismatchException extends CertificateException {
+        PinMismatchException(String message) { super(message); }
+    }
+
+    // One daemon scheduler enforcing overall handshake/message
+    // deadlines: closing the socket at the deadline is the only
+    // bound a byte-trickling peer cannot stretch (per-read
+    // SoTimeout resets on every byte).
+    private static final ScheduledExecutorService DEADLINES =
+            Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
+                @Override public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "nexplayer-tv-remote-deadline");
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+
+    /** Closes the handle's socket after {@code delayMs} unless
+     *  the returned future is cancelled first. */
+    static ScheduledFuture<?> closeAtDeadline(
+            final ConnectHandle handle, long delayMs) {
+        handle.deadlineArmed = true;
+        return DEADLINES.schedule(new Runnable() {
+            @Override public void run() { handle.expire(); }
+        }, Math.max(1L, delayMs), TimeUnit.MILLISECONDS);
+    }
+
+    /** Runs {@code r} after {@code delayMs} on the deadline
+     *  thread (write watchdog / forced close grace). */
+    static ScheduledFuture<?> schedule(Runnable r, long delayMs) {
+        return DEADLINES.schedule(r, Math.max(1L, delayMs),
+                TimeUnit.MILLISECONDS);
+    }
+
+    /** Repeating watchdog tick on the deadline thread. */
+    static ScheduledFuture<?> scheduleRepeating(Runnable r, long periodMs) {
+        return DEADLINES.scheduleAtFixedRate(r, periodMs, periodMs,
+                TimeUnit.MILLISECONDS);
+    }
+
+    private final PrivateKey key;
+    private final X509Certificate cert;
+
+    private RemoteIdentityChunk(PrivateKey key, X509Certificate cert) {
+        this.key = key;
+        this.cert = cert;
+    }
+
+    X509Certificate cert() {
+        return cert;
+    }
+
+    // ---- identity lifecycle -------------------------------------
+
+    static boolean exists(Context ctx) {
+        String stored = prefs(ctx).getString(KEY_IDENTITY, null);
+        return stored != null && SecretStore.isSealed(stored);
+    }
+
+    /**
+     * Loads the stored identity, creating and sealing a fresh one
+     * on first use. {@code displayName} becomes the certificate CN
+     * (sanitized to printable ASCII) and is only used at creation.
+     * Throws IOException if the identity cannot be stored sealed —
+     * the caller must surface that, never fall back to plaintext.
+     * Does key generation on first call: run off the UI thread.
+     */
+    static RemoteIdentityChunk loadOrCreate(Context ctx, String displayName)
+            throws IOException, GeneralSecurityException {
+        return loadOrCreate(ctx, displayName, generation());
+    }
+
+    /**
+     * Generation-checked form: refuses to create/store an
+     * identity if a wipe landed since {@code gen} was captured.
+     * The whole load-or-create holds SECRET_LOCK so two racing
+     * callers can never mint two identities and overwrite each
+     * other, and the wipe cannot interleave with the commit.
+     * (First-use RSA generation under the lock can delay a
+     * concurrent wipe by a few hundred ms; correctness first.)
+     */
+    static RemoteIdentityChunk loadOrCreate(Context ctx, String displayName,
+                                            long gen)
+            throws IOException, GeneralSecurityException {
+        synchronized (SECRET_LOCK) {
+            checkGeneration(gen);
+            SharedPreferences sp = prefs(ctx);
+            String stored = sp.getString(KEY_IDENTITY, null);
+            if (stored != null && SecretStore.isSealed(stored)) {
+                String plain = SecretStore.reveal(stored);
+                RemoteIdentityChunk loaded = decode(plain);
+                if (loaded != null) return loaded;
+                // Sealed value no longer decrypts/parses (Keystore
+                // key wiped): the TV would reject this identity
+                // anyway, so replace it; the user pairs again.
+                // Pins are kept — they still authenticate the TV.
+            }
+            RemoteIdentityChunk fresh = create(displayName);
+            String sealed = SecretStore.seal(fresh.encode());
+            if (!SecretStore.isSealed(sealed)) {
+                throw new IOException(
+                        "Could not store the remote identity securely");
+            }
+            checkGeneration(gen);
+            if (!sp.edit().putString(KEY_IDENTITY, sealed).commit()) {
+                throw new IOException("Could not store the remote identity");
+            }
+            return fresh;
+        }
+    }
+
+    private static RemoteIdentityChunk create(String displayName)
+            throws GeneralSecurityException {
+        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
+        g.initialize(2048);
+        KeyPair kp = g.generateKeyPair();
+        return new RemoteIdentityChunk(kp.getPrivate(),
+                selfSigned(kp, sanitizeName(displayName)));
+    }
+
+    /** hex(pkcs8) + "." + hex(certDer) — the sealed payload. */
+    private String encode() throws CertificateException {
+        byte[] pkcs8 = key.getEncoded();
+        try {
+            return toHex(pkcs8) + "." + toHex(cert.getEncoded());
+        } finally {
+            // Best effort (VAPT L5): the hex String itself cannot
+            // be zeroed, but the raw key bytes can.
+            if (pkcs8 != null) Arrays.fill(pkcs8, (byte) 0);
+        }
+    }
+
+    private static RemoteIdentityChunk decode(String plain) {
+        if (plain == null) return null;
+        int dot = plain.indexOf('.');
+        if (dot <= 0) return null;
+        byte[] pkcs8 = fromHex(plain.substring(0, dot));
+        byte[] der = fromHex(plain.substring(dot + 1));
+        try {
+            if (pkcs8 == null || der == null) return null;
+            PrivateKey key = KeyFactory.getInstance("RSA")
+                    .generatePrivate(new PKCS8EncodedKeySpec(pkcs8));
+            X509Certificate cert = (X509Certificate) CertificateFactory
+                    .getInstance("X.509")
+                    .generateCertificate(new ByteArrayInputStream(der));
+            return new RemoteIdentityChunk(key, cert);
+        } catch (GeneralSecurityException | RuntimeException e) {
+            return null;
+        } finally {
+            if (pkcs8 != null) Arrays.fill(pkcs8, (byte) 0);
+        }
+    }
+
+    // ---- TV certificate pins ------------------------------------
+
+    /** Remembers the SHA-256 of a paired TV's certificate, sealed.
+     *  Refuses (IOException) rather than store it unsealed. */
+    static void savePin(Context ctx, String host, byte[] pinSha256) throws IOException {
+        savePin(ctx, host, pinSha256, generation());
+    }
+
+    static void savePin(Context ctx, String host, byte[] pinSha256, long gen)
+            throws IOException {
+        requirePrivateHost(host);
+        if (pinSha256 == null || pinSha256.length != 32) {
+            throw new IllegalArgumentException("pin must be a SHA-256 digest");
+        }
+        String sealed = SecretStore.seal(toHex(pinSha256));
+        if (!SecretStore.isSealed(sealed)) {
+            throw new IOException("Could not store the TV pin securely");
+        }
+        synchronized (SECRET_LOCK) {
+            // A wipe since pairing started must win: never
+            // re-save a pin for a TV the user just reset away.
+            checkGeneration(gen);
+            SharedPreferences.Editor edit = prefs(ctx).edit()
+                    .putString(pinKey(host), sealed)
+                    // Drop any legacy IP-bearing key for this host.
+                    .remove(KEY_PIN_PREFIX + host);
+            if (!edit.commit()) {
+                throw new IOException("Could not store the TV pin");
+            }
+        }
+    }
+
+    /**
+     * Pin prefs key: SHA-256 of the host, never the host itself
+     * (VAPT L6 — TV IPs used to sit in plaintext prefs key
+     * names). Also used as the saved-state tag for the pad page.
+     */
+    static String hostTag(String host) {
+        return host == null ? ""
+                : toHex(sha256(host.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String pinKey(String host) {
+        return KEY_PIN_PREFIX + hostTag(host);
+    }
+
+    /** The stored pin for a host, or null if none/unusable. A
+     *  non-sealed stored value is never honoured. */
+    static byte[] pinFor(Context ctx, String host) {
+        // A tampered/restored saved host must never resurrect a
+        // pin for a public or hostname target.
+        if (!isPrivateHost(host)) return null;
+        SharedPreferences sp = prefs(ctx);
+        String stored = sp.getString(pinKey(host), null);
+        if (stored == null) {
+            // Legacy key carried the IP in its name: honour it
+            // once, migrate it to the hashed key, remove it.
+            String legacy = sp.getString(KEY_PIN_PREFIX + host, null);
+            if (legacy != null && SecretStore.isSealed(legacy)) {
+                synchronized (SECRET_LOCK) {
+                    sp.edit().putString(pinKey(host), legacy)
+                            .remove(KEY_PIN_PREFIX + host).commit();
+                }
+                stored = legacy;
+            }
+        }
+        if (stored == null || !SecretStore.isSealed(stored)) return null;
+        byte[] pin = fromHex(SecretStore.reveal(stored));
+        return pin != null && pin.length == 32 ? pin : null;
+    }
+
+    static void forgetPin(Context ctx, String host) {
+        if (host == null) return;
+        synchronized (SECRET_LOCK) {
+            prefs(ctx).edit().remove(pinKey(host))
+                    .remove(KEY_PIN_PREFIX + host).commit();
+        }
+    }
+
+    /**
+     * Toggle-off reset: deletes the identity, every TV pin and
+     * every other "remote_" key (saved-TV list, control mode) in
+     * one committed sweep, so the next enable starts with a fresh
+     * identity and fresh pairing. The caller closes any live
+     * session and stops discovery first. commit(), not apply():
+     * the wipe must survive an immediate process kill.
+     */
+    /**
+     * @return true if the committed sweep reached disk. The
+     * generation bump happens first and unconditionally, so
+     * even a failed disk commit still blocks every in-flight
+     * secret write from resurrecting what was wiped in memory.
+     */
+    static boolean wipeAll(Context ctx) {
+        synchronized (SECRET_LOCK) {
+            SECRET_GENERATION.incrementAndGet();
+            SharedPreferences sp = prefs(ctx);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                SharedPreferences.Editor edit = sp.edit();
+                for (Map.Entry<String, ?> e : sp.getAll().entrySet()) {
+                    if (e.getKey().startsWith(KEY_PREFIX)) {
+                        edit.remove(e.getKey());
+                    }
+                }
+                if (edit.commit()) return true;
+            }
+            return false;
+        }
+    }
+
+    // ---- host gate + pinned TLS connect -------------------------
+
+    /**
+     * THE private-LAN gate for every remote connection: a literal
+     * dotted quad in 10/8, 172.16/12, 192.168/16 or 169.254/16
+     * (LanMedia.isPrivateV4, which also rejects leading-zero
+     * octets). Hostnames, IPv6 and public addresses are refused
+     * before any socket or DNS lookup happens.
+     */
+    static void requirePrivateHost(String host) {
+        if (!LanMedia.isPrivateV4(host)) {
+            // No host in the message: it can reach logs/UI (L6).
+            throw new IllegalArgumentException("Not a private LAN address");
+        }
+    }
+
+    static boolean isPrivateHost(String host) {
+        return LanMedia.isPrivateV4(host);
+    }
+
+    /**
+     * Opens the command-session TLS connection (6466). A 32-byte
+     * pin is MANDATORY here: the TV's certificate must hash to
+     * exactly that pin (constant-time compare) or the handshake
+     * fails. There is no unpinned session path.
+     */
+    SSLSocket connectPinned(String host, int port, byte[] pinSha256, int timeoutMs)
+            throws IOException {
+        return connectPinned(host, port, pinSha256, timeoutMs,
+                new ConnectHandle());
+    }
+
+    SSLSocket connectPinned(String host, int port, byte[] pinSha256,
+                            int timeoutMs, ConnectHandle handle)
+            throws IOException {
+        if (pinSha256 == null || pinSha256.length != 32) {
+            throw new IllegalArgumentException(
+                    "a 32-byte paired TV pin is required; pair first");
+        }
+        return connect(host, port, pinSha256.clone(), timeoutMs, handle);
+    }
+
+    /**
+     * Opens the pairing TLS connection (6467) — the ONLY
+     * unpinned connect in the app. Accepting any certificate is
+     * safe here and only here: the on-screen code proof binds
+     * both certificates together and the pin is captured for
+     * every later connection (see RemotePairingChunk.finish).
+     */
+    SSLSocket connectPairing(String host, int port, int timeoutMs)
+            throws IOException {
+        return connectPairing(host, port, timeoutMs, new ConnectHandle());
+    }
+
+    SSLSocket connectPairing(String host, int port, int timeoutMs,
+                             ConnectHandle handle) throws IOException {
+        return connect(host, port, null, timeoutMs, handle);
+    }
+
+    /**
+     * TCP connect + TLS handshake under ONE overall deadline
+     * (timeoutMs total, enforced by a watchdog that closes the
+     * socket — a peer trickling one byte per SoTimeout cannot
+     * stretch it, VAPT M1) and cancellable at any point via
+     * {@code handle}. TLS floor is 1.2 (VAPT L3).
+     */
+    private SSLSocket connect(String host, int port, byte[] pinSha256,
+                              int timeoutMs, ConnectHandle handle)
+            throws IOException {
+        requirePrivateHost(host);
+        if (handle == null) handle = new ConnectHandle();
+        if (handle.isCancelled()) {
+            throw new IOException("connection cancelled");
+        }
+        Socket raw = new Socket();
+        ScheduledFuture<?> deadline = closeAtDeadline(handle, timeoutMs);
+        try {
+            handle.attach(raw);
+            SSLContext ctx = SSLContext.getInstance("TLS");
+            ctx.init(new javax.net.ssl.KeyManager[]{new FixedKeyManager(key, cert)},
+                    new TrustManager[]{new PinningTrust(pinSha256)}, null);
+            long deadlineAt = System.nanoTime()
+                    + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            raw.connect(new InetSocketAddress(host, port),
+                    remainingMs(deadlineAt));
+            raw.setTcpNoDelay(true);
+            SSLSocket s = (SSLSocket) ctx.getSocketFactory()
+                    .createSocket(raw, host, port, true);
+            handle.attach(s);
+            applyTlsFloor(s);
+            s.setSoTimeout(remainingMs(deadlineAt));
+            s.startHandshake();
+            if (handle.isCancelled()) {
+                throw new IOException("connection cancelled");
+            }
+            handle.disarmDeadline();
+            return s;
+        } catch (GeneralSecurityException e) {
+            closeQuietly(raw);
+            throw new IOException("TLS setup failed: " + e.getMessage(), e);
+        } catch (IOException | RuntimeException e) {
+            // Handshake/connect failure must not leak the socket.
+            closeQuietly(raw);
+            throw e;
+        } finally {
+            deadline.cancel(false);
+            if (pinSha256 != null) Arrays.fill(pinSha256, (byte) 0);
+        }
+    }
+
+    private static int remainingMs(long deadlineAtNanos) throws IOException {
+        long left = TimeUnit.NANOSECONDS.toMillis(
+                deadlineAtNanos - System.nanoTime());
+        if (left <= 0) throw new IOException("connection timed out");
+        return (int) Math.min(left, Integer.MAX_VALUE);
+    }
+
+    /** TLS 1.2+ only, and no clearly-weak cipher suites. */
+    private static void applyTlsFloor(SSLSocket s) throws IOException {
+        List<String> protocols = new ArrayList<>();
+        for (String p : s.getSupportedProtocols()) {
+            if ("TLSv1.2".equals(p) || "TLSv1.3".equals(p)) {
+                protocols.add(p);
+            }
+        }
+        if (protocols.isEmpty()) {
+            throw new IOException("TLS 1.2 is not available");
+        }
+        s.setEnabledProtocols(protocols.toArray(new String[0]));
+        List<String> ciphers = new ArrayList<>();
+        for (String c : s.getEnabledCipherSuites()) {
+            String u = c.toUpperCase(Locale.US);
+            if (u.contains("NULL") || u.contains("EXPORT")
+                    || u.contains("RC4") || u.contains("_DES_")
+                    || u.contains("3DES") || u.contains("MD5")
+                    || u.contains("ANON")) {
+                continue;
+            }
+            ciphers.add(c);
+        }
+        if (!ciphers.isEmpty()) {
+            s.setEnabledCipherSuites(ciphers.toArray(new String[0]));
+        }
+    }
+
+    private static void closeQuietly(Socket s) {
+        try {
+            s.close();
+        } catch (IOException | RuntimeException ignored) {
+            // SSLSocket.close() can also fail with a runtime
+            // exception from the close_notify write; a close
+            // must never crash its caller.
+        }
+    }
+
+    /** Closes {@code s} on the deadline thread, never on the
+     *  caller's thread: SSLSocket.close() performs network IO
+     *  (TLS close_notify), which is fatal on the main thread.
+     *  Safe to call from any thread; socket close is
+     *  idempotent, so racing closers are harmless. */
+    static void closeAsync(final Socket s) {
+        if (s == null) return;
+        DEADLINES.execute(new Runnable() {
+            @Override public void run() { closeQuietly(s); }
+        });
+    }
+
+    static byte[] sha256(byte[] b) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(b);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static final class PinningTrust implements X509TrustManager {
+        private final byte[] pin;
+
+        PinningTrust(byte[] pin) {
+            this.pin = pin;
+        }
+
+        @Override public void checkClientTrusted(X509Certificate[] chain, String type) {}
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String type)
+                throws CertificateException {
+            if (chain == null || chain.length == 0 || chain[0] == null) {
+                throw new CertificateException("The TV sent no certificate");
+            }
+            if (pin == null) {
+                // Pairing only; see connect(). The code proof
+                // binds this cert, but a weak/expired cert must
+                // not become a forever pin (VAPT L3): RSA-2048+,
+                // currently valid, no MD5 signature.
+                checkPairingCert(chain[0]);
+                return;
+            }
+            if (!MessageDigest.isEqual(pin, sha256(chain[0].getEncoded()))) {
+                throw new PinMismatchException(
+                        "The TV's certificate is not the one it paired with");
+            }
+        }
+
+        private static void checkPairingCert(X509Certificate cert)
+                throws CertificateException {
+            if (!(cert.getPublicKey() instanceof RSAPublicKey)
+                    || ((RSAPublicKey) cert.getPublicKey())
+                            .getModulus().bitLength() < 2048) {
+                throw new CertificateException(
+                        "The TV's certificate key is too weak");
+            }
+            String alg = cert.getSigAlgName();
+            if (alg != null && alg.toUpperCase(Locale.US).contains("MD5")) {
+                throw new CertificateException(
+                        "The TV's certificate signature is too weak");
+            }
+            try {
+                cert.checkValidity();
+            } catch (CertificateExpiredException
+                    | CertificateNotYetValidException e) {
+                throw new CertificateException(
+                        "The TV's certificate is not currently valid", e);
+            }
+        }
+
+        @Override public X509Certificate[] getAcceptedIssuers() {
+            return new X509Certificate[0];
+        }
+    }
+
+    private static final class FixedKeyManager implements X509KeyManager {
+        private final PrivateKey key;
+        private final X509Certificate cert;
+
+        FixedKeyManager(PrivateKey key, X509Certificate cert) {
+            this.key = key;
+            this.cert = cert;
+        }
+
+        @Override public String[] getClientAliases(String t, Principal[] i) {
+            return new String[]{"c"};
+        }
+        @Override public String chooseClientAlias(String[] t, Principal[] i, Socket s) {
+            return "c";
+        }
+        @Override public String[] getServerAliases(String t, Principal[] i) { return null; }
+        @Override public String chooseServerAlias(String t, Principal[] i, Socket s) {
+            return null;
+        }
+        @Override public X509Certificate[] getCertificateChain(String a) {
+            return new X509Certificate[]{cert};
+        }
+        @Override public PrivateKey getPrivateKey(String a) { return key; }
+    }
+
+    // ---- storage + hex ------------------------------------------
+
+    private static SharedPreferences prefs(Context ctx) {
+        // Same file as Prefs (PrefsKeysChunk.NAME): excluded from
+        // backup/device transfer in backup_rules.xml.
+        return ctx.getApplicationContext()
+                .getSharedPreferences(PrefsKeysChunk.NAME, Context.MODE_PRIVATE);
+    }
+
+    static String toHex(byte[] b) {
+        StringBuilder sb = new StringBuilder(b.length * 2);
+        for (byte v : b) {
+            sb.append(Character.forDigit((v >> 4) & 0xF, 16));
+            sb.append(Character.forDigit(v & 0xF, 16));
+        }
+        return sb.toString();
+    }
+
+    /** Null on any malformed input (odd length, non-hex). */
+    static byte[] fromHex(String s) {
+        if (s == null || (s.length() & 1) != 0) return null;
+        byte[] out = new byte[s.length() / 2];
+        for (int i = 0; i < out.length; i++) {
+            int hi = Character.digit(s.charAt(i * 2), 16);
+            int lo = Character.digit(s.charAt(i * 2 + 1), 16);
+            if (hi < 0 || lo < 0) return null;
+            out[i] = (byte) ((hi << 4) | lo);
+        }
+        return out;
+    }
+
+    private static String sanitizeName(String name) {
+        if (name == null) return "NexPlayer";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < name.length() && sb.length() < 48; i++) {
+            char c = name.charAt(i);
+            if (c >= 0x20 && c < 0x7F && c != '"' && c != '\\') sb.append(c);
+        }
+        String s = sb.toString().trim();
+        return s.isEmpty() ? "NexPlayer" : s;
+    }
+
+    // ---- minimal DER writer for one self-signed certificate -----
+
+    private static X509Certificate selfSigned(KeyPair kp, String name)
+            throws GeneralSecurityException {
+        byte[] sigAlg = seq(oid("1.2.840.113549.1.1.11"), tlv(0x05));
+        byte[] subject = seq(set(seq(oid("2.5.4.3"),
+                tlv(0x0C, name.getBytes(StandardCharsets.UTF_8)))));
+        long now = System.currentTimeMillis();
+        byte[] validity = seq(
+                utcTime(new Date(now - 24L * 3600 * 1000)),
+                utcTime(new Date(now + 3650L * 24 * 3600 * 1000)));
+        // BasicConstraints CA:false (empty sequence) — this is
+        // an end-entity client certificate, not a CA (VAPT L4).
+        byte[] basic = seq(oid("2.5.29.19"), tlv(0x04, seq()));
+        byte[] san = seq(oid("2.5.29.17"),
+                tlv(0x04, seq(tlv(0x82, "nexplayer.local"
+                        .getBytes(StandardCharsets.US_ASCII)))));
+        BigInteger serial = new BigInteger(63, new SecureRandom()).add(BigInteger.ONE);
+        byte[] tbs = seq(
+                tlv(0xA0, integer(BigInteger.valueOf(2))),
+                integer(serial),
+                sigAlg, subject, validity, subject,
+                kp.getPublic().getEncoded(),
+                tlv(0xA3, seq(basic, san)));
+        Signature sig = Signature.getInstance("SHA256withRSA");
+        sig.initSign(kp.getPrivate());
+        sig.update(tbs);
+        byte[] sigBytes = sig.sign();
+        byte[] bits = new byte[sigBytes.length + 1];
+        System.arraycopy(sigBytes, 0, bits, 1, sigBytes.length);
+        byte[] der = seq(tbs, sigAlg, tlv(0x03, bits));
+        return (X509Certificate) CertificateFactory.getInstance("X.509")
+                .generateCertificate(new ByteArrayInputStream(der));
+    }
+
+    private static byte[] tlv(int tag, byte[]... parts) {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        for (byte[] p : parts) body.write(p, 0, p.length);
+        byte[] b = body.toByteArray();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(tag);
+        if (b.length < 128) {
+            out.write(b.length);
+        } else if (b.length < 256) {
+            out.write(0x81);
+            out.write(b.length);
+        } else {
+            out.write(0x82);
+            out.write(b.length >> 8);
+            out.write(b.length & 0xFF);
+        }
+        out.write(b, 0, b.length);
+        return out.toByteArray();
+    }
+
+    private static byte[] seq(byte[]... p) { return tlv(0x30, p); }
+    private static byte[] set(byte[]... p) { return tlv(0x31, p); }
+    private static byte[] integer(BigInteger v) { return tlv(0x02, v.toByteArray()); }
+
+    private static byte[] utcTime(Date d) {
+        SimpleDateFormat f = new SimpleDateFormat("yyMMddHHmmss'Z'", Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return tlv(0x17, f.format(d).getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private static byte[] oid(String dotted) {
+        String[] parts = dotted.split("\\.");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(Integer.parseInt(parts[0]) * 40 + Integer.parseInt(parts[1]));
+        for (int i = 2; i < parts.length; i++) {
+            long v = Long.parseLong(parts[i]);
+            byte[] tmp = new byte[10];
+            int n = 0;
+            tmp[n++] = (byte) (v & 0x7F);
+            v >>= 7;
+            while (v > 0) {
+                tmp[n++] = (byte) ((v & 0x7F) | 0x80);
+                v >>= 7;
+            }
+            while (n > 0) out.write(tmp[--n]);
+        }
+        return tlv(0x06, out.toByteArray());
+    }
+}

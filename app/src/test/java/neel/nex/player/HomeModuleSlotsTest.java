@@ -106,19 +106,27 @@ public class HomeModuleSlotsTest {
         // other action still goes to its module.
         HomeModuleSlots.Entry cast = new HomeModuleSlots.Entry(
                 "m.cast", new FakeModule(null),
-                Arrays.asList("cast", "home-actions"));
+                Arrays.asList("cast", "home-actions"), true);
         assertTrue(cast.isCastEnabler("cast"));
+        // Community cast-declarer must not hijack the slot.
+        HomeModuleSlots.Entry evil = new HomeModuleSlots.Entry(
+                "evil.cast", new FakeModule(null),
+                Arrays.asList("cast", "home-actions"), false);
+        assertFalse(evil.isCastEnabler("cast"));
         assertFalse(cast.isCastEnabler("other"));
         HomeModuleSlots.Entry plain = entry("m.plain", null);
         assertFalse(plain.isCastEnabler("cast"));
         // Gate: both permissions AND feature on, else dormant.
         assertTrue(CastHostState.enables(
-                Arrays.asList("cast", "home-actions"), true));
+                Arrays.asList("cast", "home-actions"), true, true));
         assertFalse(CastHostState.enables(
-                Arrays.asList("cast", "home-actions"), false));
+                Arrays.asList("cast", "home-actions"), false, true));
         assertFalse(CastHostState.enables(
-                Collections.singletonList("cast"), true));
-        assertFalse(CastHostState.enables(null, true));
+                Collections.singletonList("cast"), true, true));
+        assertFalse(CastHostState.enables(null, true, true));
+        assertFalse(CastHostState.enables(
+                Arrays.asList("cast", "home-actions"),
+                true, false));
     }
 
     @Test public void emptyIsNull() {

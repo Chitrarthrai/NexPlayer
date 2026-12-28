@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remote volume-up: outline speaker cone + two arcs.
+     Approved preview v2 (28 Dec 2026): minimal outline, stroke
+     1.9 on a 24 grid, rounded caps, tinted ?attr/nexRemoteInk
+     (low-contrast per theme) via @color/remote_icon_tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.9"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3.8,9 L7.3,9 L12.3,4.5 L12.3,19.5 L7.3,15 L3.8,15 Z"/>
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.75"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M18.93,8.38 A4.6,4.6 0 0,1 18.93,15.62"/>
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.75"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M21.56,6.01 A4.8,7.6 0 0,1 21.56,17.99"/>
+</vector>

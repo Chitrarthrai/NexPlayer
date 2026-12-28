@@ -118,7 +118,7 @@ public final class VaultScreen {
         header.setPadding((int) (18 * d), (int) (22 * d), (int) (18 * d), (int) (10 * d));
         TextView title = text("Private Vault", 28, palette().text, true);
         header.addView(title);
-        pathLabel = text("Biometric protected \u00b7 encrypted", 13, palette().secondary, false);
+        pathLabel = text("Encrypted \u00b7 fingerprint unlocks this screen", 13, palette().secondary, false);
         header.addView(pathLabel);
 
         LinearLayout bar = new LinearLayout(activity);
@@ -338,7 +338,7 @@ public final class VaultScreen {
     private void refresh(boolean restoreScroll) {
         sortLabel.setText(new String[]{"Name", "Newest", "Size"}[VaultSession.sort]);
         pathLabel.setText(VaultSession.folder.isEmpty()
-                ? "Biometric protected · encrypted"
+                ? "Encrypted · fingerprint unlocks this screen"
                 : "Vault / " + VaultSession.folder);
         new Thread(() -> {
             List<VaultStore.Entry> all;
@@ -455,7 +455,7 @@ public final class VaultScreen {
         new Thread(() -> {
             try {
                 if (activeServer != null) activeServer.stop();
-                activeServer = new VaultServer(store.blob(e));
+                activeServer = new VaultServer(store.blob(e), e.id);
                 String url = activeServer.start();
                 activity.runOnUiThread(() -> host.playForMe(activity, url, e.name, true));
             } catch (Exception ex) {

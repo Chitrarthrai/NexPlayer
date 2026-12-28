@@ -28,15 +28,15 @@ final class ModulePermissions {
             case "play-for-me": return "Play its own videos in NexPlayer";
             case "private-storage": return "Keep its own files inside NexPlayer";
             case "biometric": return "Ask for your fingerprint or face";
+            case "item-actions": return "Add actions to a file's menu";
+            case "listing": return "Change what file lists show";
             case "theme": return "Change how NexPlayer looks";
             default: return permission;
         }
     }
 
-    static String describe(List<String> permissions) {
-        if (permissions == null || permissions.isEmpty())
-            return "This module asks for no special access.";
-        StringBuilder sb = new StringBuilder("This module can:");
+    static String lines(List<String> permissions) {
+        StringBuilder sb = new StringBuilder();
         for (String p : permissions) sb.append("\n• ").append(label(p));
         return sb.toString();
     }

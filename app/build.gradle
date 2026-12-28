@@ -60,10 +60,12 @@ android {
         // player controls/events, listing hook, settings page) and the
         // signature-v2 verifier. Modules using them declare
         // "minHost": 77, so 5.0.x refuses them with a clear message.
-        // 7.1.0: profiles and backup calls in the contract ("minHost": 111).
-        versionCode 111
+        // 7.6.0: profiles and backup calls in the contract ("minHost": 140).
+        // A gap after 129: 7.5.x test builds count up one at a time and
+        // must never reach the number those modules ask for.
+        versionCode 140
         // Phone test of the Updates module: -PtestVersionName=5.0.0
-        versionName project.findProperty('testVersionName') ?: '7.1.0'
+        versionName project.findProperty('testVersionName') ?: '7.6.0'
         // libVLC AAR ships native libs for arm64-v8a, armeabi-v7a, x86, x86_64.
         // Ship only the two ARM ABIs to keep the APK lean on phones/TVs.
         ndk {
@@ -134,25 +136,36 @@ android {
             debuggable false
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-release.pro'
             if (signingPropsFile.exists()) {
                 signingConfig signingConfigs.release
             }
         }
-        // VAPT testing build: identical to release (same code, same
-        // obfuscation, same package) except src/vapt/res/xml/
-        // network_security_config.xml also trusts user CAs, so
-        // testers can proxy HTTPS. Never ship it to users.
+        // VAPT testing build: same code/obfuscation as release
+        // except src/vapt/res/xml/network_security_config.xml
+        // also trusts user CAs, so testers can proxy HTTPS.
+        // B-03: distinct applicationId + DEBUG signing only,
+        // unconditionally — a leaked/shared vapt APK can never
+        // install as a genuine update over the release package
+        // (same package+signer) and then MITM via a user CA.
+        // Never ship it to users.
         vapt {
             initWith release
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-release.pro'
             matchingFallbacks = ['release']
-            // Installable without the release key (debug key); with
-            // the key present it is signed like release.
-            signingConfig signingPropsFile.exists() ? signingConfigs.release : signingConfigs.debug
+            applicationIdSuffix '.vapt'
+            signingConfig signingConfigs.debug
         }
         debug {
-            // Keep the debug APK installable on low-end devices; no minify.
-            minifyEnabled false
+            // Test variant: universal, size-shrunk like release
+            // (R8 + resource shrink) but debug-signed so it installs
+            // over previous test APKs. debuggable false is what lets
+            // R8 actually shrink; use release rules so the module
+            // contract / libVLC JNI keeps apply identically.
+            debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.debug
         }
     }

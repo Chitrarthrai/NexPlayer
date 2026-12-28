@@ -222,7 +222,7 @@ public class DetailsActivity extends ThemedActivity {
         try {
             parent.addView(part, parent.indexOfChild(info) + 1, lp);
         } catch (RuntimeException e) {
-            android.util.Log.w("NexModules", "media info part not added", e);
+            NexLog.survived("NexModules", "media info part not added", e);
         }
     }
 

@@ -30,21 +30,37 @@ public class MediaDetailsReaderTest {
     }
 
     @Test public void acceptsLocalAndSavedSmb() {
-        assertTrue(MediaDetailsReader.acceptable("/storage/emulated/0/Movies/a.mkv", SAVED));
-        assertTrue(MediaDetailsReader.acceptable("smb://nas/share/a.mkv", SAVED));
-        assertTrue(MediaDetailsReader.acceptable("smb://NAS./share/a.mkv", SAVED));
+        assertTrue(MediaDetailsReader.acceptable("/storage/emulated/0/Movies/a.mkv", SAVED, false));
+        assertTrue(MediaDetailsReader.acceptable("smb://nas/share/a.mkv", SAVED, false));
+        assertTrue(MediaDetailsReader.acceptable("smb://NAS./share/a.mkv", SAVED, false));
     }
 
     @Test public void refusesUnsavedAndForeignUris() {
-        assertFalse(MediaDetailsReader.acceptable("smb://other/share/a.mkv", SAVED));
-        assertFalse(MediaDetailsReader.acceptable("smb://u:p@nas/share/a.mkv", SAVED));
-        assertFalse(MediaDetailsReader.acceptable("smb://nas/share/a.mkv?x=1", SAVED));
-        assertFalse(MediaDetailsReader.acceptable("content://x/1", SAVED));
-        assertFalse(MediaDetailsReader.acceptable("http://h/a.mkv", SAVED));
-        assertFalse(MediaDetailsReader.acceptable("/storage/../data/x", SAVED));
-        assertFalse(MediaDetailsReader.acceptable("relative/a.mkv", SAVED));
-        assertFalse(MediaDetailsReader.acceptable("", SAVED));
-        assertFalse(MediaDetailsReader.acceptable(null, SAVED));
+        assertFalse(MediaDetailsReader.acceptable("smb://other/share/a.mkv", SAVED, false));
+        assertFalse(MediaDetailsReader.acceptable("smb://u:p@nas/share/a.mkv", SAVED, false));
+        assertFalse(MediaDetailsReader.acceptable("smb://nas/share/a.mkv?x=1", SAVED, false));
+        assertFalse(MediaDetailsReader.acceptable("content://x/1", SAVED, false));
+        assertFalse(MediaDetailsReader.acceptable("http://h/a.mkv", SAVED, false));
+        assertFalse(MediaDetailsReader.acceptable("/storage/../data/x", SAVED, false));
+        assertFalse(MediaDetailsReader.acceptable("relative/a.mkv", SAVED, false));
+        assertFalse(MediaDetailsReader.acceptable("", SAVED, false));
+        assertFalse(MediaDetailsReader.acceptable(null, SAVED, false));
+    }
+
+    /** Hidden-folder privacy (the Home/list gate) applies to module
+     *  detail reads too, local and SMB, encoded or not; with the
+     *  toggle off the same paths are readable as before. */
+    @Test public void hiddenPrivateRefusesDotPaths() {
+        assertFalse(MediaDetailsReader.acceptable(
+                "/storage/emulated/0/.hidden/a.mkv", SAVED, true));
+        assertFalse(MediaDetailsReader.acceptable(
+                "smb://nas/share/.hidden/a.mkv", SAVED, true));
+        assertFalse(MediaDetailsReader.acceptable(
+                "smb://nas/share/%2ehidden/a.mkv", SAVED, true));
+        assertTrue(MediaDetailsReader.acceptable(
+                "/storage/emulated/0/.hidden/a.mkv", SAVED, false));
+        assertTrue(MediaDetailsReader.acceptable(
+                "/storage/emulated/0/Movies/a.mkv", SAVED, true));
     }
 
     @Test public void videoTrackMapped() {

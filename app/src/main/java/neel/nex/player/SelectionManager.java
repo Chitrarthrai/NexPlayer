@@ -22,7 +22,7 @@ class SelectionManager  extends SelectionBatchDeleteChunk {
     SelectionManager(BrowserActivity activity) { super(activity); }
     boolean isSelectable(MediaItem item) {
         if (item == null || item.uri == null) return false;
-        // 7.1: a running profile only plays: no selection and no item
+        // 7.6: a running profile only plays: no selection and no item
         // menu (it asks here too), so no copy, move, rename or delete.
         if (ProfileLock.on()) return false;
         if (item.uri.startsWith("nexplayer://")) return false;

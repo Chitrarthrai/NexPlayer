@@ -333,11 +333,184 @@ public class NxPackageTest {
         assertRefused(zip(nx), "a present v2 signature must verify");
     }
 
+    /** Zip-bomb guard: caps are decided per entry before
+     *  decompression, so a small .nx cannot inflate entries
+     *  toward 64 MiB each and OOM the host. */
+    @Test public void entryCapsBoundDecompression() {
+        assertEquals(NxPackage.MAX_MANIFEST_BYTES,
+                NxPackage.entryCap("manifest.json", 0));
+        assertEquals(NxPackage.MAX_ICON_BYTES,
+                NxPackage.entryCap("icon.png", 0));
+        assertEquals(NxPackage.MAX_BANNER_BYTES,
+                NxPackage.entryCap("banner.png", 0));
+        assertEquals(NxPackage.MAX_KEY_OR_SIG_BYTES,
+                NxPackage.entryCap("signature.bin", 0));
+        assertEquals(NxPackage.MAX_KEY_OR_SIG_BYTES,
+                NxPackage.entryCap("signature-v2.bin", 0));
+        assertEquals(NxPackage.MAX_KEY_OR_SIG_BYTES,
+                NxPackage.entryCap("publickey.der", 0));
+        assertEquals(NxPackage.MAX_DEX_BYTES,
+                NxPackage.entryCap("classes.dex", 0));
+        assertEquals(32 * 1024 * 1024, NxPackage.MAX_UNPACKED_BYTES);
+        assertEquals(64 * 1024, NxPackage.MAX_MANIFEST_BYTES);
+        assertEquals(NxPackage.MAX_ASSET_BYTES,
+                NxPackage.entryCap("assets/a.png", 0));
+        assertEquals(1024, NxPackage.entryCap("assets/a.png",
+                NxPackage.MAX_ASSETS_TOTAL - 1024));
+        assertEquals(0, NxPackage.entryCap("assets/a.png",
+                NxPackage.MAX_ASSETS_TOTAL));
+        assertEquals(-1, NxPackage.entryCap("evil.dex", 0));
+        assertEquals(-1, NxPackage.entryCap("assets/../evil", 0));
+        assertEquals(-1, NxPackage.entryCap(null, 0));
+    }
+
+    @Test public void oversizeEntriesRefused() throws Exception {
+        Map<String, byte[]> icon = new LinkedHashMap<>();
+        icon.put("icon.png", new byte[NxPackage.MAX_ICON_BYTES + 1]);
+        assertRefused(zip(icon), "oversize icon must be refused");
+
+        Map<String, byte[]> manifest = new LinkedHashMap<>();
+        manifest.put("manifest.json",
+                new byte[NxPackage.MAX_MANIFEST_BYTES + 1]);
+        assertRefused(zip(manifest), "oversize manifest must be refused");
+
+        Map<String, byte[]> sig = new LinkedHashMap<>();
+        sig.put("signature.bin",
+                new byte[NxPackage.MAX_KEY_OR_SIG_BYTES + 1]);
+        assertRefused(zip(sig), "oversize signature must be refused");
+
+        Map<String, byte[]> unknown = new LinkedHashMap<>();
+        unknown.put("evil.bin", new byte[1024 * 1024]);
+        assertRefused(zip(unknown), "unexpected entry must be refused");
+
+        Map<String, byte[]> assets = new LinkedHashMap<>();
+        assets.put("assets/a.bin", new byte[NxPackage.MAX_ASSET_BYTES]);
+        assets.put("assets/b.bin", new byte[NxPackage.MAX_ASSET_BYTES]);
+        assets.put("assets/c.bin", new byte[1]);
+        assertRefused(zip(assets), "assets past the total must be refused");
+    }
+
+    @Test public void tooManyEntriesRefused() throws Exception {
+        Map<String, byte[]> many = new LinkedHashMap<>();
+        for (int i = 0; i <= NxPackage.MAX_ENTRIES; i++)
+            many.put("assets/a" + i + ".bin", new byte[1]);
+        assertRefused(zip(many), "entry-count flood must be refused");
+    }
+
     @Test public void v2RequiredButStrippedRefused() throws Exception {
         KeyPair kp = KeyPairGenerator.getInstance("RSA").generateKeyPair();
         Map<String, byte[]> e = entries(kp, manifest(",\"signing\":2"));
         Map<String, byte[]> nx = new LinkedHashMap<>(e);
         nx.put("signature.bin", signV1(kp, e)); // valid v1, v2 stripped
         assertRefused(zip(nx), "signing:2 without signature-v2.bin must be refused");
+    }
+
+    // ---- VAPT group A: parser differentials, consent caps, RSA ----
+
+    private static byte[] buildNxManifest(String manifest, KeyPair kp)
+            throws Exception {
+        byte[] m = manifest.getBytes(StandardCharsets.UTF_8);
+        byte[] dex = fakeDex();
+        Signature sig = Signature.getInstance("SHA256withRSA");
+        sig.initSign(kp.getPrivate());
+        sig.update(m); sig.update(dex);
+        Map<String, byte[]> e = new LinkedHashMap<>();
+        e.put("manifest.json", m);
+        e.put("classes.dex", dex);
+        e.put("publickey.der", kp.getPublic().getEncoded());
+        e.put("signature.bin", sig.sign());
+        return zip(e);
+    }
+
+    private static String manifestWith(String name, String extra) {
+        return "{\"id\":\"test.mod\",\"name\":\"" + name + "\","
+                + "\"version\":\"1.0\",\"versionCode\":1,\"contract\":1,"
+                + "\"entry\":\"test.mod.Entry\",\"author\":\"Tester\","
+                + "\"description\":\"d\",\"permissions\":[]" + extra + "}";
+    }
+
+    @Test public void duplicateManifestKeyRefused() throws Exception {
+        KeyPair kp = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+        assertRefused(buildNxManifest(
+                manifestWith("Test", ",\"permissions\":[\"smb-login\"]"), kp),
+                "duplicate permissions key must be refused");
+        assertRefused(buildNxManifest(
+                "{\"id\":\"test.mod\",\"id\":\"evil.mod\"}", kp),
+                "duplicate id key must be refused");
+    }
+
+    @Test public void fakePermissionsInsideDescriptionDoNotCount()
+            throws Exception {
+        KeyPair kp = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+        String manifest = "{\"id\":\"test.mod\",\"name\":\"Test\","
+                + "\"version\":\"1.0\",\"versionCode\":1,\"contract\":1,"
+                + "\"entry\":\"test.mod.Entry\",\"author\":\"Tester\","
+                + "\"description\":\"x \\\"permissions\\\":[\\\"smb-login\\\"]\","
+                + "\"permissions\":[]}";
+        NxPackage.Parsed p = NxPackage.parseAndVerify(
+                buildNxManifest(manifest, kp));
+        assertTrue(p.manifest.permissions.isEmpty());
+    }
+
+    @Test public void consentSpoofTextRefused() throws Exception {
+        KeyPair kp = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+        // Escaped newline in the name (fake verdict line).
+        assertRefused(buildNxManifest(
+                manifestWith("Vault\\nOfficial module", ""), kp),
+                "newline in name must be refused");
+        // Bidi override in the name.
+        assertRefused(buildNxManifest(
+                manifestWith("Vault\\u202Etxt", ""), kp),
+                "bidi control in name must be refused");
+        // Over-long name / description.
+        StringBuilder longName = new StringBuilder();
+        for (int i = 0; i < 65; i++) longName.append('A');
+        assertRefused(buildNxManifest(
+                manifestWith(longName.toString(), ""), kp),
+                "name over 64 chars must be refused");
+        // Raw control character inside a JSON string: not JSON.
+        assertRefused(buildNxManifest(
+                manifestWith("Va\nult", ""), kp),
+                "raw newline in a JSON string must be refused");
+    }
+
+    @Test public void unknownAndDuplicatePermissionsRefused()
+            throws Exception {
+        KeyPair kp = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+        String base = manifestWith("Test", "");
+        assertRefused(buildNxManifest(base.replace(
+                "\"permissions\":[]", "\"permissions\":[\"root-access\"]"), kp),
+                "unknown permission must be refused");
+        assertRefused(buildNxManifest(base.replace(
+                "\"permissions\":[]",
+                "\"permissions\":[\"biometric\",\"biometric\"]"), kp),
+                "duplicate permission must be refused");
+    }
+
+    @Test public void weakRsaKeysRefused() throws Exception {
+        KeyPairGenerator small = KeyPairGenerator.getInstance("RSA");
+        small.initialize(1024);
+        assertRefused(buildNxManifest(manifestWith("Test", ""),
+                small.generateKeyPair()),
+                "1024-bit author key must be refused");
+        KeyPairGenerator lowExp = KeyPairGenerator.getInstance("RSA");
+        lowExp.initialize(new java.security.spec.RSAKeyGenParameterSpec(
+                2048, java.math.BigInteger.valueOf(3)));
+        assertRefused(buildNxManifest(manifestWith("Test", ""),
+                lowExp.generateKeyPair()),
+                "e=3 author key must be refused");
+    }
+
+    @Test public void versionCodeZeroAndFloatRefused() throws Exception {
+        KeyPair kp = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+        assertRefused(buildNxManifest(manifestWith("Test", "")
+                .replace("\"versionCode\":1", "\"versionCode\":0"), kp),
+                "versionCode 0 must be refused");
+        assertRefused(buildNxManifest(manifestWith("Test", "")
+                .replace("\"versionCode\":1", "\"versionCode\":1.5"), kp),
+                "fractional versionCode must be refused");
+        assertRefused(buildNxManifest(manifestWith("Test", "")
+                .replace("\"versionCode\":1", "\"versionCode\":-2"), kp),
+                "negative versionCode must be refused");
     }
 }

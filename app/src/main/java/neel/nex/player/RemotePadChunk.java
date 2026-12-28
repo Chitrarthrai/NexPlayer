@@ -1,0 +1,546 @@
+package neel.nex.player;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.Context;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.TextView;
+
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsAnimationCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+
+/**
+ * Remote page 2: the full-page remote. Top X (close), theme-
+ * accent device pill (TV name + dropdown: Select device /
+ * Disconnect / Swipe control / D-pad control with a check on
+ * the active style), power top-right, Open-keyboard pill, big
+ * circular D-pad or swipe pad, Back/Home/Apps row (Apps opens
+ * the frosted app panel, RemoteAppsChunk), mute/vol-/vol+
+ * row. Every control routes
+ * through the controller; when disconnected the status line
+ * says so and a press kicks a reconnect instead of pretending.
+ */
+final class RemotePadChunk {
+
+    interface Host {
+        RemoteUiChunk.Controller controller();
+        /** Back to the TV list (pill fades in, session closes). */
+        void closeRemote();
+    }
+
+    private final Activity a;
+    private final Host host;
+    private final TextView deviceName;
+    private final TextView status;
+    private final View dpad;
+    private final View touchpadWrap;
+    private final View muteBtn;
+    private final RemoteAppsChunk appsChunk;
+    private RemoteStoreChunk.Tv tv;
+    private int mode;
+
+    private final View typingPage;
+    private final EditText keyboardInput;
+    private final RemoteDpadView dpadView;
+    private final RemoteTouchpadView touchView;
+    private boolean typingOpen;
+    private String keyboardText = "";
+    private long lastLocalEditAt;
+    private boolean applyingRemoteText;
+    private boolean passwordMasked;
+
+    RemotePadChunk(Activity activity, Host host) {
+        this.a = activity;
+        this.host = host;
+        deviceName = a.findViewById(R.id.remoteDeviceName);
+        status = a.findViewById(R.id.remoteStatus);
+        dpad = a.findViewById(R.id.remoteDpad);
+        touchpadWrap = a.findViewById(R.id.remoteTouchpadWrap);
+        muteBtn = a.findViewById(R.id.remoteMute);
+        applyRemoteAssets();
+        mode = RemoteStoreChunk.mode(a);
+        applyMode();
+
+        RemoteDpadView pad = (RemoteDpadView) dpad;
+        dpadView = pad;
+        pad.setOnKeyListener((keyCode, direction) ->
+                host.controller().sendKey(keyCode, direction));
+        RemoteTouchpadView touch =
+                a.findViewById(R.id.remoteTouchpad);
+        touchView = touch;
+        touch.setOnKeyListener((keyCode, direction) ->
+                host.controller().sendKey(keyCode, direction));
+
+        a.findViewById(R.id.remoteClose).setOnClickListener(
+                v -> host.closeRemote());
+        a.findViewById(R.id.remoteDevicePill).setOnClickListener(
+                v -> showDeviceMenu());
+        keyButton(R.id.remotePower, RemoteUiChunk.KEY_POWER);
+        keyButton(R.id.remoteBack, RemoteUiChunk.KEY_BACK);
+        keyButton(R.id.remoteHome, RemoteUiChunk.KEY_HOME);
+        keyButton(R.id.remoteMute, RemoteUiChunk.KEY_MUTE);
+        keyButton(R.id.remoteVolDown, RemoteUiChunk.KEY_VOLUME_DOWN);
+        keyButton(R.id.remoteVolUp, RemoteUiChunk.KEY_VOLUME_UP);
+        a.findViewById(R.id.remoteKeyboardBtn).setOnClickListener(
+                v -> openKeyboard());
+        typingPage = a.findViewById(R.id.remoteTypingPage);
+        keyboardInput = a.findViewById(R.id.remoteKeyboardInput);
+        // Typed-text hygiene (VAPT M5): never saved into view
+        // state (process-death restore), no personalized
+        // learning, private/incognito IME where supported, and
+        // capped at the same length the session enforces.
+        keyboardInput.setSaveEnabled(false);
+        keyboardInput.setPrivateImeOptions("nm");
+        keyboardInput.setImeOptions(keyboardInput.getImeOptions()
+                | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        keyboardInput.setFilters(new InputFilter[]{
+                new InputFilter.LengthFilter(
+                        RemotePbChunk.MAX_TEXT_CHARS)});
+        keyboardInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,
+                    int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s,
+                    int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (applyingRemoteText || !typingOpen) return;
+                String now = s.toString();
+                lastLocalEditAt = System.currentTimeMillis();
+                mirrorEdit(keyboardText, now);
+                keyboardText = now;
+            }
+        });
+        keyboardInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                confirmKeyboard();
+                return true;
+            }
+            return false;
+        });
+        a.findViewById(R.id.remoteKeyboardDone)
+                .setOnClickListener(v -> confirmKeyboard());
+        followKeyboard(typingPage);
+        appsChunk = new RemoteAppsChunk(a, pkg -> {
+            boolean sent = host.controller().launchApp(pkg);
+            if (!sent) {
+                setStatus(RemoteUiChunk.STATE_DISCONNECTED, null);
+            }
+            return sent;
+        });
+    }
+
+    boolean appsOpen() { return appsChunk.isOpen(); }
+
+    void closeApps() { appsChunk.close(); }
+
+    /**
+     * Stadium/pad/circle assets ship in light, dark and Dimm
+     * sets, FLAT solid fills (no gradient, no glossy depth).
+     * The layout defaults to the light set; pick the set
+     * matching the resolved page background: near-black = dark,
+     * warm ivory = Dimm (ivory r-b is exactly 12, so the
+     * warm test is >= 8 — the old > 12 missed Dimm entirely
+     * and loaded the light set on ivory), else light. Module themes land
+     * in whichever set their background resembles.
+     */
+    private void applyRemoteAssets() {
+        int bg = Themes.color(a, R.attr.nexBg);
+        int r = (bg >> 16) & 0xFF, g = (bg >> 8) & 0xFF, b = bg & 0xFF;
+        int lum = (r * 299 + g * 587 + b * 114) / 1000;
+        int circle, btn54, btn77, padBg;
+        if (lum < 90) {
+            circle = R.drawable.remote_circlebtn_dark;
+            btn54 = R.drawable.remote_btn54_dark;
+            btn77 = R.drawable.remote_btn77_dark;
+            padBg = R.drawable.remote_pad_dark;
+        } else if (r - b >= 8) {
+            circle = R.drawable.remote_circlebtn_dimm;
+            btn54 = R.drawable.remote_btn54_dimm;
+            btn77 = R.drawable.remote_btn77_dimm;
+            padBg = R.drawable.remote_pad_dimm;
+        } else {
+            circle = R.drawable.remote_circlebtn_light;
+            btn54 = R.drawable.remote_btn54_light;
+            btn77 = R.drawable.remote_btn77_light;
+            padBg = R.drawable.remote_pad_light;
+        }
+        a.findViewById(R.id.remoteClose).setBackgroundResource(circle);
+        a.findViewById(R.id.remotePower).setBackgroundResource(circle);
+        a.findViewById(R.id.remoteBack).setBackgroundResource(btn77);
+        a.findViewById(R.id.remoteHome).setBackgroundResource(btn77);
+        a.findViewById(R.id.remoteApps).setBackgroundResource(btn77);
+        a.findViewById(R.id.remoteAppsClose)
+                .setBackgroundResource(circle);
+        a.findViewById(R.id.remoteMute).setBackgroundResource(btn54);
+        a.findViewById(R.id.remoteVolDown).setBackgroundResource(btn54);
+        a.findViewById(R.id.remoteVolUp).setBackgroundResource(btn54);
+        a.findViewById(R.id.remoteTouchpad)
+                .setBackgroundResource(padBg);
+        // Background swaps can overwrite view padding with the
+        // drawable's content padding, crushing the icons tiny
+        // (power glyph did this). Re-apply the layout's icon
+        // padding in dp so glyphs stay properly scaled.
+        float d = a.getResources().getDisplayMetrics().density;
+        pad(R.id.remoteClose, d, 11, 11);
+        pad(R.id.remotePower, d, 11, 11);
+        pad(R.id.remoteBack, d, 30, 29);
+        pad(R.id.remoteHome, d, 54, 29);
+        pad(R.id.remoteApps, d, 29, 28);
+        pad(R.id.remoteAppsClose, d, 11, 11);
+        pad(R.id.remoteMute, d, 18, 18);
+        pad(R.id.remoteVolDown, d, 18, 18);
+        pad(R.id.remoteVolUp, d, 18, 18);
+    }
+
+    private void pad(int id, float density, int dpX, int dpY) {
+        int x = Math.round(dpX * density);
+        int y = Math.round(dpY * density);
+        a.findViewById(id).setPadding(x, y, x, y);
+    }
+
+    private void keyButton(int id, final int keyCode) {
+        a.findViewById(id).setOnClickListener(v ->
+                host.controller().sendKey(keyCode, RemoteUiChunk.DIR_SHORT));
+    }
+
+    /** Page opened for this TV; connection starts via the host. */
+    void open(RemoteStoreChunk.Tv tv) {
+        appsChunk.closeInstant();
+        stopPadRepeats();
+        clearTypedText();
+        this.tv = tv;
+        deviceName.setText(tv.label());
+        mode = RemoteStoreChunk.mode(a);
+        applyMode();
+        setStatus(RemoteUiChunk.STATE_CONNECTING, null);
+    }
+
+    RemoteStoreChunk.Tv currentTv() { return tv; }
+
+    /** Saved TV proven at a new address: follow it. */
+    void onTvAddressChanged(RemoteStoreChunk.Tv updated) {
+        if (tv != null && updated != null) tv = updated;
+    }
+
+    void setStatus(int state, String message) {
+        if (state == RemoteUiChunk.STATE_DISCONNECTED) {
+            // Disconnect: typed text (possibly a password) does
+            // not linger on screen or in memory (VAPT M5). The
+            // typing page closes with it; a reconnect plus the
+            // TV's keyboard request reopens it fresh.
+            closeKeyboard();
+            clearTypedText();
+        }
+        switch (state) {
+            case RemoteUiChunk.STATE_CONNECTED:
+                status.setText(R.string.remote_connected);
+                break;
+            case RemoteUiChunk.STATE_CONNECTING:
+                // A note here is real state ("Waking…"), not
+                // decoration: show it over the generic text.
+                if (message != null) status.setText(message);
+                else status.setText(R.string.remote_connecting);
+                break;
+            default:
+                status.setText(message != null ? message
+                        : a.getString(R.string.remote_not_connected));
+                break;
+        }
+    }
+
+    /** Real muted state from the TV dims the mute button. */
+    void onVolume(int level, int max, boolean muted) {
+        muteBtn.setAlpha(muted ? 0.45f : 1f);
+    }
+
+    private void applyMode() {
+        // Mode switch (VAPT L11): a held repeat/long-OK must
+        // not survive into the other control style — the old
+        // view only goes GONE, it is never detached.
+        stopPadRepeats();
+        boolean swipe = mode == RemoteStoreChunk.MODE_SWIPE;
+        dpad.setVisibility(swipe ? View.GONE : View.VISIBLE);
+        touchpadWrap.setVisibility(swipe ? View.VISIBLE : View.GONE);
+    }
+
+    private void stopPadRepeats() {
+        if (dpadView != null) dpadView.stopRepeatAndRelease();
+        if (touchView != null) touchView.stopRepeatAndRelease();
+    }
+
+    private void setMode(int newMode) {
+        mode = newMode;
+        RemoteStoreChunk.setMode(a, newMode);
+        applyMode();
+    }
+
+    // ---- device pill menu --------------------------------------
+
+    private void showDeviceMenu() {
+        final Dialog d = new Dialog(a, R.style.NexSheet);
+        View root = LayoutInflater.from(d.getContext())
+                .inflate(R.layout.sheet_remote_device, null);
+        d.setContentView(root);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+        }
+        ((TextView) root.findViewById(R.id.remoteMenuTitle))
+                .setText(tv == null ? "" : tv.label());
+        root.findViewById(R.id.remoteMenuSwipeCheck).setVisibility(
+                mode == RemoteStoreChunk.MODE_SWIPE
+                        ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.remoteMenuDpadCheck).setVisibility(
+                mode == RemoteStoreChunk.MODE_DPAD
+                        ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.remoteMenuSelect).setOnClickListener(v -> {
+            d.dismiss();
+            host.closeRemote();
+        });
+        root.findViewById(R.id.remoteMenuDisconnect)
+                .setOnClickListener(v -> {
+                    d.dismiss();
+                    host.closeRemote();
+                });
+        root.findViewById(R.id.remoteMenuSwipe).setOnClickListener(v -> {
+            setMode(RemoteStoreChunk.MODE_SWIPE);
+            d.dismiss();
+        });
+        root.findViewById(R.id.remoteMenuDpad).setOnClickListener(v -> {
+            setMode(RemoteStoreChunk.MODE_DPAD);
+            d.dismiss();
+        });
+        d.show();
+    }
+
+    // ---- keyboard ----------------------------------------------
+
+    /**
+     * TV asked for keyboard input, or the pill was tapped: the
+     * in-page typing page swaps in (header stays, pad + bottom
+     * rows swap out, like the Google TV remote) and the soft
+     * keyboard auto-pops. Done sits bottom-right and rides just
+     * above the keyboard; dismissing the keyboard by hand keeps
+     * the page, Done gliding down with it. Done/Back returns to
+     * the pad. (The old dialog version rendered as a floating
+     * white box mid-screen — deleted.)
+     */
+    void openKeyboard() {
+        appsChunk.closeInstant();
+        stopPadRepeats();
+        if (typingOpen) { showKeyboard(); return; }
+        typingOpen = true;
+        clearTypedText();
+        setTypingVisibility(true);
+        showKeyboard();
+    }
+
+    /**
+     * Wipes the typing field and its mirror state, and drops
+     * password masking back to plain until the TV's next field
+     * report says otherwise (VAPT M5). Called on close, Done,
+     * disconnect, page close and TV switch.
+     */
+    private void clearTypedText() {
+        applyingRemoteText = true;
+        keyboardText = "";
+        lastLocalEditAt = 0L;
+        if (keyboardInput != null) {
+            keyboardInput.setText("");
+            setPasswordMasked(false);
+        }
+        applyingRemoteText = false;
+    }
+
+    private void setPasswordMasked(boolean masked) {
+        if (passwordMasked == masked) return;
+        passwordMasked = masked;
+        int selection = keyboardInput.getSelectionStart();
+        keyboardInput.setInputType(masked
+                ? InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_VARIATION_NORMAL);
+        int len = keyboardInput.getText().length();
+        keyboardInput.setSelection(
+                Math.max(0, Math.min(selection, len)));
+    }
+
+    boolean typingOpen() { return typingOpen; }
+
+    /** Done: Enter on the TV, then back to the pad. */
+    private void confirmKeyboard() {
+        if (!typingOpen) return;
+        host.controller().sendKey(RemoteUiChunk.KEY_ENTER,
+                RemoteUiChunk.DIR_SHORT);
+        closeKeyboard();
+    }
+
+    /** Back / close: back to the pad, keyboard down, no Enter.
+     *  Typed text is cleared either way (VAPT M5). */
+    void closeKeyboard() {
+        clearTypedText();
+        if (!typingOpen) return;
+        typingOpen = false;
+        setTypingVisibility(false);
+        hideKeyboard();
+    }
+
+    private void setTypingVisibility(boolean typing) {
+        int padVis = typing ? View.GONE : View.VISIBLE;
+        a.findViewById(R.id.remoteStatus).setVisibility(padVis);
+        a.findViewById(R.id.remoteKeyboardBtn).setVisibility(padVis);
+        a.findViewById(R.id.remotePadArea).setVisibility(padVis);
+        a.findViewById(R.id.remoteBackRow).setVisibility(padVis);
+        a.findViewById(R.id.remoteVolRow).setVisibility(padVis);
+        typingPage.setVisibility(typing ? View.VISIBLE : View.GONE);
+        // The pad page's 40dp bottom clearance is for the volume
+        // row; the typing page manages its own bottom (Done rides
+        // the IME inset), so drop it while typing.
+        View pagePad = a.findViewById(R.id.remotePagePad);
+        float d = a.getResources().getDisplayMetrics().density;
+        pagePad.setPadding(pagePad.getPaddingLeft(),
+                pagePad.getPaddingTop(), pagePad.getPaddingRight(),
+                typing ? 0 : Math.round(40 * d));
+        if (!typing) typingPage.setPadding(0, 0, 0, 0);
+    }
+
+    private void showKeyboard() {
+        keyboardInput.requestFocus();
+        // Auto-pop: insets controller first (reliable modern
+        // route), IMM fallback, after the page is laid out.
+        typingPage.post(() -> {
+            if (!typingOpen) return;
+            keyboardInput.requestFocus();
+            WindowInsetsControllerCompat ctl =
+                    ViewCompat.getWindowInsetsController(typingPage);
+            if (ctl != null) ctl.show(WindowInsetsCompat.Type.ime());
+            InputMethodManager imm = (InputMethodManager)
+                    a.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(keyboardInput,
+                        InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+    }
+
+    private void hideKeyboard() {
+        WindowInsetsControllerCompat ctl =
+                ViewCompat.getWindowInsetsController(typingPage);
+        if (ctl != null) ctl.hide(WindowInsetsCompat.Type.ime());
+        InputMethodManager imm = (InputMethodManager)
+                a.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(
+                    keyboardInput.getWindowToken(), 0);
+        }
+    }
+
+    /**
+     * Done rides the keyboard: typing-page bottom padding puts
+     * Done (16dp margin) 12dp above the keyboard top, or above
+     * the gesture/nav bar when the keyboard is down, driven
+     * per-frame by the IME insets animation so the motion is the
+     * keyboard's own, slick in both directions. The activity
+     * window is adjustNothing, so nothing else resizes under it.
+     */
+    private void followKeyboard(final View root) {
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            applyKeyboardInset(root, insets);
+            return insets;
+        });
+        ViewCompat.setWindowInsetsAnimationCallback(root,
+                new WindowInsetsAnimationCompat.Callback(
+                        WindowInsetsAnimationCompat.Callback
+                                .DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                    @Override public WindowInsetsCompat onProgress(
+                            WindowInsetsCompat insets,
+                            java.util.List<
+                                    WindowInsetsAnimationCompat> running) {
+                        applyKeyboardInset(root, insets);
+                        return insets;
+                    }
+                });
+    }
+
+    private void applyKeyboardInset(View root,
+            WindowInsetsCompat insets) {
+        if (!typingOpen) return;
+        Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+        Insets bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars());
+        float d = a.getResources().getDisplayMetrics().density;
+        // Done bottom should sit 12dp above keyboard/nav top;
+        // Done carries a 16dp bottom margin inside the page.
+        int bottom = Math.max(0, Math.max(ime.bottom, bars.bottom)
+                + Math.round(12 * d) - Math.round(16 * d));
+        if (root.getPaddingBottom() != bottom) {
+            root.setPadding(root.getPaddingLeft(),
+                    root.getPaddingTop(), root.getPaddingRight(),
+                    bottom);
+        }
+    }
+
+    /**
+     * Local typing mirrors to the TV field live: common-prefix
+     * diff, DEL keys for what was removed, IME text for what
+     * was inserted.
+     */
+    private void mirrorEdit(String oldText, String newText) {
+        newText = RemotePbChunk.capText(newText);
+        int prefix = 0;
+        int max = Math.min(oldText.length(), newText.length());
+        while (prefix < max
+                && oldText.charAt(prefix) == newText.charAt(prefix)) {
+            prefix++;
+        }
+        for (int i = prefix; i < oldText.length(); i++) {
+            host.controller().sendKey(RemoteUiChunk.KEY_DEL,
+                    RemoteUiChunk.DIR_SHORT);
+        }
+        if (newText.length() > prefix) {
+            host.controller().sendText(newText.substring(prefix));
+        }
+    }
+
+    /** TV field text echo; local typing wins for a beat. The
+     *  password hint applies even while local typing wins, so
+     *  masking is never delayed by the echo guard. */
+    void onImeText(String text, boolean passwordLikely) {
+        if (!typingOpen) {
+            return;
+        }
+        setPasswordMasked(passwordLikely);
+        text = RemotePbChunk.capText(text);
+        if (System.currentTimeMillis() - lastLocalEditAt < 800L) return;
+        if (text.equals(keyboardText)) return;
+        applyingRemoteText = true;
+        keyboardText = text;
+        keyboardInput.setText(text);
+        keyboardInput.setSelection(text.length());
+        applyingRemoteText = false;
+    }
+
+    void closeAll() {
+        appsChunk.closeInstant();
+        stopPadRepeats();
+        closeKeyboard();
+        clearTypedText();
+    }
+}

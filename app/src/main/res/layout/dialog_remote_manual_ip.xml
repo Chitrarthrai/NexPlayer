@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Manual TV address entry (discovery fallback). Private LAN
+     addresses only — validated before pairing starts. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/remote_dialog_bg"
+    android:paddingStart="24dp" android:paddingEnd="24dp"
+    android:paddingTop="24dp" android:paddingBottom="16dp">
+    <TextView android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/remote_manual_ip_title"
+        android:textSize="20sp" android:fontFamily="sans-serif-medium"
+        android:textColor="?attr/nexText"/>
+    <EditText android:id="@+id/remoteManualIpInput"
+        android:layout_width="match_parent" android:layout_height="52dp"
+        android:layout_marginTop="18dp"
+        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:background="@drawable/input_bg"
+        android:hint="@string/remote_manual_ip_hint"
+        android:textSize="16sp" android:textColor="?attr/nexText"
+        android:textColorHint="?attr/nexText2"
+        android:inputType="numberDecimal"
+        android:imeOptions="actionDone" android:maxLines="1"/>
+    <TextView android:id="@+id/remoteManualIpError"
+        style="@style/NexText.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp" android:visibility="gone"/>
+    <LinearLayout android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:orientation="horizontal" android:gravity="end">
+        <TextView android:id="@+id/remoteManualIpCancel"
+            android:layout_width="wrap_content" android:layout_height="48dp"
+            android:paddingStart="20dp" android:paddingEnd="20dp"
+            android:gravity="center" android:text="@string/remote_cancel"
+            android:textSize="15sp" android:textStyle="bold"
+            android:textColor="?attr/nexText"
+            android:background="@drawable/btn_muted"
+            android:clickable="true" android:focusable="true"/>
+        <TextView android:id="@+id/remoteManualIpGo"
+            android:layout_width="wrap_content" android:layout_height="48dp"
+            android:layout_marginStart="12dp"
+            android:paddingStart="28dp" android:paddingEnd="28dp"
+            android:gravity="center" android:text="@string/remote_continue"
+            android:textSize="15sp" android:textStyle="bold"
+            android:textColor="?attr/nexOnAccent"
+            android:background="@drawable/btn_primary"
+            android:clickable="true" android:focusable="true"/>
+    </LinearLayout>
+</LinearLayout>

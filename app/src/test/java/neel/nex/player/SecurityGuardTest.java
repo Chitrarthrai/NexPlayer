@@ -21,7 +21,69 @@ public class SecurityGuardTest {
         File f = new File(path);
         if (!f.isFile()) f = new File("app/" + path);
         return new String(Files.readAllBytes(f.toPath()),
-                StandardCharsets.UTF_8);
+                StandardCharsets.UTF_8).replace("\r\n", "\n");
+    }
+
+    /** M18/C5: main FileProvider narrow; broad share paths only on
+     *  the share provider; share skips symlinks, grants via
+     *  ClipData, previous grants revoked. */
+    @Test public void fileProviderSplitAndShareGrants() throws Exception {
+        String main = read("src/main/res/xml/file_paths.xml");
+        assertFalse(main.contains("<external-path"));
+        assertFalse(main.contains("<root-path"));
+        assertTrue(main.contains("apk-install"));
+        assertTrue(main.contains("updates"));
+        String share = read("src/main/res/xml/share_paths.xml");
+        assertTrue(share.contains("<external-path"));
+        assertTrue(share.contains("<root-path"));
+        String manifest = read("src/main/AndroidManifest.xml");
+        assertTrue(manifest.contains("${applicationId}.fileprovider.share"));
+        assertTrue(manifest.contains("@xml/share_paths"));
+        String menu = read("src/main/java/neel/nex/player/ItemMenu.java");
+        assertTrue(menu.contains("SHARE_PROVIDER_AUTHORITY"));
+        assertTrue(menu.contains("isSymbolicLink"));
+        assertTrue(menu.contains("setClipData"));
+        assertTrue(menu.contains("revokeUriPermission"));
+        String about = read("src/main/java/neel/nex/player/AboutActivity.java");
+        assertTrue(about.contains("setClipData"));
+        assertTrue(about.contains("revokeUriPermission"));
+    }
+
+    /** M19/B-09: APK cap/space/signer-note pure helpers + the
+     *  cancel/identity wiring in source. */
+    @Test public void apkCapSpaceAndSignerNote() throws Exception {
+        assertTrue(ApkInstaller.apkSizeAllowed(0));
+        assertTrue(ApkInstaller.apkSizeAllowed(ApkInstaller.MAX_APK_BYTES));
+        assertFalse(ApkInstaller.apkSizeAllowed(ApkInstaller.MAX_APK_BYTES + 1));
+        assertTrue(ApkInstaller.spaceOk(0, 100_000_000L, true)); // unknown: cap bounds
+        assertFalse(ApkInstaller.spaceOk(50_000_000L, 100_000_000L, false));
+        assertFalse(ApkInstaller.spaceOk(150_000_000L, 100_000_000L, true));
+        assertTrue(ApkInstaller.spaceOk(300_000_000L, 100_000_000L, true));
+        assertTrue(ApkInstaller.signerNote(true, true, true).contains("same key"));
+        assertTrue(ApkInstaller.signerNote(true, true, false).contains("DIFFERENT"));
+        assertTrue(ApkInstaller.signerNote(false, false, false).contains("New app"));
+        String src = read("src/main/java/neel/nex/player/ApkInstaller.java");
+        assertTrue(src.contains("setCancelable(true)"));
+        assertTrue(src.contains("download cancelled"));
+        assertTrue(src.contains("got > MAX_APK_BYTES"));
+        assertTrue(src.contains("identityText(activity, info, staging)"));
+        assertTrue(src.contains("Install this APK?"));
+        // Public copy only after the identity confirm.
+        assertTrue(src.indexOf("Install this APK?")
+                < src.indexOf("publishToDownloads(activity, fStaging)"));
+    }
+
+    /** Host version monotonicity: same-signer downgrade/equal
+     *  refused in verifyUpdateApk, strictly newer passes. */
+    @Test public void updateVersionMonotonicity() throws Exception {
+        assertEquals(null, SecUtil.versionRefusal(128, 127));
+        assertTrue(SecUtil.versionRefusal(127, 127).contains("not newer"));
+        assertTrue(SecUtil.versionRefusal(126, 127).contains("not newer"));
+        String sec = read("src/main/java/neel/nex/player/SecUtil.java");
+        String body = sec.substring(sec.indexOf("static String verifyUpdateApk"));
+        body = body.substring(0, body.indexOf("\n    /** Monotonicity"));
+        assertTrue(body.contains("versionRefusal("));
+        assertTrue(body.contains("certHashes(archive)"));
     }
 
     @Test public void h1NoArgClientDoesNotForceSmb1() throws Exception {
@@ -135,6 +197,48 @@ public class SecurityGuardTest {
         assertTrue(out.contains("[redacted]@nas.example:445/share"));
     }
 
+    @Test public void redactionSpaceJsonMediaOptionAndLiteralAt() {
+        // Password with spaces: consumed to end of line.
+        String a = SecUtil.redact("login password: fake pass phrase here");
+        assertFalse(a.contains("fake"));
+        assertFalse(a.contains("phrase"));
+        // Per-media option form libVLC prints.
+        String b = SecUtil.redact("opts :smb-user=fakeuser :smb-pwd=fakepass end");
+        assertFalse(b.contains("fakeuser"));
+        assertFalse(b.contains("fakepass"));
+        // JSON pairs, quoted key and spaced value.
+        String c = SecUtil.redact(
+                "{\"host\":\"nas\",\"password\":\"fake pass\",\"smb-user\": \"fakeuser\"}");
+        assertFalse(c.contains("fake pass"));
+        assertFalse(c.contains("fakeuser"));
+        assertTrue(c.contains("\"host\":\"nas\""));
+        // Literal '@' inside the password: no fragment leaks.
+        String d = SecUtil.redact("smb://fakeuser:fake@pass@nas/share/f.mkv");
+        assertFalse(d.contains("fakeuser"));
+        assertFalse(d.contains("fake@pass"));
+        assertTrue(d.contains("smb://[redacted]@nas/share/f.mkv"));
+        String e = SecUtil.redact("location='fakeuser:fake@pass@nas/share/f.mkv'");
+        assertFalse(e.contains("fake@pass"));
+    }
+
+    @Test public void fileOpsReservedAndByteLength() {
+        assertTrue(FileOps.isReservedName("CON"));
+        assertTrue(FileOps.isReservedName("con.txt"));
+        assertTrue(FileOps.isReservedName("COM1.mkv"));
+        assertTrue(FileOps.isReservedName("lpt9"));
+        assertFalse(FileOps.isReservedName("COM10.mkv"));
+        assertFalse(FileOps.isReservedName("Console.mkv"));
+        assertTrue(FileOps.validateName("CON.mkv", true) != null);
+        // Locally a reserved name is legal and stays allowed.
+        assertEquals(null, FileOps.validateName("CON.mkv", false));
+        // 100 three-byte chars = 300 bytes > 255 component limit,
+        // though length() is only 100.
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 100; i++) sb.append('\u09ac');
+        assertTrue(FileOps.validateName(sb.toString(), false) != null);
+        assertEquals(null, FileOps.validateName("Movie (2024).mkv", true));
+    }
+
     @Test public void bidiRejectedAndSanitized() {
         assertTrue(SecUtil.hasBidiControls("movie\u202Emkv.exe"));
         assertEquals("moviemkv.exe",
@@ -235,10 +339,11 @@ public class SecurityGuardTest {
         // Unsigned fast path: SMB 2.1 only + signing off.
         assertTrue(smbj.contains("CONFIG_UNSIGNED"));
         assertTrue(smbj.contains(".withSigningEnabled(false)"));
-        // Unsigned retry in Sign On only on negotiation failure,
-        // and the log lines state mode + dialect + signing.
-        assertTrue(smbj.contains("catch (NegotiationFailed"));
-        assertTrue(smbj.contains("UNSIGNED-fallback"));
+        // M6/A2: Sign On is fail-closed — no unsigned retry,
+        // WORKGROUP only on a proven logon failure; log lines
+        // state mode + dialect + signing.
+        assertFalse(smbj.contains("retrying UNSIGNED"));
+        assertTrue(smbj.contains("isProvenLogonFailure"));
         assertTrue(smbj.contains("\"smbj connect mode=\""));
         assertTrue(smbj.contains("signing=\" + c.signingLabel()"));
     }
@@ -390,6 +495,93 @@ public class SecurityGuardTest {
         assertTrue(video.contains(gate));
         String audio = read("src/main/java/neel/nex/player/AudioEngineChunk.java");
         assertTrue(audio.contains(gate));
+    }
+
+    @Test public void saveServerDoesNotRecordNetworkIdentity() throws Exception {
+        // Saving a login must not trust the current network.
+        // Record-on-proof: user taps only ARM the record; it is
+        // written when an armed listing succeeds with a login.
+        // An automatic resume re-listing was never armed, so its
+        // success records nothing; a failed listing disarms.
+        String prefs = read(
+                "src/main/java/neel/nex/player/PrefsServersChunk.java");
+        assertFalse(prefs.contains("recordNetworkIdentity"));
+        assertFalse(prefs.contains("armIdentityRecord"));
+        String signIn = read(
+                "src/main/java/neel/nex/player/BrowserSignInChunk.java");
+        assertFalse(signIn.contains("recordNetworkIdentity"));
+        assertTrue(signIn.contains("recordIdentityIfArmed"));
+        assertTrue(signIn.contains("disarmIdentityRecord"));
+        for (String tapSite : new String[]{
+                "src/main/java/neel/nex/player/SmbSetupCredsChunk.java",
+                "src/main/java/neel/nex/player/HomeContinueChunk.java",
+                "src/main/java/neel/nex/player/HomeOpenChunk.java"}) {
+            String src = read(tapSite);
+            assertTrue(tapSite, src.contains("armIdentityRecord"));
+            assertFalse(tapSite, src.contains("recordNetworkIdentity"));
+        }
+    }
+
+    @Test public void moduleCredsGatedByHomeNetwork() throws Exception {
+        // Module credential paths obey the same home-network gate
+        // as Home Continue: a module read / smb-login handout is
+        // automatic credential use, never on a foreign network.
+        String details = read(
+                "src/main/java/neel/nex/player/MediaDetailsReader.java");
+        int gate = details.indexOf("SecUtil.trustedForAutoAuth(");
+        int creds = details.indexOf("prefs.credsFor(");
+        assertTrue(gate >= 0 && creds > gate);
+        String bridge = read("src/main/java/neel/nex/player/HostBridge.java");
+        String body = bridge.substring(
+                bridge.indexOf("public SmbLogin smbLogin("));
+        int bGate = body.indexOf("SecUtil.trustedForAutoAuth(context, host)");
+        int bCreds = body.indexOf("credsFor(host)");
+        assertTrue(bGate >= 0 && bCreds > bGate);
+    }
+
+    @Test public void legacyPasswordUriRetryOnlyBeforePlaying()
+            throws Exception {
+        // The password-in-URI fallback is for a start-up failure
+        // only: never after Playing, and never when the play URI
+        // carries no userinfo to fall back to.
+        String player = read(
+                "src/main/java/neel/nex/player/PlayerStartChunk.java");
+        assertTrue(player.contains(
+                "if (!smbLegacyUriRetry && !reachedPlaying"));
+        assertTrue(player.contains("reachedPlaying = true;"));
+        // M9: playUri arrives bare; userinfo is rebuilt only
+        // for this retry, and '@' usernames never retry.
+        assertTrue(player.contains("smbUser.indexOf('@') < 0"));
+        assertTrue(player.contains(
+                "SmbClient.playUri(playUri, smbUser, smbPass)"));
+        // The audio service has the identical retry and the
+        // identical gate: pre-Playing only, userinfo required.
+        String audio = read(
+                "src/main/java/neel/nex/player/AudioEngineChunk.java");
+        assertTrue(audio.contains(
+                "if (!smbLegacyUriRetry && !reachedPlaying"));
+        assertTrue(audio.contains("reachedPlaying = true;"));
+        assertTrue(audio.contains("smbUser.indexOf('@') < 0"));
+        String queue = read(
+                "src/main/java/neel/nex/player/AudioQueueChunk.java");
+        assertTrue(queue.contains(
+                "if (!smbLegacyUriRetry) reachedPlaying = false;"));
+    }
+
+    @Test public void guestFirstClearedForCredentialedListing()
+            throws Exception {
+        // A stale guest-first flag must not survive into a
+        // credentialed listing, where it would suppress the
+        // proven-auth-failure wipe of a bad saved login.
+        String misc = read(
+                "src/main/java/neel/nex/player/BrowserMiscChunk.java");
+        assertTrue(misc.contains(
+                "smbUser = saved[0]; smbPass = saved[1];\n"
+                        + "                // A credentialed listing"));
+        String signIn = read(
+                "src/main/java/neel/nex/player/BrowserSignInChunk.java");
+        assertTrue(signIn.contains(
+                "if (smbUser != null && !smbUser.isEmpty()) guestFirstAttempt = false;"));
     }
 
     @Test public void jsonSizeCap() {

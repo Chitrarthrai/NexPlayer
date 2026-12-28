@@ -121,6 +121,13 @@ abstract class BrowserSignInChunk extends BrowserAutoplayChunk {
             askCredentialsForServer(host);
             return;
         }
+        // A listing carrying a login is by definition not a
+        // guest-first attempt. Clear any stale flag (an earlier
+        // guest attempt that ended empty-without-error, was
+        // superseded, or never prompted), or the failure path
+        // below would treat a proven auth failure as guest and
+        // skip wiping the bad saved login.
+        if (smbUser != null && !smbUser.isEmpty()) guestFirstAttempt = false;
         loading = true;
         final int gen = ++listingGen;
         final String fUser = smbUser, fPass = smbPass;
@@ -149,7 +156,9 @@ abstract class BrowserSignInChunk extends BrowserAutoplayChunk {
                 for (String s : fShares) {
                     // Bug 2: dot shares follow the same hidden toggle.
                     if (!showHidden && s != null && s.startsWith(".")) continue;
-                    items.add(new MediaItem(s, "smb://" + host + "/" + s + "/", true, true, 0));
+                    if (!NetworkGuard.validShareName(s)) continue;
+                    items.add(new MediaItem(s, "smb://" + host + "/"
+                            + NetworkGuard.encodeSegment(s) + "/", true, true, 0));
                 }
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
@@ -175,11 +184,35 @@ abstract class BrowserSignInChunk extends BrowserAutoplayChunk {
                         if (!items.isEmpty()) {
                             // v5: credentials proved good — save them now.
                             // (Guest success saves nothing — saveServer
-                            // skips empty usernames.)
+                            // skips empty usernames.) This re-save must
+                            // NOT record the network identity: this
+                            // listing also re-runs automatically on
+                            // resume, so success here does not prove
+                            // the user chose to connect on this
+                            // network (see PrefsServersChunk).
                             guestFirstAttempt = false;
                             new Prefs(selfBrowserActivity()).saveServer(host, "", smbUser, smbPass);
+                            // Record-on-proof: a user-armed connect
+                            // whose listing just succeeded WITH a
+                            // login records this network as trusted.
+                            // An automatic resume re-listing was
+                            // never armed, so it records nothing.
+                            if (smbUser != null && !smbUser.isEmpty()) {
+                                SecUtil.recordIdentityIfArmed(
+                                        selfBrowserActivity(), host);
+                            }
+                            if (smb.lastListTruncated()) {
+                                android.widget.Toast.makeText(
+                                        selfBrowserActivity(),
+                                        getString(R.string.browser_list_truncated,
+                                                VlcSmb.MAX_BROWSE_ENTRIES),
+                                        android.widget.Toast.LENGTH_LONG).show();
+                            }
                         }
                         if (items.isEmpty() && fErr != null && !fErr.isEmpty()) {
+                            // Failed listing: the armed identity
+                            // record dies with it.
+                            SecUtil.disarmIdentityRecord(host);
                             // v13: SHORT error on screen; the full
                             // diagnostics wall lives behind Details.
                             showListingError(fErr, fDiag, false);
@@ -236,6 +269,13 @@ abstract class BrowserSignInChunk extends BrowserAutoplayChunk {
                                     return;
                                 }
                                 askCredentialsForServer(host);
+                            } else {
+                                // No prompt will follow (already
+                                // shown, or credentials not the
+                                // problem): the guest attempt is
+                                // over — do not leave the flag set
+                                // for the next server/listing.
+                                guestFirstAttempt = false;
                             }
                             // No share-name popup: login alone, VLC
                             // handles the root listing. A server that
@@ -243,6 +283,9 @@ abstract class BrowserSignInChunk extends BrowserAutoplayChunk {
                             // + Sign in; a known share name still
                             // opens directly from the manual form.
                         } else {
+                            // Success, or empty with no error: the
+                            // guest attempt (if any) is over.
+                            guestFirstAttempt = false;
                             emptyView.setText(R.string.browser_nothing_here);
                         }
                     }

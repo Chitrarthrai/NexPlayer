@@ -124,6 +124,38 @@ public class SettingsActivity extends SettingsAdvancedChunk {
             }
         });
         // (repo popup helper below)
+        // TV Remote bottom-nav tab show/hide, same glide as
+        // Modules. Default off; enabling glides the Remote icon
+        // in and the other tabs re-position around it. Turning
+        // it OFF wipes paired TVs + identity (BottomNav), so
+        // with saved TVs it warns first (Neel). Deferred row:
+        // the switch does NOT flip while the warning shows --
+        // confirm = flip off + wipe, cancel/dismiss = stays
+        // on, no flip animation, nothing wiped, no recreate.
+        // Turning on, or off with nothing saved, flips at once.
+        switchRowDeferred(R.id.rowRemoteTab, R.string.settings_remote_tab,
+                R.string.settings_remote_tab_note, prefs.remoteTabShown(),
+                new DeferredToggle() {
+            @Override public void request(boolean on, Runnable apply) {
+                if (on || RemoteStoreChunk.list(SettingsActivity.this)
+                        .isEmpty()) {
+                    apply.run();
+                    BottomNav.setRemoteTabShown(SettingsActivity.this, on);
+                    return;
+                }
+                new AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle(R.string.settings_remote_off_title)
+                        .setMessage(R.string.settings_remote_off_msg)
+                        .setPositiveButton(R.string.settings_remote_off_confirm,
+                                (d, w) -> {
+                                    apply.run();
+                                    BottomNav.setRemoteTabShown(
+                                            SettingsActivity.this, false);
+                                })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            }
+        });
         // Playback.
         valueRow(R.id.rowHw, R.string.settings_hw, 0, new Runnable() {
             @Override public void run() {
@@ -240,6 +272,13 @@ public class SettingsActivity extends SettingsAdvancedChunk {
 
     private interface Choice { void pick(int index); }
     interface Toggle { void set(boolean on); }
+    /** Toggle whose visual flip is deferred: request() gets the
+     *  target state and an apply runnable that flips the switch;
+     *  run apply only once the change is confirmed (or at once
+     *  when no confirmation is needed). Not running it leaves
+     *  the switch exactly as it was -- no flip, no animation. */
+    private interface DeferredToggle { void request(boolean on, Runnable apply); }
+    private interface SwitchTap { void onTap(SwitchCompat sw); }
 
     private View valueRow(int id, int label, int note, final Runnable onTap) {
         View row = findViewById(id);
@@ -267,6 +306,33 @@ public class SettingsActivity extends SettingsAdvancedChunk {
      *  come from the module's manifest, not from resources). The
      *  note, if any, must be set before calling this. */
     static void switchRow(final View row, CharSequence label, boolean on, final Toggle toggle) {
+        switchRowCore(row, label, on, new SwitchTap() {
+            @Override public void onTap(SwitchCompat sw) {
+                sw.setChecked(!sw.isChecked());
+                toggle.set(sw.isChecked());
+            }
+        });
+    }
+
+    /** Deferred-flip switch row (TV Remote only): tapping asks
+     *  the toggle to request the target state; the switch flips
+     *  only when the toggle runs the apply runnable. */
+    private void switchRowDeferred(int id, int label, int note, boolean on,
+            final DeferredToggle toggle) {
+        View row = findViewById(id);
+        setNote(row, note);
+        switchRowCore(row, getString(label), on, new SwitchTap() {
+            @Override public void onTap(final SwitchCompat sw) {
+                final boolean target = !sw.isChecked();
+                toggle.request(target, new Runnable() {
+                    @Override public void run() { sw.setChecked(target); }
+                });
+            }
+        });
+    }
+
+    private static void switchRowCore(final View row, CharSequence label, boolean on,
+            final SwitchTap tap) {
         TextView labelView = row.findViewById(R.id.rowLabel);
         labelView.setText(label);
         final boolean hasNote = row.findViewById(R.id.rowNote).getVisibility() == View.VISIBLE;
@@ -282,8 +348,7 @@ public class SettingsActivity extends SettingsAdvancedChunk {
         sw.setChecked(on);
         row.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                sw.setChecked(!sw.isChecked());
-                toggle.set(sw.isChecked());
+                tap.onTap(sw);
                 row.sendAccessibilityEvent(
                         android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED);
             }

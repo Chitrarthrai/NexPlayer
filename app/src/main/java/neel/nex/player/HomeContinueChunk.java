@@ -275,16 +275,25 @@ abstract class HomeContinueChunk extends HomeOpenChunk {
     /** Open the video's folder and play it there, so its subtitles,
      *  track memory, resume prompt and Up next work as usual. */
     protected void openAndPlay(String uri) {
-        // User-initiated: this network becomes the trusted one
-        // for automatic Continue checks of this server.
-        if (uri.startsWith("smb://")) {
-            SecUtil.recordNetworkIdentity(this, SmbClient.hostOf(uri));
+        // User-initiated tap: ARM the network-identity record.
+        // It is written only when the folder listing in
+        // BrowserActivity proves itself with a login — a tap on
+        // a hostile/foreign network records nothing by itself.
+        // M12: on a provably different network the saved login
+        // is not attached to this tap; Browser guest-first /
+        // sign-in decides, and answering re-trusts explicitly.
+        boolean knownDifferent = uri.startsWith("smb://")
+                && SecUtil.identityKnownDifferent(
+                        this, SmbClient.hostOf(uri));
+        if (uri.startsWith("smb://") && !knownDifferent) {
+            SecUtil.armIdentityRecord(SmbClient.hostOf(uri));
         }
         String folder = parentOf(uri);
         Intent i = new Intent(this, BrowserActivity.class);
         if (uri.startsWith("smb://")) {
             i.putExtra(BrowserActivity.EXTRA_MODE, BrowserActivity.MODE_SMB);
-            String[] creds = prefs.credsFor(SmbClient.hostOf(uri));
+            String[] creds = knownDifferent ? null
+                    : prefs.credsFor(SmbClient.hostOf(uri));
             if (creds != null) {
                 i.putExtra(BrowserActivity.EXTRA_SMB_USER, creds[0]);
                 i.putExtra(BrowserActivity.EXTRA_SMB_PASS, creds[1]);

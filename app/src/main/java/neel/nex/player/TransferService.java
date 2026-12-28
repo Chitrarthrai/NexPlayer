@@ -79,9 +79,24 @@ public class TransferService extends Service {
     /** How many copies are currently running. */
     private static final java.util.concurrent.atomic.AtomicInteger refCount =
             new java.util.concurrent.atomic.AtomicInteger(0);
-    /** Set by the notification's Cancel action; read by
-     *  FileCopier.isCancelled(). Cleared by begin(). */
+    /** Set by the notification's Cancel action (diagnostic;
+     *  the real per-copy signal is CANCEL_FLAGS below). Never
+     *  cleared by begin(): a new copy starting must not un-cancel
+     *  a copy already running. */
     private static volatile boolean cancelRequested = false;
+    /** Per-copy cancel flags, registered at begin(ctx, flag).
+     *  The notification Cancel sets every flag registered AT
+     *  THAT MOMENT; a copy started afterwards registers a fresh
+     *  flag and is unaffected. Weak keys: a finished copy's flag
+     *  drops out on its own. */
+    private static final java.util.Set<java.util.concurrent.atomic.AtomicBoolean>
+            CANCEL_FLAGS = java.util.Collections.synchronizedSet(
+                    java.util.Collections.newSetFromMap(
+                            new java.util.WeakHashMap<java.util.concurrent.atomic.AtomicBoolean, Boolean>()));
+    /** Lock backstop: even if an end() is somehow lost, the
+     *  wake/Wi-Fi locks cannot be held forever. Progress
+     *  updates re-acquire, so a genuinely long copy keeps them. */
+    private static final long LOCK_TIMEOUT_MS = 6L * 60 * 60_000L;
     /** The file currently moving (set by FileCopier.transferFile). */
     private static volatile String currentFile = null;
     private static volatile long currentDone = 0;
@@ -101,36 +116,110 @@ public class TransferService extends Service {
     // (FileOps.normalizeForCompare); an item is busy when it is, is
     // inside, or contains a registered URI.
     // ---------------------------------------------------------------
-    private static final java.util.Set<String> inFlight =
-            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+    // D4: refcounted — two transfers touching the same URI each
+    // hold a count, so the first finisher cannot drop the second
+    // one's protection by unregistering the shared URI.
+    private static final java.util.Map<String, Integer> inFlight =
+            new java.util.HashMap<>();
+
+    private static boolean overlapsLocked(String n) {
+        for (String r : inFlight.keySet()) {
+            if (n.equals(r) || n.startsWith(r + "/") || r.startsWith(n + "/")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void registerLocked(String uri) {
+        String n = FileOps.normalizeForCompare(uri);
+        Integer c = inFlight.get(n);
+        inFlight.put(n, c == null ? 1 : c + 1);
+    }
 
     public static void registerInFlight(java.util.Collection<String> uris) {
         if (uris == null) return;
-        for (String u : uris) if (u != null) inFlight.add(FileOps.normalizeForCompare(u));
+        synchronized (inFlight) {
+            for (String u : uris) if (u != null) registerLocked(u);
+        }
     }
 
     public static void registerInFlight(String uri) {
-        if (uri != null) inFlight.add(FileOps.normalizeForCompare(uri));
+        if (uri == null) return;
+        synchronized (inFlight) { registerLocked(uri); }
+    }
+
+    /** D4: atomically register only when nothing registered
+     *  overlaps any of these URIs (equal / ancestor / descendant).
+     *  False = another transfer is already using that source or
+     *  destination; the caller must refuse, not interleave writes
+     *  to the same destination. Overlaps WITHIN the collection
+     *  (a folder and its child in one batch) are allowed. */
+    public static boolean tryRegisterInFlight(java.util.Collection<String> uris) {
+        if (uris == null || uris.isEmpty()) return true;
+        synchronized (inFlight) {
+            for (String u : uris) {
+                if (u != null && overlapsLocked(FileOps.normalizeForCompare(u))) {
+                    return false;
+                }
+            }
+            for (String u : uris) if (u != null) registerLocked(u);
+            return true;
+        }
+    }
+
+    public static boolean tryRegisterInFlight(String uri) {
+        if (uri == null) return true;
+        return tryRegisterInFlight(java.util.Collections.singletonList(uri));
+    }
+
+    /** As above, but overlaps with exemptUris (the caller's
+     *  own batch sources, already registered by it) do not
+     *  count as a race. Other transfers still refuse. */
+    public static boolean tryRegisterInFlight(
+            String uri, java.util.Collection<String> exemptUris) {
+        if (uri == null) return true;
+        String n = FileOps.normalizeForCompare(uri);
+        java.util.Set<String> exempt = new java.util.HashSet<>();
+        if (exemptUris != null) for (String e : exemptUris)
+            if (e != null) exempt.add(FileOps.normalizeForCompare(e));
+        synchronized (inFlight) {
+            for (String r : inFlight.keySet()) {
+                if (exempt.contains(r)) continue;
+                if (n.equals(r) || n.startsWith(r + "/")
+                        || r.startsWith(n + "/")) return false;
+            }
+            registerLocked(uri);
+            return true;
+        }
     }
 
     public static void unregisterInFlight(java.util.Collection<String> uris) {
         if (uris == null) return;
-        for (String u : uris) if (u != null) inFlight.remove(FileOps.normalizeForCompare(u));
+        synchronized (inFlight) {
+            for (String u : uris) if (u != null) unregisterLocked(u);
+        }
     }
 
     public static void unregisterInFlight(String uri) {
-        if (uri != null) inFlight.remove(FileOps.normalizeForCompare(uri));
+        if (uri == null) return;
+        synchronized (inFlight) { unregisterLocked(uri); }
+    }
+
+    private static void unregisterLocked(String uri) {
+        String n = FileOps.normalizeForCompare(uri);
+        Integer c = inFlight.get(n);
+        if (c == null) return;
+        if (c <= 1) inFlight.remove(n);
+        else inFlight.put(n, c - 1);
     }
 
     public static boolean isInFlight(String uri) {
-        if (uri == null || inFlight.isEmpty()) return false;
-        String n = FileOps.normalizeForCompare(uri);
+        if (uri == null) return false;
         synchronized (inFlight) {
-            for (String r : inFlight) {
-                if (n.equals(r) || n.startsWith(r + "/") || r.startsWith(n + "/")) return true;
-            }
+            return !inFlight.isEmpty()
+                    && overlapsLocked(FileOps.normalizeForCompare(uri));
         }
-        return false;
     }
 
     /** A move that finished while its screen was gone still tells
@@ -178,10 +267,17 @@ public class TransferService extends Service {
     // ---------------------------------------------------------------
 
     /** A copy is about to move bytes: start the service (first
-     *  caller only) and clear any stale cancel request. */
+     *  caller only). Never clears a cancel already requested
+     *  for copies still running. */
     public static void begin(Context ctx) {
+        begin(ctx, null);
+    }
+
+    /** begin() + register this copy's own cancel flag. */
+    public static void begin(Context ctx,
+                             java.util.concurrent.atomic.AtomicBoolean cancelFlag) {
         if (ctx == null) return;
-        cancelRequested = false;
+        if (cancelFlag != null) CANCEL_FLAGS.add(cancelFlag);
         lastPct = -1;
         if (refCount.incrementAndGet() == 1) {
             try {
@@ -199,8 +295,15 @@ public class TransferService extends Service {
         }
     }
 
-    /** A copy finished / was cancelled / failed: release the
-     *  service when the last one ends. */
+    /** end() exactly once per copy, however many paths reach it
+     *  (UI completion and the transfer thread's finally): the
+     *  refcount must never be decremented twice for one copy. */
+    public static void endOnce(Context ctx,
+                               java.util.concurrent.atomic.AtomicBoolean ended) {
+        if (ended != null && !ended.compareAndSet(false, true)) return;
+        end(ctx);
+    }
+
     public static void end(Context ctx) {
         if (ctx == null) return;
         if (refCount.decrementAndGet() <= 0) {
@@ -272,6 +375,7 @@ public class TransferService extends Service {
             goForeground(buildNotification(
                     getString(R.string.transfer_notif_preparing), 0, 0));
         } else if (ACTION_PROGRESS.equals(action)) {
+            acquireLocks(); // extend the lock timeout on progress
             long done = intent.getLongExtra(EXTRA_DONE, currentDone);
             long total = intent.getLongExtra(EXTRA_TOTAL, currentTotal);
             currentDone = done;
@@ -283,10 +387,16 @@ public class TransferService extends Service {
                 goForeground(n);
             }
         } else if (ACTION_CANCEL.equals(action)) {
-            // Only the flag — the transfer thread owns the cleanup
-            // (partial-file deletion + end()), exactly as the
-            // dialog's Cancel button does.
+            // Only the flags — the transfer threads own the
+            // cleanup (partial-file deletion + end()), exactly as
+            // the dialog's Cancel button does. Every copy running
+            // NOW is cancelled; later copies are not.
             cancelRequested = true;
+            synchronized (CANCEL_FLAGS) {
+                for (java.util.concurrent.atomic.AtomicBoolean f : CANCEL_FLAGS) {
+                    f.set(true);
+                }
+            }
         } else if (ACTION_END.equals(action)) {
             releaseLocks();
             stopForeground(true);
@@ -322,7 +432,7 @@ public class TransferService extends Service {
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_TAG);
                 wakeLock.setReferenceCounted(false);
             }
-            if (!wakeLock.isHeld()) wakeLock.acquire();
+            if (!wakeLock.isHeld()) wakeLock.acquire(LOCK_TIMEOUT_MS);
         } catch (Exception ignored) {}
         try {
             if (wifiLock == null) {
@@ -332,6 +442,8 @@ public class TransferService extends Service {
                         WifiManager.WIFI_MODE_FULL_LOW_LATENCY, WIFI_TAG);
                 wifiLock.setReferenceCounted(false);
             }
+            // WifiLock has no timed acquire (that's WakeLock); it is
+            // released in releaseLocks() when the transfer ends.
             if (!wifiLock.isHeld()) wifiLock.acquire();
         } catch (Exception ignored) {}
     }

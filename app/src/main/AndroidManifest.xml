@@ -57,8 +57,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@style/Theme.NexPlayer"
-        android:requestLegacyExternalStorage="true">
+        android:theme="@style/Theme.NexPlayer">
         <!-- 7.0.0: launcher entry is an activity-alias so the user
              can choice among five host-predeclared app icons in
              Settings > Icons (Stock default, Simple Light/Dark,
@@ -66,7 +65,11 @@
              resources. Exactly one alias is enabled at a time
              (AppIcons); MainActivity itself always stays enabled
              for notification intents. Apply restarts the app. -->
-        <activity android:name=".MainActivity" android:exported="true" />
+        <!-- C4: not exported — launcher aliases (exported,
+             targeting it) and same-uid notification
+             PendingIntents keep working; other apps cannot
+             explicit-launch it. -->
+        <activity android:name=".MainActivity" android:exported="false" />
         <activity-alias android:name=".LauncherDefault"
             android:targetActivity=".MainActivity"
             android:enabled="true" android:exported="true"
@@ -224,6 +227,7 @@
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".IconsActivity" android:exported="false" />
         <activity android:name=".ModulesActivity" android:exported="false" />
+        <activity android:name=".RemoteActivity" android:exported="false" android:windowSoftInputMode="adjustNothing" />
         <activity android:name=".ModuleScreenActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTop" />
         <!-- Open with: .nx module files from other apps.
              Android matches extension only when the URI path really
@@ -305,14 +309,39 @@
              need. -->
         <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver"
             tools:node="remove" />
+        <!-- Icon migration heal: a pre-7.0.0 theme could leave
+             .LauncherDefault disabled with the since-deleted
+             Shuriken/Cloud alias enabled, i.e. no launcher
+             entry after updating and no way to launch into
+             NexPlayerApp's reconcile. MY_PACKAGE_REPLACED
+             starts the process once after an update so the
+             alias is reconciled without a launch. Protected
+             system broadcast; exported=false. -->
+        <receiver android:name=".IconReconcileReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="neel.nex.player.fileprovider"
+            android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
+        </provider>
+        <!-- Share-only provider (M18/C5): broad shared-storage paths
+             live here, used only by ItemMenu.share. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
         </provider>
     </application>
 </manifest>

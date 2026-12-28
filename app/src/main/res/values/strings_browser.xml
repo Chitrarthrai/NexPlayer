@@ -38,17 +38,8 @@
     <!-- Saved-login / share-name / sign-in dialogs -->
     <string name="browser_sign_in_other">Sign in as different user</string>
     <string name="browser_cancel">Cancel</string>
-    <string name="browser_share_name_hint">Share name (e.g. Movies)</string>
-    <string name="browser_share_name_note">This server does not list its shares. Type the share name to open it directly — it will be remembered for this server.</string>
-    <string name="browser_open_share_title">Open a share on %1$s</string>
-    <string name="browser_open">Open</string>
     <string name="browser_username">Username</string>
     <string name="browser_password">Password</string>
-    <string name="browser_show_password">Show password</string>
-    <string name="browser_password_note">Type it exactly — passwords are case-sensitive.</string>
-    <string name="browser_sign_in_title">Sign in to %1$s</string>
-    <string name="browser_sign_in_msg">This server needs a username and password.</string>
-    <string name="browser_connect">Connect</string>
     <string name="browser_guest">Guest</string>
 
     <!-- Picker roots (ItemSource) -->

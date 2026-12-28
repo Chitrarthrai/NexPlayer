@@ -45,6 +45,12 @@ final class VaultStore {
         int ok, failed; String firstError = "";
     }
 
+    /** Index caps: a corrupt/huge index errors instead of OOM.
+     *  4 MiB / 10k entries is far past any real vault. */
+    static final int MAX_INDEX_BYTES = 4 * 1024 * 1024;
+    static final int MAX_ENTRIES = 10000;
+    static final int MAX_FIELD = 4096;
+
     private final Context ctx;
     private final File dir, indexFile;
     private List<Entry> entries;
@@ -62,24 +68,50 @@ final class VaultStore {
     synchronized boolean isEmpty() {
         try { return entries().isEmpty(); } catch (Exception e) { return false; }
     }
-    File blob(Entry e) { return new File(dir, e.id + ".bin"); }
+    /** Entry ids are filenames: only the UUID shape this app
+     *  generates may ever reach a path. A crafted index entry with
+     *  a traversal id is dropped on load, never resolved. */
+    static boolean validId(String id) {
+        return id != null && id.matches(
+                "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}"
+                + "-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+    }
+    File blob(Entry e) {
+        if (!validId(e.id)) throw new IllegalStateException("bad vault entry id");
+        return new File(dir, e.id + ".bin");
+    }
 
     private void load() throws Exception {
         entries = new ArrayList<>();
         if (!indexFile.isFile()) { cleanupOrphans(); return; }
         byte[] sealed = readAll(indexFile);
-        String json = new String(VaultCrypto.openBytes(sealed), StandardCharsets.UTF_8);
+        String json = new String(VaultCrypto.openBytes(sealed, VaultCrypto.AAD_INDEX),
+                StandardCharsets.UTF_8);
         JSONArray arr = new JSONArray(json);
+        if (arr.length() > MAX_ENTRIES) throw new IOException("vault index too large");
+        boolean dropped = false;
+        java.util.Set<String> seenIds = new java.util.HashSet<>();
         for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.getJSONObject(i);
             Entry e = new Entry();
             e.id = o.getString("id"); e.name = o.getString("name");
+            if (!validId(e.id)) { dropped = true; continue; }
+            if (!seenIds.add(e.id)) { dropped = true; continue; }
+            if (e.name.length() > MAX_FIELD) { dropped = true; continue; }
             e.relPath = sanitizeRel(o.optString("rel", e.name));
             e.originalPath = o.optString("orig", "");
+            if (e.relPath.length() > MAX_FIELD
+                    || e.originalPath.length() > MAX_FIELD) {
+                dropped = true; continue;
+            }
             e.size = o.optLong("size"); e.added = o.optLong("added");
+            if (e.size < 0) { dropped = true; continue; }
             if (blob(e).isFile()) entries.add(e);
+            else dropped = true;
         }
-        cleanupOrphans();
+        // A dropped entry may be real (cap/craft): its blob
+        // must never be orphan-deleted on this load.
+        if (!dropped) cleanupOrphans();
     }
 
     private void cleanupOrphans() {
@@ -97,6 +129,16 @@ final class VaultStore {
     }
 
     private void saveIndex() throws Exception {
+        // Write-side caps mirror load(): never commit an
+        // index the next load would refuse (bricked vault).
+        if (entries.size() > MAX_ENTRIES)
+            throw new IOException("vault index too large");
+        for (Entry e : entries)
+            if (!validId(e.id) || e.name.length() > MAX_FIELD
+                    || e.relPath.length() > MAX_FIELD
+                    || e.originalPath.length() > MAX_FIELD
+                    || e.size < 0)
+                throw new IOException("vault entry too large");
         if (!dir.exists() && !dir.mkdirs()) throw new IOException("vault dir");
         JSONArray arr = new JSONArray();
         for (Entry e : entries) {
@@ -105,7 +147,11 @@ final class VaultStore {
             o.put("orig", e.originalPath); o.put("size", e.size); o.put("added", e.added);
             arr.put(o);
         }
-        byte[] sealed = VaultCrypto.sealBytes(arr.toString().getBytes(StandardCharsets.UTF_8));
+        byte[] plain = arr.toString().getBytes(StandardCharsets.UTF_8);
+        if (plain.length > MAX_INDEX_BYTES - 1024)
+            throw new IOException("vault index too large");
+        byte[] sealed = VaultCrypto.sealBytes(plain,
+                VaultCrypto.AAD_INDEX);
         File tmp = new File(dir, "index.tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(sealed); out.getFD().sync();
@@ -129,7 +175,7 @@ final class VaultStore {
                      new FileInputStream(src), 8 * 1024 * 1024);
              FileOutputStream out = new FileOutputStream(tmp)) {
             preallocate(out, VaultCrypto.blobSize(e.size));
-            VaultCrypto.encrypt(in, out, e.size, progress);
+            VaultCrypto.encrypt(in, out, e.size, e.id, progress);
             out.getFD().sync();
         } catch (Exception ex) { tmp.delete(); throw ex; }
         if (!tmp.renameTo(blob(e))) { tmp.delete(); throw new IOException("blob commit"); }
@@ -158,7 +204,7 @@ final class VaultStore {
         if (!dir.exists() && !dir.mkdirs()) throw new IOException("vault dir");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             preallocate(out, VaultCrypto.blobSize(size));
-            VaultCrypto.encrypt(in, out, size, progress);
+            VaultCrypto.encrypt(in, out, size, e.id, progress);
             out.getFD().sync();
         } catch (Exception ex) { tmp.delete(); throw ex; }
         if (!tmp.renameTo(blob(e))) { tmp.delete(); throw new IOException("blob commit"); }
@@ -221,10 +267,17 @@ final class VaultStore {
         File parent = dest.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs())
             throw new IOException("destination folder unavailable");
+        // Symlink race: write beside the CANONICAL destination, so
+        // a swapped symlink component cannot redirect the decrypt
+        // after destinationFor confined the path.
+        if (parent != null) {
+            parent = parent.getCanonicalFile();
+            dest = new File(parent, dest.getName());
+        }
         File tmp = new File(parent, ".nexvault-" + e.id + ".tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             preallocate(out, e.size);
-            VaultCrypto.decryptAll(blob(e), out, progress);
+            VaultCrypto.decryptAll(blob(e), e.id, out, progress);
             out.getFD().sync();
         } catch (Exception ex) { tmp.delete(); throw ex; }
         if (tmp.length() != e.size) { tmp.delete(); throw new IOException("restore size mismatch"); }
@@ -262,7 +315,7 @@ final class VaultStore {
                              new FileInputStream(src), 8 * 1024 * 1024);
                      FileOutputStream out = new FileOutputStream(tmp)) {
                     preallocate(out, VaultCrypto.blobSize(e.size));
-                    VaultCrypto.encrypt(in, out, e.size, progress == null ? null
+                    VaultCrypto.encrypt(in, out, e.size, e.id, progress == null ? null
                             : (d, t, mbps) -> progress.onProgress(base[0] + d, totalBytes, mbps));
                     out.getFD().sync();
                 }
@@ -315,10 +368,44 @@ final class VaultStore {
     }
 
     private File destinationFor(Entry e) {
-        if (e.originalPath != null && !e.originalPath.isEmpty())
-            return new File(e.originalPath);
         File dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        return new File(new File(dl, "NexPlayer Vault Restored"), e.name);
+        File fallbackDir = new File(dl, "NexPlayer Vault Restored");
+        if (e.originalPath == null || e.originalPath.isEmpty())
+            return new File(fallbackDir, safeName(e.name));
+        java.util.List<File> roots = new ArrayList<>();
+        try { roots.add(Environment.getExternalStorageDirectory()); } catch (Exception ignored) {}
+        File[] volumes = new File("/storage").listFiles();
+        if (volumes != null) for (File v : volumes) if (v.isDirectory()) roots.add(v);
+        return confinedRestoreDest(e.originalPath, e.name, fallbackDir, roots,
+                ctx.getPackageName());
+    }
+
+    /** Restore destination confinement (defence in depth: the index
+     *  is sealed, but a crafted/corrupt entry must not decrypt into
+     *  app-private or system paths, or another app's Android/data).
+     *  Canonical path must sit under a shared-storage root; anything
+     *  else falls back to Downloads/NexPlayer Vault Restored.
+     *  Package-private + roots injected so unit tests can drive it. */
+    static File confinedRestoreDest(String originalPath, String name,
+                                    File fallbackDir, java.util.List<File> roots,
+                                    String ownPackage) {
+        File fallback = new File(fallbackDir, safeName(name));
+        try {
+            File dest = new File(originalPath).getCanonicalFile();
+            String path = dest.getPath();
+            if (path.contains("/Android/data/") || path.contains("/Android/obb/")) {
+                String own = "/Android/data/" + ownPackage + "/";
+                String ownObb = "/Android/obb/" + ownPackage + "/";
+                if (!path.contains(own) && !path.contains(ownObb)) return fallback;
+            }
+            for (File root : roots) {
+                String r = root.getCanonicalPath();
+                if (path.equals(r) || path.startsWith(r + "/")) return dest;
+            }
+            return fallback;
+        } catch (Exception ex) {
+            return fallback;
+        }
     }
 
     static File uniqueFile(File dest) {
@@ -352,8 +439,11 @@ final class VaultStore {
         return slash >= 0 ? n.substring(slash + 1) : n;
     }
     private static byte[] readAll(File f) throws IOException {
+        long len = f.length();
+        if (len < 0 || len > MAX_INDEX_BYTES)
+            throw new IOException("vault index too large");
         try (FileInputStream in = new FileInputStream(f)) {
-            byte[] b = new byte[(int) f.length()];
+            byte[] b = new byte[(int) len];
             int off = 0;
             while (off < b.length) {
                 int r = in.read(b, off, b.length - off);

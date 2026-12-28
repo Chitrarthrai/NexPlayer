@@ -24,15 +24,18 @@ import java.util.List;
  *  (network-caching only when the pref is >0, exactly as
  *  VLC passes it, and no --file-caching at all).
  *  --smb-force-v1 only when the Prefer SMB1 pref is on.
- *  File logging is on only when a log file is given (7.1:
- *  while verbose logging is on), to the instance's own
- *  cache/cast-vlc.log (PlayerEngineChunk pattern:
- *  --verbose=-1 makes the Android logcat logger refuse so
- *  the file logger is selected, --file-logging is the
- *  switch, --logfile only names the file) — there is no
- *  Java log API in these bindings, and an EncounteredError
- *  without the native sout/chromecast lines is undiagnosable
- *  (CastLogTail). Per-playback SMB user/pass/domain options
+ *  File logging to its own cache/cast-vlc.log is gated
+ *  on the verbose-logs pref (D3; PlayerEngineChunk
+ *  pattern: --verbose=-1 makes the Android logcat logger
+ *  refuse so the file logger is selected, --file-logging
+ *  is the switch, --logfile only names the file). It
+ *  used to be always-on for EncounteredError diagnosis
+ *  (CastLogTail), but the shared instance also serves
+ *  SMB browse/DLNA, so the file persisted IPs/paths and
+ *  possibly logins past verbose-off and forget-server.
+ *  Trade-off accepted: with verbose off there is no
+ *  native tail on a cast error; enable verbose to get
+ *  one. Per-playback SMB user/pass/domain options
  *  are NOT mirrored: a cast SMB URI carries its saved login
  *  as userinfo, which libVLC reads itself. Pure, tested. */
 final class CastVlcOptions {
@@ -49,6 +52,7 @@ final class CastVlcOptions {
         boolean preferSmb1;
         String keystoreFile = "";
         String logFile = "";
+        boolean verboseLogs;
         int audiotrackSessionId;
     }
 
@@ -103,9 +107,8 @@ final class CastVlcOptions {
             options.add(p.keystoreFile);
         }
         // VLC passes -vv here (verbose pref default on);
-        // cast instead file-logs at log-verbose 2 below —
-        // same verbosity, captured where diagnostics can
-        // read it (no Java log API in these bindings).
+        // cast instead file-logs at log-verbose 2 below,
+        // only while NexPlayer's verbose pref is on (D3).
         options.add("--no-sout-chromecast-audio-passthrough");
         options.add("--sout-chromecast-conversion-quality=2");
         options.add("--sout-keep");
@@ -115,6 +118,18 @@ final class CastVlcOptions {
                 && !p.customOptions.trim().isEmpty()) {
             for (String line : p.customOptions.split("\n")) {
                 String opt = line.trim();
+                // Logging options are host-controlled (D3 gate
+                // below): a custom line must not re-enable
+                // file logging while verbose is off.
+                String low = opt.toLowerCase(java.util.Locale.US);
+                if (low.startsWith("--file-logging")
+                        || low.startsWith("--no-file-logging")
+                        || low.startsWith("--logfile")
+                        || low.startsWith("--logmode")
+                        || low.startsWith("--log-verbose")
+                        || low.startsWith("--verbose")
+                        || low.equals("-v") || low.equals("-vv")
+                        || low.equals("-vvv")) continue;
                 if (!opt.isEmpty() && opt.startsWith("-"))
                     options.add(opt);
             }
@@ -129,13 +144,16 @@ final class CastVlcOptions {
         // VLC always passes preferred-resolution (default
         // -1 = no preference); NexPlayer has no such pref.
         options.add("--preferred-resolution=-1");
-        // Cast file logging, verbose only (separate file, never
-        // the local player's vlc.log): PlayerEngineChunk's
-        // pattern at log-verbose 2, last so a custom line
-        // cannot switch diagnostics off. The engine
-        // truncates the file at instance creation and reads
-        // its tail on EncounteredError (CastLogTail).
-        if (p.logFile != null && !p.logFile.isEmpty()) {
+        // M9/D3: cast/browse file logging ONLY while verbose
+        // is on (separate file, never the local player's
+        // vlc.log): PlayerEngineChunk's pattern at
+        // log-verbose 2, last so a custom line cannot switch
+        // diagnostics on/off or redirect it. The shared
+        // instance also serves SMB browse/DLNA, so always-on
+        // logging retained credentials indefinitely; with
+        // verbose off no file logger is selected at all.
+        if (p.verboseLogs
+                && p.logFile != null && !p.logFile.isEmpty()) {
             options.add("--verbose=-1");
             options.add("--file-logging");
             options.add("--logmode=text");
@@ -182,19 +200,36 @@ final class CastVlcOptions {
 
     /** ":meta-title=..." for a display title, or "" when the
      *  title carries nothing usable. Control characters
-     *  become spaces (an option value must stay one line); the
-     *  value is capped so a pathological name cannot bloat
-     *  the media options. Pure, tested. */
+     *  become spaces (an option value must stay one line);
+     *  the value is capped (CastUtil.cleanTitle) so a
+     *  pathological name cannot bloat the media options. */
     static String metaTitleOption(String title) {
-        if (title == null) return "";
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < title.length(); i++) {
-            char c = title.charAt(i);
-            out.append(c >= 0x20 && c != 0x7f ? c : ' ');
-        }
-        String clean = out.toString().trim();
-        if (clean.length() > 200)
-            clean = clean.substring(0, 200).trim();
+        String clean = CastUtil.cleanTitle(title);
         return clean.isEmpty() ? "" : ":meta-title=" + clean;
+    }
+
+    /** SMB login media options, or empty when any value
+     *  carries a control character (L13: a newline in a
+     *  credential must never reach an option string, where
+     *  it could smuggle a second option) or exceeds a sane
+     *  length. All-or-nothing: a partial login is worse
+     *  than none — libVLC then fails/prompts honestly.
+     *  Values are never logged. Pure, tested. */
+    static List<String> smbCredentialOptions(String user,
+            String pass, String domain) {
+        List<String> options = new ArrayList<>();
+        String u = user == null ? "" : user;
+        String pw = pass == null ? "" : pass;
+        String d = domain == null ? "" : domain;
+        if (u.isEmpty() || u.length() > 256
+                || pw.length() > 1024 || d.length() > 256
+                || CastUtil.hasControl(u)
+                || CastUtil.hasControl(pw)
+                || CastUtil.hasControl(d))
+            return options;
+        options.add(":smb-user=" + u);
+        options.add(":smb-pwd=" + pw);
+        if (!d.isEmpty()) options.add(":smb-domain=" + d);
+        return options;
     }
 }

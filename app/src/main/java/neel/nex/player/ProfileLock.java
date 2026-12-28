@@ -14,7 +14,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 7.1: profiles (Kids, Guest...). While one is active NexPlayer shows
+/** 7.6: profiles (Kids, Guest...). While one is active NexPlayer shows
  *  only what its rules allow, closes everything that could change them
  *  and records nothing, until the PIN is entered on Home. The host does
  *  all of it, so a missing or broken module cannot open the lock; the

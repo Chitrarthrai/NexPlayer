@@ -31,8 +31,12 @@ public class ModulesTabGuardTest {
     @Test public void tabOrderAndIds() throws Exception {
         String nav = read("src/main/java/neel/nex/player/BottomNav.java");
         assertTrue(nav.contains(
-                "HOME = 0, VIDEOS = 1, NETWORK = 2, MODULES = 3, SETTINGS = 4"));
+                "HOME = 0, REMOTE = 1, VIDEOS = 2, NETWORK = 3, MODULES = 4, SETTINGS = 5"));
         String layout = read("src/main/res/layout/view_bottom_nav.xml");
+        // Home -> Remote -> Videos -> Network -> Modules -> Settings.
+        assertTrue(layout.indexOf("navHome") < layout.indexOf("navRemote"));
+        assertTrue(layout.indexOf("navRemote") < layout.indexOf("navVideos"));
+        assertTrue(layout.indexOf("navVideos") < layout.indexOf("navNetwork"));
         assertTrue(layout.indexOf("navNetwork") < layout.indexOf("navModules"));
         assertTrue(layout.indexOf("navModules") < layout.indexOf("navSettings"));
     }
@@ -40,7 +44,7 @@ public class ModulesTabGuardTest {
     @Test public void bothTogglesIndependent() throws Exception {
         String nav = read("src/main/java/neel/nex/player/BottomNav.java");
         // attach applies both cells; go() guards both hidden tabs.
-        // 7.1: one rule (tabShown) for every tab, so a running profile
+        // 7.6: one rule (tabShown) for every tab, so a running profile
         // can hide Network and Settings the same way.
         assertTrue(nav.contains("applyTabWeight(jelly, t, shown)"));
         assertTrue(nav.contains("if (!tabShown(a, to)) return;"));
@@ -217,10 +221,10 @@ public class ModulesTabGuardTest {
         assertTrue(host.contains("\"smb-login\""));
         String bridge = read("src/main/java/neel/nex/player/HostBridge.java");
         assertTrue(bridge.contains("!permissions.contains(\"smb-login\")"));
-        // 7.1: official modules only, checked by signing key.
+        // 7.6: official modules only, checked by signing key.
         assertTrue(bridge.contains("|| !official"));
         assertTrue(read("src/main/java/neel/nex/player/ModuleLoader.java")
-                .contains("isOfficial(p.fingerprint))"));
+                .contains("OFFICIAL_FINGERPRINT.equals(p.fingerprint)));"));
         assertTrue(bridge.contains("new Prefs(context).credsFor(host)"));
         String item = read("src/main/java/neel/nex/player/modules/host/NexModuleItemActions.java");
         assertTrue(item.contains("with no login"));
@@ -254,8 +258,8 @@ public class ModulesTabGuardTest {
         assertTrue(screen.contains("0xFFBD6868"));
         assertTrue(screen.contains("0xFF403A35"));
         String pack = read("../tools/pack-vault-nx.sh");
-        assertTrue(pack.contains("\"version\": \"1.0.6\""));
-        assertTrue(pack.contains("vault-1.0.6.nx"));
+        assertTrue(pack.contains("\"version\": \"1.0.7\""));
+        assertTrue(pack.contains("vault-1.0.7.nx"));
         assertTrue(pack.contains("modules-src/vault/assets/icon.png"));
         assertTrue(pack.contains("modules-src/vault/assets/banner.png"));
     }

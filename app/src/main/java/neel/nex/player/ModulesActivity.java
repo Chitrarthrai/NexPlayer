@@ -92,7 +92,9 @@ public class ModulesActivity extends ThemedActivity {
             detailId = null; // module gone (deleted): back to list
             findViewById(R.id.moduleActions).setVisibility(View.VISIBLE);
         }
-        if (modules.isEmpty()) {
+        java.util.List<ModuleLoader.Quarantined> quarantined =
+                ModuleLoader.quarantined(this);
+        if (modules.isEmpty() && quarantined.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText(R.string.modules_empty);
             empty.setGravity(Gravity.CENTER);
@@ -110,6 +112,40 @@ public class ModulesActivity extends ThemedActivity {
             listBox.addView(ModuleRowView.build(this, l,
                     m -> { detailId = m.manifest.id; refresh(); }));
         }
+        // M14: refused modules stay visible and deletable.
+        for (ModuleLoader.Quarantined q : quarantined) {
+            if (!first) listBox.addView(hairline());
+            first = false;
+            TextView row = new TextView(this);
+            row.setText(q.file.getName() + " — could not load\n"
+                    + q.reason + "\nTap to delete this file");
+            row.setTextSize(15);
+            row.setTextColor(Themes.color(this, R.attr.nexText2));
+            row.setPadding(0, (int) dp(14), 0, (int) dp(14));
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setOnClickListener(v -> confirmDeleteQuarantined(q));
+            listBox.addView(row);
+        }
+    }
+
+    private void confirmDeleteQuarantined(ModuleLoader.Quarantined q) {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Delete refused module file?")
+                .setMessage(q.file.getName() + "\n" + q.reason)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (d, w) -> {
+                    try {
+                        ModuleLoader.deleteQuarantined(this, q.file);
+                        toast("Deleted " + q.file.getName());
+                    } catch (Exception e) {
+                        toast("Delete failed: " + e.getMessage());
+                    }
+                    refresh();
+                })
+                .create();
+        dialog.show();
+        SecUtil.guardSensitiveWindow(dialog.getWindow());
     }
 
     /** Hairline between plain rows, inset to the text column
@@ -147,7 +183,9 @@ public class ModulesActivity extends ThemedActivity {
             try {
                 byte[] bytes = readAll(uri);
                 NxPackage.Parsed p = ModuleLoader.inspect(bytes);
-                runOnUiThread(() -> warnAndInstall(bytes, p));
+                NxPackage.Parsed old =
+                        ModuleLoader.existing(this, p.manifest.id);
+                runOnUiThread(() -> warnAndInstall(bytes, p, old));
             } catch (Exception e) {
                 runOnUiThread(() -> toast("Module refused: " + e.getMessage()));
             }
@@ -169,21 +207,19 @@ public class ModulesActivity extends ThemedActivity {
         }
     }
 
-    private void warnAndInstall(byte[] bytes, NxPackage.Parsed p) {
+    private void warnAndInstall(byte[] bytes, NxPackage.Parsed p,
+            NxPackage.Parsed old) {
         boolean official = ModuleLoader.isOfficial(p.fingerprint);
-        String msg = p.manifest.name + " v" + p.manifest.version
-                + "\nAuthor: " + p.manifest.author
-                + "\n" + (official ? "Official module, signature verified."
-                        : "Community module — NOT verified by NexPlayer. "
-                                + "It runs code inside NexPlayer.")
-                + "\n\n" + ModulePermissions.describe(p.manifest.permissions) + "\n"
-                + "\nAuthor key: " + p.fingerprint.substring(0, 16) + "…";
-        new AlertDialog.Builder(this)
-                .setTitle(official ? "Install module?" : "Install community module?")
-                .setMessage(msg)
+        // Verdict is the fixed dialog title, above module text;
+        // AlertDialog message scrolls (H6/C1).
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(ModuleConsent.verdict(official))
+                .setMessage(ModuleConsent.body(p, old, official))
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Install", (d, w) -> install(bytes, p))
-                .show();
+                .create();
+        dialog.show();
+        SecUtil.guardSensitiveWindow(dialog.getWindow()); // C6
     }
 
     private void install(byte[] bytes, NxPackage.Parsed p) {
@@ -240,8 +276,34 @@ public class ModulesActivity extends ThemedActivity {
             runOnUiThread(() -> {
                 pd.dismiss();
                 if (failed > 0) {
-                    toast("Delete stopped: " + failed + " file(s) could not be "
-                            + "restored, module kept. " + error);
+                    // M14: a failing onRemove must not make the
+                    // module undeletable forever. Offer force
+                    // delete, naming what is skipped (e.g. Vault
+                    // files stay encrypted in place).
+                    AlertDialog dialog = new AlertDialog.Builder(this)
+                            .setTitle("Delete stopped")
+                            .setMessage(failed + " file(s) could not be "
+                                    + "restored, module kept. " + error
+                                    + "\n\nForce delete removes the module "
+                                    + "anyway, without restoring. Its data "
+                                    + "stays on the device as-is.")
+                            .setNegativeButton("Keep module", null)
+                            .setPositiveButton("Force delete", (d, w) -> {
+                                try {
+                                    ModuleLoader.deleteFile(this, l);
+                                    CastHostState.moduleRemoved(this, l);
+                                    detailId = null;
+                                    toast(l.manifest.name + " deleted. "
+                                            + "Restart NexPlayer to fully "
+                                            + "stop its code.");
+                                } catch (Exception e) {
+                                    toast("Delete failed: " + e.getMessage());
+                                }
+                                refresh();
+                            })
+                            .create();
+                    dialog.show();
+                    SecUtil.guardSensitiveWindow(dialog.getWindow());
                     refresh();
                     return;
                 }
@@ -252,7 +314,8 @@ public class ModulesActivity extends ThemedActivity {
                     CastHostState.moduleRemoved(this, l);
                     detailId = null;
                     toast(l.manifest.name + " deleted"
-                            + (ok > 0 ? ", " + ok + " file(s) restored" : ""));
+                            + (ok > 0 ? ", " + ok + " file(s) restored" : "")
+                            + ". Restart NexPlayer to fully stop its code.");
                 } catch (Exception e) {
                     toast("Module data restored but file delete failed: " + e.getMessage());
                 }

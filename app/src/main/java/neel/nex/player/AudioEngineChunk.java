@@ -207,6 +207,7 @@ abstract class AudioEngineChunk extends AudioQueueChunk {
             if (stopped) return;
             switch (event.type) {
                 case MediaPlayer.Event.Playing:
+                    reachedPlaying = true;
                     postPlayState();
                     updateNotification();
                     captureQualityFromPlayer();
@@ -259,9 +260,23 @@ abstract class AudioEngineChunk extends AudioQueueChunk {
                     }
                     break;
                 case MediaPlayer.Event.EncounteredError:
-                    if (!smbLegacyUriRetry && playUri != null
+                    // Same gate as the video player
+                    // (PlayerStartChunk): the legacy password-in-URI
+                    // retry only for a failure BEFORE playback ever
+                    // started, and only when playUri actually
+                    // carries userinfo to fall back to. An error
+                    // after Playing (codec, network drop, …) must
+                    // never restart with the password in the URI —
+                    // libVLC logs that form on every open — and a
+                    // bare playUri (e.g. a username containing '@')
+                    // would retry with no credential options and no
+                    // userinfo: strictly less auth than the attempt
+                    // that just failed, so it cannot help.
+                    if (!smbLegacyUriRetry && !reachedPlaying
+                            && playUri != null
                             && playUri.startsWith("smb://")
-                            && smbUser != null && !smbUser.isEmpty()) {
+                            && smbUser != null && !smbUser.isEmpty()
+                            && smbUser.indexOf('@') < 0) {
                         smbLegacyUriRetry = true;
                         seekedToResume = false;
                         restartCurrentTrack();

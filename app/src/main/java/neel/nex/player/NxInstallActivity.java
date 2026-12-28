@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -20,6 +21,7 @@ import neel.nex.player.modules.host.NxPackage;
  *  is disabled, nothing is installed: a message says to enable
  *  Modules from Settings, and Back lands on NexPlayer Home. */
 public class NxInstallActivity extends ThemedActivity {
+    private TextView verdict;
     private TextView info;
     private Button installBtn;
     private byte[] bytes;
@@ -28,6 +30,7 @@ public class NxInstallActivity extends ThemedActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        SecUtil.guardSensitiveWindow(getWindow()); // C6 tapjacking
         modulesOn = new Prefs(this).modulesTabShown();
         float d = getResources().getDisplayMetrics().density;
         LinearLayout root = new LinearLayout(this);
@@ -42,11 +45,25 @@ public class NxInstallActivity extends ThemedActivity {
         title.setTextColor(Themes.color(this, R.attr.nexText));
         root.addView(title);
 
+        // Fixed host verdict above all module-supplied text (H6).
+        verdict = new TextView(this);
+        verdict.setTextSize(17);
+        verdict.setTypeface(verdict.getTypeface(),
+                android.graphics.Typeface.BOLD);
+        verdict.setTextColor(Themes.color(this, R.attr.nexText));
+        verdict.setPadding(0, (int) (16 * d), 0, 0);
+        root.addView(verdict);
+
         info = new TextView(this);
         info.setTextSize(16);
         info.setTextColor(Themes.color(this, R.attr.nexText2));
-        info.setPadding(0, (int) (16 * d), 0, (int) (24 * d));
-        root.addView(info);
+        info.setPadding(0, (int) (8 * d), 0, (int) (24 * d));
+        // Scrollable: long text can never push Install/Cancel
+        // off-screen or bury the verdict (H6).
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(info);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         installBtn = new Button(this);
         installBtn.setText("Install");
@@ -66,11 +83,12 @@ public class NxInstallActivity extends ThemedActivity {
             installBtn.setVisibility(android.view.View.GONE);
             return;
         }
-        Uri uri = getIntent() == null ? null : getIntent().getData();
-        if (uri == null && getIntent() != null
-                && Intent.ACTION_SEND.equals(getIntent().getAction()))
+        Uri uri = null;
+        String action = getIntent() == null ? null : getIntent().getAction();
+        if (Intent.ACTION_VIEW.equals(action)) uri = getIntent().getData();
+        else if (Intent.ACTION_SEND.equals(action))
             uri = getIntent().getParcelableExtra(Intent.EXTRA_STREAM);
-        if (uri == null) {
+        if (uri == null || !acceptableUri(uri)) {
             info.setText("No module file was given.");
             return;
         }
@@ -80,26 +98,37 @@ public class NxInstallActivity extends ThemedActivity {
             try {
                 byte[] data = readAll(fileUri);
                 NxPackage.Parsed p = ModuleLoader.inspect(data);
+                NxPackage.Parsed old =
+                        ModuleLoader.existing(this, p.manifest.id);
                 runOnUiThread(() -> {
                     bytes = data;
                     parsed = p;
                     boolean official = ModuleLoader.isOfficial(p.fingerprint);
-                    info.setText(p.manifest.name + " v" + p.manifest.version
-                            + "\nAuthor: " + p.manifest.author
-                            + "\n" + (official
-                                    ? "Official module, signature verified."
-                                    : "Community module — NOT verified by NexPlayer. "
-                                            + "It runs code inside NexPlayer.")
-                            + "\n\n" + ModulePermissions.describe(p.manifest.permissions) + "\n"
-                            + "\nAuthor key: " + p.fingerprint.substring(0, 16) + "…"
-                            + (p.manifest.description == null ? ""
-                                    : "\n\n" + p.manifest.description));
+                    verdict.setText(ModuleConsent.verdict(official));
+                    info.setText(ModuleConsent.body(p, old, official));
                     installBtn.setEnabled(true);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> info.setText("Module refused: " + e.getMessage()));
             }
         }, "nex-nx-open").start();
+    }
+
+    /** C2: only content/file URIs handed to us for install;
+     *  never our own FileProvider (confused-deputy read of
+     *  private files through the exported activity). */
+    private boolean acceptableUri(Uri uri) {
+        String scheme = uri.getScheme();
+        if (!"content".equals(scheme) && !"file".equals(scheme))
+            return false;
+        String authority = uri.getAuthority();
+        return authority == null
+                || (!authority.equals(getPackageName() + ".fileprovider")
+                        && !authority.equals(getPackageName()
+                                + ".fileprovider.share")
+                        && !authority.equals(ApkInstaller.PROVIDER_AUTHORITY)
+                        && !authority.equals(
+                                ApkInstaller.SHARE_PROVIDER_AUTHORITY));
     }
 
     private byte[] readAll(Uri uri) throws Exception {

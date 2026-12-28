@@ -126,7 +126,7 @@ final class UpdatesScreen {
         TextView page = UpdatesUi.link(a, p, "Open release page on GitHub");
         page.setOnClickListener(v -> {
             String url = s.releaseUrl();
-            if (!url.startsWith("https://github.com/")) url = UpdateCheck.RELEASES_PAGE;
+            if (!UpdateCheck.releaseUrlAllowed(url)) url = UpdateCheck.RELEASES_PAGE;
             try {
                 a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
             } catch (Exception e) {
@@ -185,7 +185,8 @@ final class UpdatesScreen {
                         UpdateDownloader.finished(a, s.apkName(), s.apkSize()));
                 if (reason == null) return; // the system installer is open
                 boolean bad = reason.contains("signed") || reason.contains("different app")
-                        || reason.contains("not a readable") || reason.contains("could not be verified");
+                        || reason.contains("not a readable") || reason.contains("could not be verified")
+                        || reason.contains("not newer");
                 if (bad) UpdateDownloader.clear(a);
                 fill(a, host, holder, reason + (bad ? " The file was deleted; download again." : ""));
             });

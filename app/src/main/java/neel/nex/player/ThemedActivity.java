@@ -38,7 +38,7 @@ public abstract class ThemedActivity extends AppCompatActivity {
         } catch (Exception ignored) {}
     }
 
-    /** 7.1: a running profile closes every screen it doesn't allow,
+    /** 7.6: a running profile closes every screen it doesn't allow,
      *  here for the whole app. Checked again on start: an old screen can
      *  sit in another app's task. */
     private void closeIfProfileBlocks() {

@@ -49,7 +49,7 @@ cat > "$P/manifest.json" << 'JSON'
   "version": "1.0.0",
   "versionCode": 1,
   "contract": 1,
-  "minHost": 111,
+  "minHost": 140,
   "signing": 2,
   "entry": "neel.nex.player.modules.backup.BackupModule",
   "author": "NexPlayer",

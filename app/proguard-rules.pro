@@ -14,11 +14,18 @@
 }
 
 # --- SMB stacks and their crypto / logging ---
+# B-14 narrowing DEFERRED: jcifs/smbj/BouncyCastle/Tink/
+# slf4j/mbassy load classes by name or annotation at
+# runtime (JCIFS config, JCE provider + algorithm names,
+# Tink registry, mbassy @Handler dispatch in SMBJ's async
+# transport) and libVLC is JNI — keeps stay whole until a
+# build+device round (SMB copy + cast) proves narrower
+# rules. A few KB is not worth a device-proven path.
 -keep class jcifs.** { *; }
 -keep class com.hierynomus.** { *; }
--keep class net.engio.mbassy.** { *; }
 -keep class org.bouncycastle.** { *; }
 -keep class org.slf4j.** { *; }
+-keep class net.engio.mbassy.** { *; }
 -dontwarn jcifs.**
 -dontwarn com.hierynomus.**
 -dontwarn net.engio.mbassy.**
@@ -34,7 +41,11 @@
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
 
-# --- Strip verbose/debug/info logging from release ---
+# --- Strip android.util.Log v/d/i in all minified builds ---
+# w/e strip lives in proguard-release.pro (release+vapt
+# only): the debug test variant keeps NexLog w/e
+# diagnostics Neel's device rounds rely on (they are not
+# in the verbose file log). NexLog redacts either way.
 -assumenosideeffects class android.util.Log {
     public static int v(...);
     public static int d(...);

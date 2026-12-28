@@ -1,10 +1,12 @@
 #!/bin/bash
 # Pack the Hook Probe TEST module (never published) in three variants:
-#   hookprobe-1.1.0.nx            id neel.nex.hookprobe: every 5.1 hook,
+#   hookprobe-1.1.0.nx            id test.hookprobe: every 5.1 hook,
 #                                 with the permissions they need
-#   hookprobe-noperm-1.1.0.nx     id neel.nex.hookprobe.noperm: same code,
+#   hookprobe-noperm-1.1.0.nx     id test.hookprobe.noperm: same code,
 #                                 no permissions -> host must ignore it
 #   hookprobe-futurehost-1.1.0.nx minHost 999 -> host must refuse install
+# Ids are test.*: neel.nex.* is reserved for the official key
+# and a dev-key package with such an id is now refused.
 # Signed with a throwaway dev key in modules-src/hookprobe/.dev-key/
 # (git-ignored), never the official module key. Packed and validated by
 # the ModuleKit's nxpack. Output: ../nx-test-kit/3-phase2-hooks/
@@ -42,10 +44,16 @@ for c in "${CLASSES[@]}"; do D8_ARGS+=("$(W "$c")"); done
 
 KEY="$MOD/.dev-key/hookprobe-private.pem"
 if [ ! -f "$KEY" ]; then
+  # B-12: private key material, even throwaway — owner-only
+  # dir/file regardless of the caller's umask.
   mkdir -p "$MOD/.dev-key"
-  openssl genrsa -out "$KEY" 3072 2>/dev/null
+  chmod 700 "$MOD/.dev-key"
+  (umask 077; openssl genrsa -out "$KEY" 3072 2>/dev/null)
+  chmod 600 "$KEY"
   echo "generated throwaway dev key $KEY"
 fi
+chmod 700 "$MOD/.dev-key" 2>/dev/null || true
+chmod 600 "$KEY" 2>/dev/null || true
 
 # pack <file-suffix> <id> <name> <minHost> <permissions-json>
 pack() {
@@ -81,7 +89,7 @@ JSON
   "$PY" -I "$KIT/nxpack" validate "$NX"
 }
 
-pack ""            neel.nex.hookprobe        "Hook Probe (test)"                 77  '["player-controls", "player-events", "listing"]'
-pack "-noperm"     neel.nex.hookprobe.noperm "Hook Probe, no permissions (test)" 77  '[]'
-pack "-futurehost" neel.nex.hookprobe.future "Hook Probe, needs future app (test)" 999 '["player-controls", "player-events", "listing"]'
+pack ""            test.hookprobe        "Hook Probe (test)"                 77  '["player-controls", "player-events", "listing"]'
+pack "-noperm"     test.hookprobe.noperm "Hook Probe, no permissions (test)" 77  '[]'
+pack "-futurehost" test.hookprobe.future "Hook Probe, needs future app (test)" 999 '["player-controls", "player-events", "listing"]'
 ls -l "$OUT"

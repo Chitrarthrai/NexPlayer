@@ -67,7 +67,8 @@ public class ModuleModeGuardTest {
         assertTrue(dir.contains("EXTRA_SOURCE_MODULE"));
         assertTrue(dir.contains("item.uri"));
         // module files are never SMB, so play URIs are item.uri as-is
-        assertTrue(click.contains("item.isSmb ? SmbClient.playUri(item.uri, activity.smbUser, activity.smbPass) : item.uri"));
+        // M9: bare URI, login via extras/options, never embedded.
+        assertTrue(click.contains("item.isSmb ? SmbClient.stripCredentials(item.uri) : item.uri"));
     }
 
     /** Phone test: a DLNA row in Network took the SMB server branch

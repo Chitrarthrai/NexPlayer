@@ -1,14 +1,14 @@
 # NexPlayer changelog (phone)
 
-## Unreleased: 7.1.0 (versionCode 111)
+## Unreleased: 7.6.0 (versionCode 140)
+
+Built on 7.5.0.
 
 ### Added
-- New official module: Privacy. Kids and Guest profiles, or your own: choose which folders each one sees, then lock NexPlayer to it with a PIN. Settings, modules, deleting and your history stay closed until the PIN is entered. Needs 7.1.0.
-- New official module: Backup. Settings, favorites, history, servers, profiles and module data in one file, with an optional password (required for server logins). Restoring never deletes anything. Needs 7.1.0.
+- New official module: Privacy. Kids and Guest profiles, or your own: choose which folders each one sees, then lock NexPlayer to it with a PIN. Settings, modules, deleting and your history stay closed until the PIN is entered. Needs 7.6.0.
+- New official module: Backup. Settings, favorites, history, servers, profiles and module data in one file, with an optional password (required for server logins). Restoring never deletes anything. Needs 7.6.0.
 
 ### Security
-- Saved server logins are given to official modules only.
-- The cast log is written only while verbose logging is on.
 - Install screens say in plain words what a module can do.
 
 ### Fixed
@@ -17,6 +17,326 @@
 
 ### Added (module only, no app update needed)
 - New official module: Watch Stats. Hours watched per week, month, year and all time, top shows and streaks. Works on NexPlayer 5.3.0. Videos only; Vault and hidden folders are never counted, and everything stays on the phone.
+
+## 7.5.0 — 28 Dec 2026 (versionCode 129)
+
+### Added
+- TV Remote (Settings, off by default): discover/pair Android TV
+  devices, swipe and D-pad control, live typing, volume/power,
+  Wake-on-LAN, Apps panel (Crunchyroll, YouTube, NexPlayer)
+  over a frosted blur with a bouncy open/close. No device
+  address is ever shown. [added]
+- Minimal low-contrast outline remote icons in White, Dark and
+  Dimm. [added]
+
+### Fixed
+- Remote close crash: leaving the remote page no longer
+  closes the TLS socket on the main thread (async close,
+  END_LONG still sent first). [fixed]
+- Full VAPT round: credential dialog binding, Remember/Guest
+  honoured, DLNA/Cast confinement, module consent/install
+  hardening, Vault/file-operation integrity, remote flood and
+  lifecycle guards, log redaction, discovery and URI guards.
+  [fixed]
+- Audit fixes: scan pruning, identity-on-proof, caps, locks,
+  font prewarm, transfer and file-operation limits. [fixed]
+- Cleanup: dead drawables, assets, strings and code removed.
+  [removed]
+
+### Kept
+- Playback, SMB login, Cast, themes, icons, favourites and
+  official modules work as before; changed modules ship as
+  updates. [kept]
+- Chitrarthrai VAPT audit and hardening kept and built on.
+  [kept]
+
+## 7.0.14 — test build
+
+- [fixed] Apps panel refined (Neel): native Android blur
+  (GPU RenderEffect, stronger pre-calculated fallback),
+  tighter panel with less unused space, his supplied SVG
+  icons soft-tinted like Home/volume (no saturated tiles),
+  panel raised ~15%, opening animation slowed.
+
+## 7.0.13 — test build
+
+### Added
+- TV Remote Apps button where the empty voice slot was: opens
+  a thin, low side panel over a frosted blur of the remote
+  with Crunchyroll, YouTube and NexPlayer; tapping one
+  launches it on the TV and returns to the remote. Cross at
+  the panel bottom, panel grows bouncily out of the button.
+  [added]
+
+## 7.0.12 — test build
+
+### Fixed
+- Remote open/close animation runs at full frame rate now:
+  the transition no longer re-lays-out the whole screen on
+  every animation frame, it only fades/slides the surfaces.
+  Same look, same timing, no low-frame-rate stepping. [fixed]
+
+## 7.0.11 — test build
+
+### Fixed
+- Remote back/close animation is fluid like opening now: the
+  list, header and pill no longer flash in at full size and
+  jump before growing back, and closing takes the same time
+  as opening. [fixed]
+
+## 7.0.10 — test build
+
+### Fixed
+- Remote opening/closing animation is smooth now: the list,
+  header and bottom pill fade while their space collapses or
+  grows in sync, and the remote fades/rises in — no more
+  glitchy teleport/stretch when the pill leaves or returns.
+  [fixed]
+- Remote dark mode surfaces are visible: swipe pad and buttons
+  are lifted off the page with a clear mid-gray border, still
+  properly dark. [fixed]
+- Remote Dimm mode is soothing now: near-ivory swipe pad,
+  cream buttons and soft-coral close/power circles on ivory,
+  instead of the old saturated tan everywhere. Dimm also
+  actually selects its own colour set now (it was silently
+  loading the light set). [fixed]
+
+## 7.0.9 — test build
+
+### Fixed
+- Remote Home button is no longer taller than Back: the whole
+  Back/Home row is one symmetrical height. [fixed]
+- Remote typing page rebuilt as a proper full page like the
+  Google TV remote: the header stays, the pad swaps out for
+  "Start typing on your phone to see it on TV", the keyboard
+  pops up by itself, and Done sits bottom-right riding just
+  above the keyboard, gliding down with it when you dismiss
+  the keyboard; Done sends Enter on the TV and returns to
+  the pad. The old floating-box typing dialog is gone.
+  [fixed]
+- Swipe pad centre dot removed. [removed]
+
+## 7.0.8 — test build
+
+### Fixed
+- Remote page is flat now: solid white+gray surfaces in the
+  light theme (dark and Dimm stay their own flat colours), no
+  gradient, no glossy 3D depth anywhere — buttons, swipe pad,
+  centre disc and D-pad alike. [fixed]
+- The remote's close (X) and power buttons are proper round
+  circles with their icons scaled properly inside, and the
+  Back/Home/mute/volume icons are full size again instead of
+  squeezed tiny. [fixed]
+- Turning the TV Remote tab off and then cancelling the
+  warning no longer flips the switch to off visually: the
+  switch stays on while the warning shows, Cancel keeps it on,
+  and only Confirm turns it off and removes the saved TVs.
+  [fixed]
+- Remote swipe repeat timing tightened: first repeat after
+  0.6 seconds, next after 0.45 seconds, then every 0.25
+  seconds while your finger stays displaced, in every
+  direction. [fixed]
+
+## 7.0.7 — test build
+
+### Fixed
+- Remote swipe repeat now accelerates like the Google TV
+  remote, in every direction: first repeat after 0.7 seconds,
+  next after 0.5 seconds, then every 0.3 seconds while your
+  finger stays displaced. Changing direction restarts the
+  timing. [fixed]
+- One swipe no longer sends many alternating commands: the
+  natural arc of a swipe was being read as repeated direction
+  changes, so the TV received extra arrows that cancelled
+  each other out. One swipe is one stroke again, and only a
+  deliberate turn starts a new stroke. [fixed]
+
+## 7.0.6 — test build
+
+### Fixed
+- Remote swipe now works like the Google TV remote: one swipe
+  is one stroke (one step) however small or long, holding your
+  finger displaced repeats a stroke every 0.7 seconds until you
+  release or change direction, and changing direction starts a
+  new stroke at once. No more too-fast bursts. [fixed]
+- Remote keyboard opens as a full typing page with the keyboard
+  already up, and the Done button (bottom-right) rides just
+  above the keyboard, gliding down with it when the keyboard is
+  dismissed. [fixed]
+- Remote page sizes and positions now match the reference
+  exactly, including a smaller Home button, a swipe pad that is
+  no longer too tall, and proper clearance above the gesture
+  bar. Light theme remote surfaces are white-and-grey; dark and
+  Dimm keep their own depth. [fixed]
+
+## 7.0.5 — test build
+
+### Fixed
+- Remote page shapes rebuilt with real image assets at the
+  reference proportions: stadium buttons no longer stretch
+  into ovals, with proper depth in light, dark and Dimm
+  themes. [fixed]
+- Remote swipe is paced like a proper TV remote: slower
+  steps, no burst queue replaying after your finger stops,
+  and holding your finger displaced keeps stepping steadily
+  until you return or lift. [fixed]
+- Remote reconnect is faster and honest: a dead session is
+  detected instead of swallowing presses, a TV that changed
+  address is found again and only trusted after its pinned
+  identity checks out, and Wake-on-LAN can wake a standby TV
+  when its MAC address is entered (long-press a paired TV).
+  [fixed]
+
+### Changed
+- Videos tab, Playback history and Recently Added are off
+  by default now; turn any of them on in Settings. Choices
+  already saved stay as they are. [changed]
+- Turning TV Remote off now warns first when paired TVs
+  would be removed: confirm to switch off, cancel to stay
+  on with everything kept. [changed]
+
+## 7.0.4 — test build
+
+Test variant refreshed from phone 7.0.2 main (test identity:
+`neel.nexplayer.test` / "NexPlayer Test", debug-signed, shrunk
+like release), with the kept phone audit fixes applied over it.
+Test build only; 7.0.2 remains the latest published release.
+
+### Added
+- TV Remote option in Settings (off by default): switching it
+  on glides a Remote tab into the bottom bar and the other
+  tabs re-position around it, exactly like the Modules tab.
+  The Remote page lists paired TVs, Add TV (bottom-right)
+  scans the network and pairs with the code shown on the TV,
+  and tapping a paired TV opens the full-page remote (D-pad or
+  swipe control, keyboard, volume, power; no voice button).
+  Switching the option off resets paired TVs completely.
+  [added]
+
+### Fixed
+- Remote swipe/buttons no longer crash the app: every remote
+  command is sent from a background queue instead of the
+  touch thread, in the order pressed. TV addresses are no
+  longer shown in the paired/discovered lists. [fixed]
+- Server scan no longer dies (stuck on "Scanning…") when there
+  is no gateway and nothing cached yet, and a scan that did not
+  finish, or ran across a network change, no longer removes
+  discovered servers it never actually checked. Ethernet
+  networks are swept and pruned like Wi-Fi now, and remembered
+  servers expire instead of being re-saved forever. [fixed]
+- A discovered server can no longer hide your saved server by
+  copying its name: both rows show, and the saved row keeps its
+  saved login. Duplicate live/saved rows under different
+  spellings of one address collapse to one. [fixed]
+- A server listing can no longer redirect a folder (and the
+  login that opens it) to a different host, and addresses with
+  a leading zero (like 010.0.0.1) are refused instead of being
+  read as a different address. [fixed]
+- The trusted home network is only recorded after a connect
+  you started actually lists successfully with a login — a tap
+  on a foreign network, or a failed connect, records nothing,
+  and an unreadable gateway address never erases the good
+  record. Returning to an open folder after the network
+  provably changed asks for sign-in instead of auto-sending
+  the held login. [fixed]
+- A wrong password is no longer sent again to the saved share
+  after the server already rejected it, reducing failed logins
+  towards a lockout. [fixed]
+- Forgetting a server now also clears its name/address alias
+  data, trusted-network record and cached name lookups, so
+  nothing of it survives under the other spelling. [fixed]
+- Very large folders/server lists are capped with a visible
+  note instead of growing without bound, and a folder nested
+  or filled beyond safe limits is refused for copy/delete
+  instead of crashing. [fixed]
+- Cached server names, name lookups and network thumbnails
+  expire instead of lasting the whole session (or forever),
+  so a reassigned address does not keep the old device's name
+  or frame. [fixed]
+- Shared logs redact more password shapes: passwords with
+  spaces, JSON password fields, `:smb-user=` options and
+  passwords containing `@`. [fixed]
+- Favourites and saved logins are written under one lock each
+  (no lost pin or resurrected login when actions race), the
+  same folder pinned under two titles is one favourite, and
+  the newest saved login wins over older spellings. [fixed]
+- Copy wake/Wi-Fi locks always release (even when a copy
+  fails with an error) and cannot be held forever; cancelling
+  from the notification cancels the copies running then, not
+  later ones. [fixed]
+- Rename refuses reserved share names (CON, COM1, …) and
+  names over the real byte limit, and a local file rename can
+  no longer overwrite a file created in the same moment.
+  [fixed]
+- The first-play font prewarm is only marked done when its
+  clip actually played and the font cache actually changed,
+  so a failed prewarm retries next launch. [fixed]
+
+### Kept
+- SMB login flow, saved-login servers always listed and never
+  auto-deleted, instant cached display, long-press Remove for
+  discovered servers, Cast, modules, themes and icons
+  unchanged. [kept]
+
+## 7.0.2 — 28 Dec 2026 (versionCode 112)
+
+APK: `nexplayer-v7.0.2-release.apk` — 48,292,476 bytes,
+SHA-256 `cb1ae35288c9c12cb2af0c13c168ba7d992b6b262ec18724182caf9f56de633c`.
+Universal APK only (arm64-v8a + armeabi-v7a), release-signed v2+v3.
+Installs over 7.0.1; settings, history, saved logins and modules
+carry over.
+
+### Fixed
+- Stale discovered SMB servers no longer live forever: a completed
+  network scan drops discovered servers it no longer finds (saved
+  servers always stay), and long-pressing an unsaved discovered
+  server now offers Remove. [fixed]
+
+### Contributors
+- [Chitrarthrai](https://github.com/chitrarthrai) — VAPT security audit and hardening: security review, encrypted saved logins, traversal and credential-leak fixes, minified release hardening. [kept]
+
+### Kept
+- Playback, SMB login, Cast, themes, icons and modules unchanged. [kept]
+
+## 7.0.1 — 28 Dec 2026 (versionCode 111)
+
+APK: `nexplayer-v7.0.1-release.apk` — 48,290,744 bytes,
+SHA-256 `ff9f54edae0e275db80d184323f6a87a61788c1bd6429c4f490cd3700944aaaa`.
+Universal APK only (arm64-v8a + armeabi-v7a), release-signed v2+v3.
+Installs over 7.0.0; settings, history, saved logins and modules
+carry over.
+
+### Fixed
+- DLNA sub-entries held to the LAN-only rule: a server cannot
+  list public, hostname, `file:`/`smb:`/login or `.apk` entries
+  into playback. [fixed]
+- Module (`.nx`) packages capped while unpacking, per entry and
+  in total, so a crafted package cannot exhaust memory. [fixed]
+- Modules only receive the saved SMB login on the home network,
+  the same gate as Home Continue. [fixed]
+- Network identity is no longer learned from unverified or
+  automatic login saves. [fixed]
+- Legacy password-in-URI retry only before playback starts and
+  only when the address carries a login, in the video and audio
+  players. [fixed]
+- A stale guest-first flag can no longer skip wiping a bad
+  saved login. [fixed]
+- Launcher icon heals after an update even when a previously
+  enabled alias no longer exists. [fixed]
+- Font-cache prewarm is version-stamped, so the first play
+  after an update does not wait on a cache rebuild. [fixed]
+- Shared browse/DLNA/Cast engine options no longer silently
+  stay stale after a Settings change. [fixed]
+
+### Contributors
+- [Chitrarthrai](https://github.com/chitrarthrai) — VAPT security audit and hardening: security review, encrypted saved logins, traversal and credential-leak fixes, minified release hardening. [kept]
+
+### Kept
+- All 10 official modules compatible, no `.nx` rebuild needed. [kept]
+- Security/VAPT hardening kept and improved; encrypted logins,
+  no plain-text fallback. [kept]
+- Playback, SMB, Cast, themes, icons and player controls
+  unchanged. [kept]
 
 ## 7.0.0 — 27 Dec 2026 (versionCode 110)
 

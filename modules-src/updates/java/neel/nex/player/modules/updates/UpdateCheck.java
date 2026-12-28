@@ -7,12 +7,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /** GitHub latest-release check (no auth). Ported from the 5.0 app's
- *  UpdateChecker. HTTPS only; an APK asset is only taken from an
- *  https:// download URL. */
+ *  UpdateChecker. B-10: an APK asset is only taken from this repo's
+ *  own GitHub release-download path — any other HTTPS host in the
+ *  release JSON is ignored. The signer check at install remains
+ *  the backstop; this narrows where bytes can come from at all. */
 final class UpdateCheck {
     private UpdateCheck() {}
     static final String API =
@@ -20,6 +23,10 @@ final class UpdateCheck {
     static final String RELEASES_PAGE =
             "https://github.com/OverhaulxNeel/NexPlayer/releases/latest";
     private static final String UA = "NexPlayer-Updates/1.0.1";
+    static final String ASSET_PATH_PREFIX =
+            "/OverhaulxNeel/NexPlayer/releases/download/";
+    static final String RELEASE_PATH_PREFIX =
+            "/OverhaulxNeel/NexPlayer/releases/";
 
     static final class Result {
         boolean ok;
@@ -57,7 +64,8 @@ final class UpdateCheck {
             JSONObject o = new JSONObject(json);
             String tag = o.optString("tag_name", "");
             r.tag = tag.trim();
-            r.releaseUrl = o.optString("html_url", "");
+            String html = o.optString("html_url", "");
+            r.releaseUrl = releaseUrlAllowed(html) ? html : RELEASES_PAGE;
             r.changelog = o.optString("body", "");
             JSONArray assets = o.optJSONArray("assets");
             int best = Integer.MIN_VALUE;
@@ -68,7 +76,7 @@ final class UpdateCheck {
                     String name = a.optString("name", "");
                     String url = a.optString("browser_download_url", "");
                     if (!name.toLowerCase(Locale.US).endsWith(".apk")) continue;
-                    if (!url.startsWith("https://")) continue;
+                    if (!assetUrlAllowed(url)) continue;
                     int score = apkAssetScore(name, r.tag);
                     if (score > best) {
                         best = score;
@@ -83,6 +91,36 @@ final class UpdateCheck {
             r.ok = false;
         }
         return r;
+    }
+
+    /** B-10 asset pin: https, host exactly github.com, no userinfo,
+     *  default port, path under this repo's release downloads.
+     *  GitHub then redirects to its signed CDN — that hop stays
+     *  HTTPS-only in UpdateDownloader (first hop is the pin). */
+    static boolean assetUrlAllowed(String url) {
+        return pinnedGithubPath(url, ASSET_PATH_PREFIX);
+    }
+
+    static boolean releaseUrlAllowed(String url) {
+        return pinnedGithubPath(url, RELEASE_PATH_PREFIX);
+    }
+
+    private static boolean pinnedGithubPath(String url, String pathPrefix) {
+        if (url == null) return false;
+        try {
+            URL u = new URL(url);
+            if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
+            if (!"github.com".equalsIgnoreCase(u.getHost())) return false;
+            if (u.getUserInfo() != null) return false;
+            int port = u.getPort();
+            if (port != -1 && port != 443) return false;
+            // Decode %2e/%2f tricks before the prefix test so an
+            // encoded path cannot smuggle a different location.
+            String path = URLDecoder.decode(u.getPath(), "UTF-8");
+            return path.startsWith(pathPrefix) && !path.contains("..");
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static String readAll(InputStream in) throws java.io.IOException {

@@ -115,6 +115,28 @@ abstract class BrowserAutoplayChunk extends BrowserPickChunk {
                         final List<MediaItem> shownItems =
                                 searchFilter.shownItemsFor(fMode, fItems);
                         adapter.setItems(shownItems);
+                        // Record-on-proof (folder listing): only a
+                        // user-armed connect that just listed
+                        // successfully WITH a login records the
+                        // trusted network; failure disarms. An
+                        // automatic resume reload was never armed.
+                        if (fMode == MODE_SMB) {
+                            String proofHost = SmbClient.hostOf(fUri);
+                            if ((fErr == null || fErr.isEmpty())
+                                    && fUser != null && !fUser.isEmpty()) {
+                                SecUtil.recordIdentityIfArmed(
+                                        selfBrowserActivity(), proofHost);
+                                if (smb.lastListTruncated()) {
+                                    android.widget.Toast.makeText(
+                                            selfBrowserActivity(),
+                                            getString(R.string.browser_list_truncated,
+                                                    VlcSmb.MAX_BROWSE_ENTRIES),
+                                            android.widget.Toast.LENGTH_LONG).show();
+                                }
+                            } else if (fErr != null && !fErr.isEmpty()) {
+                                SecUtil.disarmIdentityRecord(proofHost);
+                            }
+                        }
                         // 4.1.4: a newly opened folder/list (local,
                         // SMB, favourite, All Videos, picker level)
                         // opens at the top / first file. Reloading
@@ -264,7 +286,7 @@ abstract class BrowserAutoplayChunk extends BrowserPickChunk {
     }
 
     protected void askCredentialsForServer(final String host) {
-        // 7.1: a profile uses saved logins; it can't add or change one.
+        // 7.6: a profile uses saved logins; it can't add or change one.
         if (ProfileLock.on()) {
             Toast.makeText(this, R.string.profile_blocked, Toast.LENGTH_SHORT).show();
             return;
@@ -279,6 +301,9 @@ abstract class BrowserAutoplayChunk extends BrowserPickChunk {
                                                     boolean remember) {
                         // Answered: the forget marker never asks again.
                         DataWipe.clearForgotten(host);
+                        // Explicit user sign-in: arm record-on-proof;
+                        // the listing it opens records on success.
+                        SecUtil.armIdentityRecordExplicit(host);
                         smbUser = user;
                         smbPass = pass; // never trimmed (helper)
                         credGen = DataWipe.generation();

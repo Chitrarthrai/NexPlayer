@@ -144,7 +144,7 @@ public class AppBackupTest {
     }
 
     @Test public void openSaysWhatIsInside() throws Exception {
-        byte[] d = BackupFile.write("{\"created\":5,\"app\":\"7.1.0\",\"modules\":\"{}\","
+        byte[] d = BackupFile.write("{\"created\":5,\"app\":\"7.6.0\",\"modules\":\"{}\","
                 + "\"parts\":{\"settings\":{}}}", PASS);
         ModuleHost.BackupInfo shut = AppBackup.open(d, null);
         assertTrue(shut.locked);

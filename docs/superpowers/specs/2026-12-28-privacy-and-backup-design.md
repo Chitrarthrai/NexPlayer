@@ -1,4 +1,4 @@
-# Privacy and Backup modules (NexPlayer 7.1, minHost 111)
+# Privacy and Backup modules (NexPlayer 7.6, minHost 140)
 
 Both modules are only screens. The host does the work, so a missing or
 broken module can neither open the lock nor leak a login. Both sets of

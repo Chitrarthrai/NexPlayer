@@ -45,6 +45,22 @@
                 android:importantForAccessibility="no"
                 android:text="@string/nav_home"/>
         </LinearLayout>
+        <LinearLayout android:id="@+id/navRemote"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true" android:focusable="true"
+            android:importantForAccessibility="yes">
+            <ImageView android:id="@+id/navRemoteIcon" android:layout_width="26dp" android:layout_height="26dp"
+                android:src="@drawable/ic_remote" app:tint="?attr/nexText2" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/navRemoteLabel"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="1dp" android:textSize="11sp"
+                android:maxLines="1"
+                android:fontFamily="sans-serif-medium" android:textColor="?attr/nexText2"
+                android:importantForAccessibility="no"
+                android:text="@string/nav_remote"/>
+        </LinearLayout>
         <LinearLayout android:id="@+id/navVideos"
             android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center"

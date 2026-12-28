@@ -25,7 +25,7 @@ final class PlayerEventHub {
 
     private final Map<String, ModuleHost.PlayerEvents> listeners = new LinkedHashMap<>();
 
-    /** 7.1: modules that only watch what plays (stats, scrobblers): they
+    /** 7.6: modules that only watch what plays (stats, scrobblers): they
      *  hear nothing while a profile runs. One that also works in the
      *  player (skip intro, subtitles) still does. */
     private final java.util.Set<String> observers = new java.util.HashSet<>();
@@ -135,7 +135,7 @@ final class PlayerEventHub {
     }
 
     private static void warn(String moduleId, Throwable t) {
-        try { android.util.Log.w("NexModules", "player event failed in " + moduleId, t); }
+        try { NexLog.survived("NexModules", "player event failed in " + moduleId, t); }
         catch (Throwable ignored) { /* JVM unit tests: android.util.Log is a stub */ }
     }
 }

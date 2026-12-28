@@ -322,9 +322,13 @@ final class DataWipe {
      *  ask instantly, exactly once (see FORGET_RESOLVED_AT).
      *  purgeHost() still runs afterwards for history/caches/keystore
      *  and is idempotent over what this already removed. */
-    static void forgetLoginNow(Context ctx, String rawHost, String rawAlias) {
+    /** Returns the alias set captured BEFORE the caches that
+     *  evidence it are cleared — pass it to purgeHost(), whose
+     *  own re-derivation would otherwise miss the name/IP alias
+     *  and leave its history/favourites/identity behind. */
+    static Set<String> forgetLoginNow(Context ctx, String rawHost, String rawAlias) {
         String host = normalizeHost(rawHost);
-        if (host.isEmpty() || ctx == null) return;
+        if (host.isEmpty() || ctx == null) return new HashSet<>();
         Context app = ctx.getApplicationContext();
         Set<String> hosts = aliasesFor(app, host);
         String alias = normalizeHost(rawAlias);
@@ -346,6 +350,18 @@ final class DataWipe {
         // until an app restart. Small locked file rewrite.
         try { VlcSmb.forgetStoredCredential(app, hosts); }
         catch (Exception ignored) {}
+        // Gate identity + resolver/name caches go NOW too, for
+        // the whole alias set: the background purge re-derives
+        // aliases from the cache cleared above and would miss
+        // the alias's identity, letting auto-auth trust a
+        // forgotten server again.
+        for (String h : hosts) {
+            prefs.setNetIdentityFor(h, "");
+            SecUtil.disarmIdentityRecord(h);
+        }
+        SmbHostResolver.purge(hosts);
+        SmbClient.purgeCachedNames(hosts);
+        return hosts;
     }
 
     /** True when this host was forgotten this session and the
@@ -366,11 +382,25 @@ final class DataWipe {
     /** TOTAL WIPE for one SMB host. See the class doc for the full
      *  list. Synchronous; call off the UI thread. */
     static Result purgeHost(Context ctx, String rawHost) {
+        return purgeHost(ctx, rawHost, null);
+    }
+
+    static Result purgeHost(Context ctx, String rawHost,
+                            Set<String> knownAliases) {
         Result r = new Result();
         String host = normalizeHost(rawHost);
         if (host.isEmpty() || ctx == null) return r;
         Context app = ctx.getApplicationContext();
         Set<String> hosts = aliasesFor(app, host);
+        // Aliases captured by forgetLoginNow before it cleared
+        // the evidence: union them in, or the alias's stored
+        // data survives the wipe.
+        if (knownAliases != null) {
+            for (String h : knownAliases) {
+                String n = normalizeHost(h);
+                if (!n.isEmpty()) hosts.add(n);
+            }
+        }
         r.aliases.addAll(hosts);
         // Invalidate in-flight cache loads first, so nothing that
         // is still loading can write this host's data back.
@@ -427,6 +457,7 @@ final class DataWipe {
         ApkIconLoader.purgeHosts(hosts);
         HomeActivity.purgeHosts(hosts);
         SmbClient.purgeCachedNames(hosts);
+        SmbHostResolver.purge(hosts);
         ApkInstaller.purgeHostMemory(hosts);
 
         // Disk caches: exact host-tagged files, plus the transient
@@ -469,9 +500,12 @@ final class DataWipe {
             // embedded) and its share copy. None is attributable
             // per-host; all are cache, deleted whole.
             deleteContents(new File(cache, "apk-install"), r);
-            deleteFile(new File(cache, DebugLog.LOCAL), r);
-            DebugLog.clearCastLog(app);
-            DebugLog.clearStageLog(app);
+            DebugLog.emptyAndDelete(new File(cache, DebugLog.LOCAL));
+            // D3: the shared cast/browse log and the stage
+            // log can name this host too — forget deletes
+            // them whole, like vlc.log.
+            DebugLog.emptyAndDelete(DebugLog.castFile(app));
+            DebugLog.emptyAndDelete(DebugLog.stageFile(app));
             deleteContents(new File(cache, "shared-log"), r);
         }
         // External staging fallback + the APK diagnostics file
@@ -604,7 +638,7 @@ final class DataWipe {
     // -------------------------------------------------------- file utils
 
     static long treeSize(File f) {
-        if (f == null || !f.exists()) return 0;
+        if (f == null || SecUtil.isSymlink(f) || !f.exists()) return 0;
         if (f.isFile()) return f.length();
         long total = 0;
         File[] kids = f.listFiles();
@@ -614,6 +648,12 @@ final class DataWipe {
 
     private static void deleteFile(File f, Result r) {
         try {
+            // L28: unlink a symlink itself; never count/delete
+            // through it into its target.
+            if (f != null && SecUtil.isSymlink(f)) {
+                if (f.delete()) r.files++;
+                return;
+            }
             if (f != null && f.isFile()) {
                 long len = f.length();
                 if (f.delete()) { r.files++; r.bytesFreed += len; }
@@ -623,18 +663,21 @@ final class DataWipe {
 
     /** Delete a directory and everything in it. */
     private static void deleteTree(File dir, Result r) {
-        if (dir == null || !dir.exists()) return;
+        if (dir == null) return;
+        if (SecUtil.isSymlink(dir)) { deleteFile(dir, r); return; }
+        if (!dir.exists()) return;
         deleteContents(dir, r);
         try { dir.delete(); } catch (Exception ignored) {}
     }
 
     /** Delete everything inside a directory, keeping the directory. */
     private static void deleteContents(File dir, Result r) {
-        if (dir == null || !dir.isDirectory()) return;
+        if (dir == null || SecUtil.isSymlink(dir) || !dir.isDirectory()) return;
         File[] kids = dir.listFiles();
         if (kids == null) return;
         for (File k : kids) {
-            if (k.isDirectory()) deleteTree(k, r);
+            // L28: symlinked dirs are unlinked, never recursed.
+            if (!SecUtil.isSymlink(k) && k.isDirectory()) deleteTree(k, r);
             else deleteFile(k, r);
         }
     }
@@ -648,6 +691,9 @@ final class DataWipe {
         File[] kids = dir.listFiles();
         if (kids == null) return;
         for (File k : kids) {
+            // Unlink the link itself (never follow it): a
+            // symlinked tagged file must not survive a wipe.
+            if (SecUtil.isSymlink(k)) { deleteFile(k, r); continue; }
             if (!k.isFile()) continue;
             String name = k.getName();
             boolean hit = name.startsWith("smbhead") || name.startsWith("apkicon");

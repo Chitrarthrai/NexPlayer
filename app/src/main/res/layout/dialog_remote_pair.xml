@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pairing-code dialog, Google-TV shaped: rounded card, title,
+     six code boxes, Cancel / Pair. NexPlayer theme colours only
+     (nexCard surface, accent Pair button) — no fixed dark/green.
+     The real input is a 1dp EditText behind the boxes; tapping the
+     boxes focuses it and raises the keyboard. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/remote_dialog_bg"
+    android:paddingStart="24dp" android:paddingEnd="24dp"
+    android:paddingTop="24dp" android:paddingBottom="16dp">
+    <TextView android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/remote_pair_title"
+        android:textSize="20sp" android:fontFamily="sans-serif-medium"
+        android:textColor="?attr/nexText"/>
+    <TextView android:id="@+id/remotePairNote" style="@style/NexText.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"/>
+
+    <LinearLayout android:id="@+id/remotePairWaiting"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:paddingTop="24dp" android:paddingBottom="8dp">
+        <ProgressBar android:layout_width="22dp" android:layout_height="22dp"
+            android:indeterminateTint="?attr/nexAccentFg"/>
+        <LinearLayout android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="14dp"
+            android:orientation="vertical">
+            <TextView android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/remote_pair_waiting"
+                android:textSize="15sp" android:fontFamily="sans-serif-medium"
+                android:textColor="?attr/nexText"/>
+            <TextView style="@style/NexText.Caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/remote_pair_waiting_note"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/remotePairCodeArea"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:visibility="gone">
+        <LinearLayout android:id="@+id/remoteCodeBoxes"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="24dp"
+            android:orientation="horizontal"
+            android:clickable="true" android:focusable="true">
+            <TextView android:id="@+id/remoteCode0"
+                android:layout_width="44dp" android:layout_height="56dp"
+                android:gravity="center" android:textSize="24sp"
+                android:textStyle="bold" android:textColor="?attr/nexText"
+                android:background="@drawable/remote_code_box"/>
+            <TextView android:id="@+id/remoteCode1"
+                android:layout_width="44dp" android:layout_height="56dp"
+                android:layout_marginStart="8dp"
+                android:gravity="center" android:textSize="24sp"
+                android:textStyle="bold" android:textColor="?attr/nexText"
+                android:background="@drawable/remote_code_box"/>
+            <TextView android:id="@+id/remoteCode2"
+                android:layout_width="44dp" android:layout_height="56dp"
+                android:layout_marginStart="8dp"
+                android:gravity="center" android:textSize="24sp"
+                android:textStyle="bold" android:textColor="?attr/nexText"
+                android:background="@drawable/remote_code_box"/>
+            <TextView android:id="@+id/remoteCode3"
+                android:layout_width="44dp" android:layout_height="56dp"
+                android:layout_marginStart="8dp"
+                android:gravity="center" android:textSize="24sp"
+                android:textStyle="bold" android:textColor="?attr/nexText"
+                android:background="@drawable/remote_code_box"/>
+            <TextView android:id="@+id/remoteCode4"
+                android:layout_width="44dp" android:layout_height="56dp"
+                android:layout_marginStart="8dp"
+                android:gravity="center" android:textSize="24sp"
+                android:textStyle="bold" android:textColor="?attr/nexText"
+                android:background="@drawable/remote_code_box"/>
+            <TextView android:id="@+id/remoteCode5"
+                android:layout_width="44dp" android:layout_height="56dp"
+                android:layout_marginStart="8dp"
+                android:gravity="center" android:textSize="24sp"
+                android:textStyle="bold" android:textColor="?attr/nexText"
+                android:background="@drawable/remote_code_box"/>
+        </LinearLayout>
+        <EditText android:id="@+id/remoteCodeInput"
+            android:layout_width="1dp" android:layout_height="1dp"
+            android:layout_gravity="center_horizontal"
+            android:alpha="0" android:background="@null"
+            android:inputType="textCapCharacters|textNoSuggestions"
+            android:imeOptions="actionDone"
+            android:maxLength="6" android:maxLines="1"
+            android:importantForAccessibility="yes"/>
+        <TextView android:id="@+id/remotePairError" style="@style/NexText.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:gravity="center"
+            android:visibility="gone"/>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:orientation="horizontal" android:gravity="end">
+        <TextView android:id="@+id/remotePairCancel"
+            android:layout_width="wrap_content" android:layout_height="48dp"
+            android:paddingStart="20dp" android:paddingEnd="20dp"
+            android:gravity="center" android:text="@string/remote_cancel"
+            android:textSize="15sp" android:textStyle="bold"
+            android:textColor="?attr/nexText"
+            android:background="@drawable/btn_muted"
+            android:clickable="true" android:focusable="true"/>
+        <TextView android:id="@+id/remotePairConfirm"
+            android:layout_width="wrap_content" android:layout_height="48dp"
+            android:layout_marginStart="12dp"
+            android:paddingStart="28dp" android:paddingEnd="28dp"
+            android:gravity="center" android:text="@string/remote_pair"
+            android:textSize="15sp" android:textStyle="bold"
+            android:textColor="?attr/nexOnAccent"
+            android:background="@drawable/btn_primary"
+            android:clickable="true" android:focusable="true"/>
+    </LinearLayout>
+</LinearLayout>

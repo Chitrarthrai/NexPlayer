@@ -14,20 +14,37 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **7.0.0** (Dec 2026,
-versionCode 110).
+Package: `neel.nex.player` · Current version: **7.5.0** (Dec 2026,
+versionCode 129) · Latest release: [v7.5.0](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.5.0).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
-## What's new in 7.0.0
+## What's new in 7.5.0
 
-- libVLC 3.6.5 → 3.7.8, device-proven stable and fluid.
-- Player start/rotation glitch, aspect freeze and folder animation fixed.
-- SMB login restored simple (login alone, VLC lists shares); forget is live.
-- SMB signing switches live: Smart 70/65 MB/s, Sign On signed, Sign Off fast.
+- TV Remote with Apps panel, full VAPT hardening round,
+  audit fixes and cleanup. See `CHANGELOG.md`.
+
+## What's new in 7.0.2
+
+- Stale discovered SMB servers are pruned by a completed scan;
+  long-press an unsaved discovered server to Remove it. Saved
+  servers always stay.
+
+## What's new in 7.0.1
+
+- Security fixes: DLNA sub-entries stay LAN-only (never `.apk`),
+  module packages are size-capped while unpacking, and modules
+  only receive the saved SMB login on the home network.
+- Network identity is no longer learned from unverified or
+  automatic login saves.
+- The legacy password-in-URI playback retry only runs before
+  playback starts, in both the video and audio players.
+- Launcher icon heals after updates, even if an old alias is gone.
+- First play after an update no longer waits on the font cache.
 - All 10 official modules compatible, no `.nx` rebuild needed.
-- Dead code removed; VAPT hardening kept and improved.
-- Settings > Icons: Stock, Simple Light/Dark, Aurora Light/Dark.
+
+7.0.0 brought libVLC 3.7.8, live SMB signing switches, and
+Settings > Icons (Stock, Simple Light/Dark, Aurora Light/Dark).
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
@@ -106,6 +123,40 @@ Binary files (launcher PNGs, Gradle wrapper jar) are stored base64-encoded
 under `binary-assets/` — the GitHub API only carries text — and
 `restore-assets.sh` decodes them back.
 
+## Source tree
+
+```text
+NexPlayer/
+├── app/                        # Android app module
+│   ├── build.gradle            # app build config (version, signing, shrinking)
+│   ├── proguard-rules.pro      # R8 keep rules
+│   ├── proguard-release.pro    # release-only R8 rules
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml
+│       │   ├── java/           # app source (package neel.nex.player)
+│       │   └── res/            # layouts, drawables, values, themes
+│       ├── test/               # unit tests
+│       └── vapt/               # security regression tests
+├── modules-src/                # .nx module sources
+│   ├── abrepeat/  cast/  dlna/  hookprobe/  mediainfo/
+│   ├── nexplayertheme/  playercontrols/  skipintro/
+│   └── smbserver/  subtitles/  themes/  updates/  vault/
+├── tools/                      # module pack/sign scripts (pack-*-nx.sh, nx-sign-v2.sh)
+├── docs/                       # spec, design, module themes, remote protocol, VAPT
+├── binary-assets/              # base64-encoded binaries (icons, wrapper jar, artwork)
+├── restore-assets.sh           # decodes binary-assets/ back into place
+├── build.gradle                # root build config
+├── settings.gradle             # Gradle project settings
+├── gradle.properties           # Gradle/AndroidX properties
+├── gradle/                     # Gradle wrapper
+├── gradlew / gradlew.bat       # Gradle wrapper launchers
+├── MODULE_BOUNDARY.md          # host/module boundary rules
+├── CHANGELOG.md                # release history
+├── LICENSE                     # GPLv2
+└── README.md                   # this file
+```
+
 ## Credits
 
 - **[Chitrarthrai](https://github.com/chitrarthrai)** — collaborator since
@@ -118,6 +169,9 @@ under `binary-assets/` — the GitHub API only carries text — and
   sorting and filters, copy progress sheet, player and audio player
   redesign, White/Dark/Dimm/System themes. Later fixes and polish build
   on that base.
+
+TV Remote protocol adapted from Pocket Remote
+(https://github.com/xway98/Ad-free-TV-remote), MIT License.
 
 Built on [VideoLAN](https://www.videolan.org/)'s libVLC and the VLC for Android
 open-source project.

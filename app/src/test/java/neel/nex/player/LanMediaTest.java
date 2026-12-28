@@ -88,6 +88,45 @@ public class LanMediaTest {
         assertFalse(LanMedia.listable(null));
     }
 
+    @Test public void leadingZeroOctetRejected() {
+        // 010 read as octal is 8: a "private-looking" spelling
+        // must never validate as a LAN address.
+        assertFalse(LanMedia.listable("http://010.0.0.1/x.mp4"));
+        assertFalse(LanMedia.listable("http://192.168.01.1/x.mp4"));
+        assertFalse(LanMedia.isPrivateV4("010.0.0.1"));
+        assertTrue(LanMedia.isPrivateV4("10.0.0.1"));
+        assertTrue(LanMedia.hasLeadingZeroOctet("010.0.0.1"));
+        assertFalse(LanMedia.hasLeadingZeroOctet("10.0.0.1"));
+        assertFalse(LanMedia.hasLeadingZeroOctet("nas.local"));
+    }
+
+    /** Sub-entries match the TV DlnaClient validation: private-IP
+     *  upnp/http only, never .apk (URI path or title). */
+    @Test public void entryAllowedOnlyPrivateNonApk() {
+        assertTrue(LanMedia.entryAllowed("Episode 3", "http://192.168.1.41:8200/MediaItems/22"));
+        assertTrue(LanMedia.entryAllowed("Movies", "upnp://10.0.0.2:8200/x?ObjectID=1"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "http://8.8.8.8/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "smb://192.168.1.41/share/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "file:///sdcard/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "http://user@192.168.1.41/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "https://192.168.1.41/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("Episode 3", "http://example.com/x.mp4"));
+        assertFalse(LanMedia.entryAllowed("update", "http://192.168.1.41/update.APK"));
+        assertFalse(LanMedia.entryAllowed("update.apk", "http://192.168.1.41/MediaItems/22"));
+        assertFalse(LanMedia.entryAllowed(null, null));
+        // H2/L15: playlist, encoded-apk, dot-segment and
+        // authority-junk evasions.
+        assertFalse(LanMedia.entryAllowed("list", "http://192.168.1.41/list.m3u8"));
+        assertFalse(LanMedia.entryAllowed("list.m3u", "http://192.168.1.41/MediaItems/22"));
+        assertFalse(LanMedia.entryAllowed("update", "http://192.168.1.41/update%2eapk"));
+        assertFalse(LanMedia.entryAllowed("x", "http://192.168.1.41/%2e%2e/admin"));
+        assertFalse(LanMedia.listable("http://192.168.1.41:99999/x.mp4"));
+        assertFalse(LanMedia.listable("http://192.168.1.41:80:80/x.mp4"));
+        assertFalse(LanMedia.listable("http://192.168.1.41\\@8.8.8.8/x.mp4"));
+        assertFalse(LanMedia.listable("http://[fe80::1]junk/x.mp4"));
+        assertTrue(LanMedia.listable("http://[fe80::1]:8200/x.mp4"));
+    }
+
     @Test public void noPermissionDiscoveryIsNoop() {
         HostBridge h = new HostBridge("neel.nex.dlna", Collections.<String>emptyList());
         final int[] calls = {0};

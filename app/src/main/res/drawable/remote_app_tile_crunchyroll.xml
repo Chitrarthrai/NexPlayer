@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Crunchyroll brand tile (7.0.13 look, restored per Neel):
+     white supplied-SVG glyph on brand orange. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="12dp"/>
+    <solid android:color="#FFF47521"/>
+</shape>

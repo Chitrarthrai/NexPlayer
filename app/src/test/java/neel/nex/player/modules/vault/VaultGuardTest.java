@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import org.junit.Test;
 
@@ -25,6 +26,8 @@ import javax.crypto.spec.SecretKeySpec;
  *  and the module boundary (vault code imports no main-player
  *  classes except host R + modules.host contract). */
 public class VaultGuardTest {
+    private static final String TEST_ID = "123e4567-e89b-12d3-a456-426614174000";
+    private static final String OTHER_ID = "123e4567-e89b-12d3-a456-426614174001";
     @Test public void sanitizeRelBlocksTraversal() {
         assertEquals("Movies/a.mkv", VaultStore.sanitizeRel("/Movies/../a.mkv"));
         assertEquals("a/b.mkv", VaultStore.sanitizeRel("a\\..\\b.mkv"));
@@ -57,8 +60,9 @@ public class VaultGuardTest {
         File blob = writeBlob(plain, VaultCrypto.LEGACY_CHUNK);
         VaultCrypto.Header h;
         try (DataInputStream in = new DataInputStream(new FileInputStream(blob))) {
-            h = VaultCrypto.parseHeader(in, testKey());
+            h = VaultCrypto.parseHeader(in, testKey(), "any-id");
         }
+        assertEquals(1, h.version);
         assertEquals(VaultCrypto.LEGACY_CHUNK, h.chunkSize);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         VaultPipeline.decryptAll(blob, h, out, null);
@@ -80,14 +84,15 @@ public class VaultGuardTest {
         try (FileOutputStream out = new FileOutputStream(blob)) {
             VaultCrypto.encryptWithKey(new ByteArrayInputStream(plain), out,
                     plain.length, testKey(), new byte[60], new byte[8],
-                    VaultCrypto.CHUNK,
+                    VaultCrypto.CHUNK, 2, TEST_ID,
                     (done, total, mbps) -> lastDone[0] = done);
         }
         assertEquals(plain.length, lastDone[0]);
         VaultCrypto.Header h;
         try (DataInputStream in = new DataInputStream(new FileInputStream(blob))) {
-            h = VaultCrypto.parseHeader(in, testKey());
+            h = VaultCrypto.parseHeader(in, testKey(), TEST_ID);
         }
+        assertEquals(2, h.version);
         assertEquals(VaultCrypto.CHUNK, h.chunkSize);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         VaultPipeline.decryptAll(blob, h, out, null);
@@ -104,9 +109,129 @@ public class VaultGuardTest {
         try (FileOutputStream out = new FileOutputStream(blob)) {
             VaultCrypto.encryptWithKey(new ByteArrayInputStream(plain), out,
                     plain.length, testKey(), new byte[60], new byte[8],
-                    chunkSize, null);
+                    chunkSize, 1, null, null);
         }
         return blob;
+    }
+
+    /** B-08: NXV2 chunk AAD binds entry id + header. A blob swapped
+     *  under another entry, or with an edited plainSize header,
+     *  must fail the GCM tag instead of decrypting wrong. */
+    @Test public void nxv2BindsIdAndHeader() throws Exception {
+        byte[] plain = new byte[5000];
+        new Random(3).nextBytes(plain);
+        File blob = Files.createTempFile("vault-v2", ".bin").toFile();
+        try (FileOutputStream out = new FileOutputStream(blob)) {
+            VaultCrypto.encryptWithKey(new ByteArrayInputStream(plain), out,
+                    plain.length, testKey(), new byte[60], new byte[8],
+                    VaultCrypto.CHUNK, 2, TEST_ID, null);
+        }
+        // Right id decrypts.
+        VaultCrypto.Header h;
+        try (DataInputStream in = new DataInputStream(new FileInputStream(blob))) {
+            h = VaultCrypto.parseHeader(in, testKey(), TEST_ID);
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        VaultPipeline.decryptAll(blob, h, out, null);
+        assertArrayEquals(plain, out.toByteArray());
+        // Wrong entry id (blob swap) refuses.
+        try (DataInputStream in = new DataInputStream(new FileInputStream(blob))) {
+            VaultCrypto.Header wrong = VaultCrypto.parseHeader(in, testKey(), OTHER_ID);
+            try {
+                VaultPipeline.decryptAll(blob, wrong, new ByteArrayOutputStream(), null);
+                fail("swapped blob decrypted under another entry");
+            } catch (Exception expected) {}
+        }
+        // Edited header (plainSize last byte) refuses.
+        byte[] raw = Files.readAllBytes(blob.toPath());
+        int headerLen = 4 + 4 + 60 + 8 + 4 + 8;
+        raw[headerLen - 1] ^= 1;
+        File tampered = Files.createTempFile("vault-v2-t", ".bin").toFile();
+        Files.write(tampered.toPath(), raw);
+        try (DataInputStream in = new DataInputStream(new FileInputStream(tampered))) {
+            VaultCrypto.Header th = VaultCrypto.parseHeader(in, testKey(), TEST_ID);
+            try {
+                VaultPipeline.decryptAll(tampered, th, new ByteArrayOutputStream(), null);
+                fail("header-tampered blob decrypted");
+            } catch (Exception expected) {}
+        }
+    }
+
+    @Test public void entryIdMustBeUuidShape() {
+        assertTrue(VaultStore.validId(TEST_ID));
+        assertFalse(VaultStore.validId("../../etc/passwd"));
+        assertFalse(VaultStore.validId("a/b"));
+        assertFalse(VaultStore.validId(""));
+        assertFalse(VaultStore.validId(null));
+        assertFalse(VaultStore.validId(TEST_ID + ".bin"));
+    }
+
+    @Test public void restoreDestConfinedToSharedRoots() throws Exception {
+        // Needs / paths, as on Android.
+        org.junit.Assume.assumeTrue(java.io.File.separatorChar == '/');
+        File root = Files.createTempDirectory("vault-root").toFile();
+        File outside = Files.createTempDirectory("vault-out").toFile();
+        File fallback = new File(root, "Downloads/NexPlayer Vault Restored");
+        java.util.List<File> roots = java.util.Collections.singletonList(root);
+        File inside = new File(root, "Movies/a.mkv");
+        assertEquals(inside.getCanonicalFile(), VaultStore.confinedRestoreDest(
+                inside.getPath(), "a.mkv", fallback, roots, "neel.nex.player"));
+        // Outside every root -> fallback, safe name only.
+        File got = VaultStore.confinedRestoreDest(
+                new File(outside, "a.mkv").getPath(), "../a.mkv",
+                fallback, roots, "neel.nex.player");
+        assertEquals(new File(fallback, "a.mkv"), got);
+        // Traversal out of the root -> fallback.
+        got = VaultStore.confinedRestoreDest(
+                root.getPath() + "/../" + outside.getName() + "/a.mkv", "a.mkv",
+                fallback, roots, "neel.nex.player");
+        assertEquals(new File(fallback, "a.mkv"), got);
+        // Another app's Android/data inside the root -> fallback;
+        // our own is allowed.
+        File other = new File(root, "Android/data/com.other.app/a.mkv");
+        assertEquals(new File(fallback, "a.mkv"), VaultStore.confinedRestoreDest(
+                other.getPath(), "a.mkv", fallback, roots, "neel.nex.player"));
+        File own = new File(root, "Android/data/neel.nex.player/a.mkv");
+        assertEquals(own.getCanonicalFile(), VaultStore.confinedRestoreDest(
+                own.getPath(), "a.mkv", fallback, roots, "neel.nex.player"));
+    }
+
+    /** A11: exact request target only — substring/extra-path/
+     *  wrong-method lines refuse; header lines are byte-capped. */
+    @Test public void loopbackRequestLineExact() throws Exception {
+        String tok = "0123456789abcdef0123456789abcdef";
+        assertTrue(VaultServer.requestLineOk("GET /" + tok + " HTTP/1.1", tok));
+        assertTrue(VaultServer.requestLineOk("HEAD /" + tok + " HTTP/1.0", tok));
+        assertFalse(VaultServer.requestLineOk("GET /x" + tok + " HTTP/1.1", tok));
+        assertFalse(VaultServer.requestLineOk("GET /" + tok + "/extra HTTP/1.1", tok));
+        assertFalse(VaultServer.requestLineOk("GET /" + tok + "?a=b HTTP/1.1", tok));
+        assertFalse(VaultServer.requestLineOk("POST /" + tok + " HTTP/1.1", tok));
+        assertFalse(VaultServer.requestLineOk("GET /" + tok, tok));
+        assertFalse(VaultServer.requestLineOk(null, tok));
+        // Over-cap line -> null, not a giant allocation.
+        byte[] big = new byte[VaultServer.MAX_LINE_BYTES + 100];
+        java.util.Arrays.fill(big, (byte) 'a');
+        assertEquals(null, VaultServer.readLineCapped(
+                new ByteArrayInputStream(big), VaultServer.MAX_LINE_BYTES));
+        assertEquals("Range: bytes=0-9", VaultServer.readLineCapped(
+                new ByteArrayInputStream("Range: bytes=0-9\r\n".getBytes(
+                        StandardCharsets.US_ASCII)), VaultServer.MAX_LINE_BYTES));
+    }
+
+    /** B-02 fixable half: restore-all asks biometric; copy no
+     *  longer claims the fingerprint is the encryption. */
+    @Test public void restoreAllAuthGateAndHonestCopy() throws Exception {
+        String entry = read("../modules-src/vault/java/neel/nex/player/"
+                + "modules/vault/VaultModule.java");
+        assertTrue(entry.contains("confirmBiometric"));
+        assertTrue(entry.contains("authenticateBiometric"));
+        String screen = read("../modules-src/vault/java/neel/nex/player/"
+                + "modules/vault/VaultScreen.java");
+        assertFalse(screen.contains("Biometric protected"));
+        assertTrue(screen.contains("fingerprint unlocks this screen"));
+        String pack = read("../tools/pack-vault-nx.sh");
+        assertFalse(pack.contains("behind your fingerprint"));
+        assertTrue(pack.contains("encrypted at rest"));
     }
 
     @Test public void vaultNotInApkAndBiometricOnly() throws Exception {

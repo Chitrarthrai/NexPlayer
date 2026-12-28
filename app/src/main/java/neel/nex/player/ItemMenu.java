@@ -1,6 +1,7 @@
 package neel.nex.player;
 
 import android.app.Dialog;
+import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
 import android.text.Editable;
@@ -42,6 +43,12 @@ import java.util.List;
 final class ItemMenu {
     /** Most files one folder share hands to the share sheet. */
     private static final int MAX_SHARE_FILES = 100;
+    /** URIs granted by the previous share. Revoked before the next
+     *  share mints new ones (M18): a grant otherwise lives until
+     *  reboot, long past the share it was for. The current share's
+     *  grants stay live for its receiver until the next share. */
+    private static final java.util.List<Uri> lastShareUris =
+            new ArrayList<>();
 
     private final BrowserActivity a;
 
@@ -349,7 +356,7 @@ final class ItemMenu {
             p.removeFavoriteUri(item.uri);
             Toast.makeText(a, R.string.fileops_fav_removed, Toast.LENGTH_SHORT).show();
         } else {
-            p.addFavorite(item.name + "|" + item.uri);
+            p.addFavorite(Prefs.encodeFavorite(item.name, item.uri));
             Toast.makeText(a, R.string.fileops_fav_added, Toast.LENGTH_SHORT).show();
         }
     }
@@ -491,13 +498,21 @@ final class ItemMenu {
                 if (kids != null) {
                     java.util.Arrays.sort(kids);
                     for (File f : kids) {
+                        // M18: never share through a symlink — the
+                        // user picked this folder, not wherever a
+                        // link inside it points.
+                        if (java.nio.file.Files.isSymbolicLink(f.toPath())) continue;
                         if (f.isFile() && new MediaItem(f.getName(), f.getAbsolutePath(), false, false, 0).isVideo()) {
                             // Bounded: an unbounded folder share can
                             // hand hundreds of grants to the share
                             // sheet and fail or hang there. Cap it
                             // and tell the user it was capped.
                             if (uris.size() >= MAX_SHARE_FILES) { truncated = true; break; }
-                            uris.add(provide(f));
+                            try { uris.add(provide(f)); }
+                            catch (Exception skip) {
+                                // One child outside share roots
+                                // must not fail the whole folder.
+                            }
                         }
                     }
                 }
@@ -511,7 +526,12 @@ final class ItemMenu {
                 }
                 mime = "video/*";
             } else {
-                uris.add(provide(new File(item.uri)));
+                File f = new File(item.uri);
+                if (java.nio.file.Files.isSymbolicLink(f.toPath())) {
+                    Toast.makeText(a, R.string.share_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                uris.add(provide(f));
                 mime = item.isAudio() ? "audio/*" : "video/*";
             }
             Intent send;
@@ -523,7 +543,16 @@ final class ItemMenu {
                 send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
             }
             send.setType(mime);
+            // ClipData carries the grant through the chooser
+            // reliably (EXTRA_STREAM alone may not); every URI is
+            // listed so the grant is explicit and auditable.
+            ClipData clip = ClipData.newUri(a.getContentResolver(), "share", uris.get(0));
+            for (int i = 1; i < uris.size(); i++)
+                clip.addItem(new ClipData.Item(uris.get(i)));
+            send.setClipData(clip);
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            revokeLastShare();
+            lastShareUris.addAll(uris);
             a.startActivity(Intent.createChooser(send, a.getString(R.string.share_title)));
         } catch (Exception e) {
             NexLog.survived("share", e);
@@ -532,7 +561,16 @@ final class ItemMenu {
     }
 
     private Uri provide(File f) {
-        return FileProvider.getUriForFile(a, ApkInstaller.PROVIDER_AUTHORITY, f);
+        return FileProvider.getUriForFile(a, ApkInstaller.SHARE_PROVIDER_AUTHORITY, f);
+    }
+
+    private void revokeLastShare() {
+        for (Uri u : lastShareUris) {
+            try {
+                a.revokeUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {}
+        }
+        lastShareUris.clear();
     }
 
     // ----------------------------------------------------------- delete

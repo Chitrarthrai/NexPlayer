@@ -213,13 +213,19 @@ abstract class AudioServiceStateChunk extends Service {
     /** Bare SMB URI + credential options first; one legacy
      *  password-in-URI retry on error (see PlayerStateChunk). */
     protected boolean smbLegacyUriRetry = false;
+    /** True once this start attempt has actually reached Playing.
+     *  Gates the legacy password-in-URI retry exactly as in the
+     *  video player (PlayerStartChunk): that fallback only makes
+     *  sense for a start-up (auth) failure, never for an error
+     *  after playback was already running. */
+    protected boolean reachedPlaying = false;
     protected String historyKey;
     protected String libVlcError;
 
     /** Live service instance, for forget-wipe. */
     protected static volatile AudioPlaybackService liveInstance;
 
-    /** 7.1: a profile starts or ends: music stops now, on the main
+    /** 7.6: a profile starts or ends: music stops now, on the main
      *  thread, before the switch (its position save belongs to the side
      *  that played it). */
     static void stopLive() {

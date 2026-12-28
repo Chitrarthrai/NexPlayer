@@ -103,7 +103,7 @@ public class CastBridgeTest {
     @Test public void withCastPermissionCallsDelegate() {
         FakeBackend fake = new FakeBackend();
         CastBridge bridge = new CastBridge("neel.nex.cast",
-                Collections.singletonList("cast"), fake);
+                Collections.singletonList("cast"), true, fake);
         assertTrue(bridge.allowed());
         bridge.startDiscovery(CTX, LISTENER).stop();
         assertTrue(bridge.registerListener(CTX, LISTENER));
@@ -128,7 +128,7 @@ public class CastBridgeTest {
     @Test public void loadParamsNormalised() {
         FakeBackend fake = new FakeBackend();
         CastBridge bridge = new CastBridge("neel.nex.cast",
-                Collections.singletonList("cast"), fake);
+                Collections.singletonList("cast"), true, fake);
         // contentType/subtitleType are ignored (VLC route has
         // no MIME type); negative start clamped, title trimmed,
         // subtitle URI kept as the original sidecar URI.
@@ -156,7 +156,7 @@ public class CastBridgeTest {
     @Test public void loadAcceptsVlcSchemesRefusesOthers() {
         FakeBackend fake = new FakeBackend();
         CastBridge bridge = new CastBridge("neel.nex.cast",
-                Collections.singletonList("cast"), fake);
+                Collections.singletonList("cast"), true, fake);
         for (String bad : new String[]{null, "", "  ",
                 "javascript:alert(1)"}) {
             assertFalse(String.valueOf(bad),
@@ -179,5 +179,53 @@ public class CastBridgeTest {
         assertEquals(0.0, CastBridge.clampVolume(-1), 0.0);
         assertEquals(1.0, CastBridge.clampVolume(2), 0.0);
         assertEquals(0.4, CastBridge.clampVolume(0.4), 0.0);
+    }
+
+    @Test public void vaptLoadHygiene() {
+        FakeBackend fake = new FakeBackend();
+        CastBridge bridge = new CastBridge("neel.nex.cast",
+                Collections.singletonList("cast"), true, fake);
+        // Title capped + single-line (L13).
+        StringBuilder longTitle = new StringBuilder();
+        for (int i = 0; i < 500; i++) longTitle.append('x');
+        assertTrue(bridge.load(CTX,
+                "smb://192.168.1.1/share/movie.mkv", "",
+                longTitle.toString(), 0,
+                "smb://192.168.1.1/share/movie.vtt", ""));
+        assertEquals(200, fake.loaded.title.length());
+        assertEquals("smb://192.168.1.1/share/movie.vtt",
+                fake.loaded.subtitleUrl);
+        // Cross-host subtitle dropped, load proceeds.
+        assertTrue(bridge.load(CTX,
+                "smb://192.168.1.1/share/movie.mkv", "",
+                "T", 0, "smb://attacker/share/movie.vtt", ""));
+        assertEquals("", fake.loaded.subtitleUrl);
+        // App-private local path never castable (H3).
+        assertFalse(bridge.load(CTX,
+                "/data/user/0/neel.nex.player.test/files/vault",
+                "", "T", 0, "", ""));
+        assertFalse(CastBridge.isCastableUri(
+                "smb://host/share"));
+        assertFalse(CastBridge.isCastableUri(
+                "http://999.1.1.1/a.mp4"));
+        // Connect id shape: exact allocated ids only.
+        int before = fake.calls.size();
+        assertFalse(bridge.connect(CTX, "TV\n|chromecast"));
+        StringBuilder longId = new StringBuilder();
+        for (int i = 0; i < 200; i++) longId.append('y');
+        assertFalse(bridge.connect(CTX, longId.toString()));
+        assertEquals(before, fake.calls.size());
+        assertTrue(bridge.connect(CTX, "Living Room|chromecast#2"));
+    }
+
+    @Test public void communityCastDeclarationNotEnough() {
+        // H5: declaring "cast" without the official key grants
+        // nothing.
+        FakeBackend fake = new FakeBackend();
+        CastBridge bridge = new CastBridge("evil.cast",
+                Collections.singletonList("cast"), false, fake);
+        assertFalse(bridge.allowed());
+        assertFalse(bridge.connect(CTX, "route-1"));
+        assertTrue(fake.calls.isEmpty());
     }
 }

@@ -310,8 +310,8 @@ public class CastGuardTest {
 
     @Test public void versionAndR8Keeps() throws Exception {
         String gradle = read(repoFile("app/build.gradle"));
-        assertTrue(gradle.contains("versionCode 111"));
-        assertTrue(gradle.contains("'7.1.0'"));
+        assertTrue(gradle.contains("versionCode 140"));
+        assertTrue(gradle.contains("'7.6.0'"));
         String proguard = read(repoFile("app/proguard-rules.pro"));
         for (String iface : new String[]{"ModuleHost",
                 "NexModule", "NexModulePlayerControls",
@@ -443,4 +443,61 @@ public class CastGuardTest {
         }
     }
 
+
+    @Test public void vaptSubsetBCastHardening() throws Exception {
+        // H3 confinement: no raw: document path, canonical
+        // confinement + DATA validation in the resolver,
+        // grammar gate in the bridge.
+        String resolver = host("CastUriResolver.java");
+        assertFalse(resolver.contains("startsWith(\"raw:\")"));
+        for (String want : new String[]{
+                "canonicalConfined", "validatedDataPath",
+                "localRoots", "/storage", "getCacheDir"}) {
+            assertTrue("resolver missing " + want,
+                    resolver.contains(want));
+        }
+        String grammar = host("CastUriGrammar.java");
+        for (String want : new String[]{
+                "isValidCastUri", "isValidSubtitleUri",
+                "parseNetwork", "isConfinedLocalShape"}) {
+            assertTrue("grammar missing " + want,
+                    grammar.contains(want));
+        }
+        String bridge = host("CastBridge.java");
+        assertTrue(bridge.contains("isCastableSubtitleUri"));
+        assertTrue(bridge.contains("CastUtil.cleanTitle"));
+        // M8 exact identity: no fuzzy prefix/suffix connect,
+        // duplicates allocated suffixed ids, items capped.
+        String engine = host("CastVlcEngine.java");
+        assertFalse(engine.contains("storedName"));
+        assertFalse(engine.contains("startsWith(stored"));
+        assertFalse(engine.contains("E_NO_DEVICE, deviceId"));
+        for (String want : new String[]{
+                "allocateRendererId", "MAX_RENDERERS",
+                "sanitiseDeviceName", "items.get(deviceId)",
+                "smbCredentialOptions",
+                "isCastableSubtitleUri"}) {
+            assertTrue("engine missing " + want,
+                    engine.contains(want));
+        }
+        // L13 credential newline gate + title cap live in
+        // the pure helpers, not ad-hoc at call sites.
+        String options = host("CastVlcOptions.java");
+        assertTrue(options.contains("hasControl"));
+        assertFalse(engine.contains("\":smb-pwd=\" +"));
+        String util = host("CastUtil.java");
+        for (String want : new String[]{
+                "MAX_TITLE_CHARS = 200",
+                "MAX_DEVICE_NAME_CHARS = 64",
+                "allocateRendererId"}) {
+            assertTrue("util missing " + want,
+                    util.contains(want));
+        }
+        // Exact VLC route untouched: renderer set only via
+        // the retained selected item, slaves after play.
+        assertTrue(engine.contains("player.setRenderer(item)"));
+        assertTrue(engine.contains("mine.addSlave("));
+        assertTrue(engine.indexOf("mine.play();")
+                < engine.indexOf("mine.addSlave("));
+    }
 }

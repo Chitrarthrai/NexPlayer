@@ -141,6 +141,11 @@ final class NetworkSourceSlots {
         for (ModuleHost.LanEntry le : entries) {
             if (le == null || le.name == null || le.uri == null) continue;
             if (!"folder".equals(le.kind) && !"video".equals(le.kind) && !"audio".equals(le.kind)) continue;
+            // Sub-entries get the server-root validation too (TV
+            // DlnaClient): whatever a module forwards from an
+            // untrusted LAN server, only private-IP upnp/http and
+            // never .apk reaches the browser/player.
+            if (!LanMedia.entryAllowed(le.name, le.uri)) continue;
             MediaItem m = new MediaItem(le.name, le.uri, "folder".equals(le.kind), false, Math.max(0, le.sizeBytes));
             m.kind = le.kind;
             m.sourceModuleId = moduleId;
@@ -194,7 +199,7 @@ final class NetworkSourceSlots {
     }
 
     static void warn(String msg, Throwable t) {
-        try { android.util.Log.w(TAG, msg, t); }
+        try { NexLog.survived(TAG, msg, t); }
         catch (Throwable ignored) { /* JVM unit tests: android.util.Log is a stub */ }
     }
 }

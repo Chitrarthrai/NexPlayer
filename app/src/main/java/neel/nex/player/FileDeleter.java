@@ -130,10 +130,18 @@ public class FileDeleter  extends FileDeleteRunChunk {
             return false;
         }
         if (item.uri.equals(folderUri)) return false;
+        // D1: a dot segment (raw or %2e-encoded) in either URI is
+        // navigation, not a name — refuse before any comparison.
+        if (FileOps.hasDotSegment(item.uri)
+                || FileOps.hasDotSegment(folderUri)) return false;
         try {
             if (item.isSmb) {
-                String folder = folderUri.endsWith("/") ? folderUri : folderUri + "/";
-                return item.uri.startsWith(folder);
+                // L22/D1 parity with the copier: normalized
+                // containment (credentials stripped, percent-
+                // decoded, dot segments resolved, SMB case-
+                // folded, segment-aware) — never a raw prefix
+                // a ".." / %2e%2e segment can escape.
+                return FileOps.isStrictlyInside(item.uri, folderUri);
             }
             File folder = new File(folderUri);
             File file = new File(item.uri);

@@ -14,9 +14,19 @@ import android.widget.Toast;
 public class ModuleScreenActivity extends ThemedActivity {
     public static final String EXTRA_MODULE_ID = "nex_module_id";
     private ModuleLoader.Loaded loaded;
+    private int consumedBacks;
+    private long lastConsumedBackMs;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // C6/L21 tapjacking: module screens take secrets
+        // (subtitle keys, SMB passwords). Touch-filtering only;
+        // blanket FLAG_SECURE stays a design call (it would
+        // block screenshots on every module screen). Vault
+        // already applies FLAG_SECURE itself.
+        try {
+            getWindow().getDecorView().setFilterTouchesWhenObscured(true);
+        } catch (Exception ignored) {}
         String id = getIntent().getStringExtra(EXTRA_MODULE_ID);
         loaded = id == null ? null : ModuleLoader.byId(this, id);
         if (loaded == null) {
@@ -60,6 +70,7 @@ public class ModuleScreenActivity extends ThemedActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        consumedBacks = 0;
         // No re-attach: the bar stays hidden inside the module.
         if (loaded != null && CastHostState.isEnabler(loaded))
             CastHostState.screenResume();
@@ -74,7 +85,19 @@ public class ModuleScreenActivity extends ThemedActivity {
     }
 
     @Override public void onBackPressed() {
-        if (loaded != null && loaded.module.onBackPressed()) return;
+        // L21 Back-trap escape: a module may consume Back for
+        // its own navigation, but not forever — five RAPID
+        // consumed presses (each <1.5 s after the last) and
+        // the host exits anyway. Spaced navigation (deep
+        // Vault folders) never accumulates to the escape.
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastConsumedBackMs > 1500) consumedBacks = 0;
+        if (loaded != null && consumedBacks < 5
+                && loaded.module.onBackPressed()) {
+            consumedBacks++;
+            lastConsumedBackMs = now;
+            return;
+        }
         super.onBackPressed();
     }
 
