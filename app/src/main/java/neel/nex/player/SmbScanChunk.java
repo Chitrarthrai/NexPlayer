@@ -483,6 +483,7 @@ abstract class SmbScanChunk extends SmbStateChunk {
      *  still expire instead of being re-cached forever. */
     public static void cacheServers(Context ctx, List<SmbServer> servers,
                                     boolean refreshStamp) {
+        if (ProfileLock.on()) return; // 7.6: profiles leave no trace
         try {
             Set<String> set = new HashSet<>();
             List<SmbServer> sorted = new ArrayList<>(servers);

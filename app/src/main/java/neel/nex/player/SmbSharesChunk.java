@@ -52,7 +52,7 @@ abstract class SmbSharesChunk extends SmbNamesChunk {
             // v2.5.6: a server whose shares listed is usable — remember
             // it as the last-used server so discovery sorts it first.
             // Remembered from real use, never written in code.
-            if (shares != null && !shares.isEmpty()) {
+            if (shares != null && !shares.isEmpty() && !ProfileLock.on()) {
                 try { new Prefs(ctx).setPreferredServer(host); } catch (Exception ignored) {}
             }
             return shares;

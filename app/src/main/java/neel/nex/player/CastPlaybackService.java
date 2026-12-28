@@ -164,6 +164,9 @@ public class CastPlaybackService extends Service {
         if (title.isEmpty()) title = CastNotify.title;
         if (historyKey.isEmpty())
             historyKey = CastNotify.historyKey;
+        // 7.6: a cast started in a profile never saves its place,
+        // not even with a late event after the profile ended.
+        if (ProfileLock.on()) historyKey = "";
         ensureBridge();
         // Foreground at once (mediaPlayback), then publish
         // the real state; the tick keeps it honest.

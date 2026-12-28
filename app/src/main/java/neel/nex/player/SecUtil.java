@@ -268,6 +268,7 @@ final class SecUtil {
      *  first record (none saved) always lands. */
     static void recordNetworkIdentity(Context ctx, String host,
                                       boolean allowOverwrite) {
+        if (ProfileLock.on()) return; // 7.6: only the owner trusts networks
         try {
             String now = currentNetworkIdentity(ctx, true);
             if (now == null || host == null || host.isEmpty()) return;

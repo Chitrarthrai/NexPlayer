@@ -46,7 +46,27 @@ public class ProfileLockGuardTest {
     @Test public void playbackStopsBeforeTheSwitch() throws Exception {
         String s = src("ProfileLock");
         assertTrue(s.indexOf("        stopPlayback();\n        active = r;") > 0);
-        assertTrue(s.indexOf("AudioPlaybackService.stopLive();") < s.indexOf("active = null;\n        goHome"));
+    }
+
+    /** What a guest plays, casts or fails to open leaves the owner's data alone. */
+    @Test public void profilesLeaveNoTrace() throws Exception {
+        String lock = src("ProfileLock");
+        String end = lock.substring(lock.indexOf("static void end(Activity a)"));
+        assertTrue(end.indexOf("stopPlayback();") > 0);
+        assertTrue(end.indexOf("stopPlayback();") < end.indexOf("active = null;"));
+        has("CastPlaybackService", "if (ProfileLock.on()) historyKey = \"\";");
+        has("BrowserSignInChunk", "&& !ProfileLock.on()) {");
+        has("SmbSharesChunk", "!shares.isEmpty() && !ProfileLock.on()");
+        has("SmbScanChunk", "if (ProfileLock.on()) return; // 7.6");
+        has("SecUtil", "if (ProfileLock.on()) return; // 7.6");
+    }
+
+    @Test public void deletingARefusedPrivacyModuleWipesIt() throws Exception {
+        has("ModuleLoader", "name.equals(ProfileLock.MODULE_ID + \".nx\")) ProfileLock.wipe(c);");
+        File m = new File("tools/pack-privacy-nx.sh");
+        if (!m.exists()) m = new File("../" + m.getPath());
+        assertTrue(new String(Files.readAllBytes(m.toPath()), StandardCharsets.UTF_8)
+                .contains(ProfileLock.MODULE_ID));
     }
 
     @Test public void unofficialModulesGetNothing() {

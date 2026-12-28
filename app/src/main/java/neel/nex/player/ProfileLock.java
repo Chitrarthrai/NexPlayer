@@ -20,6 +20,8 @@ import java.util.List;
  *  all of it, so a missing or broken module cannot open the lock; the
  *  Privacy module only edits the profiles. */
 final class ProfileLock {
+    /** The Privacy module's id; reserved for official modules. */
+    static final String MODULE_ID = "neel.nex.privacy";
     static final String PERMISSION = "profile-lock";
     static final int MIN_PIN = 4, MAX_PIN = 12, MAX_PROFILES = 12;
     private static final String PREFS = "nexplayer_profiles";
@@ -213,8 +215,8 @@ final class ProfileLock {
     /** Only after the PIN or fingerprint was accepted (ProfileUi). */
     static void end(Activity a) {
         clearFails(a);
-        // Stop first: a song the guest started must not enter the history.
-        AudioPlaybackService.stopLive();
+        // Stop first: what the guest played or cast must not enter the history.
+        stopPlayback();
         sp(a).edit().remove(K_ACTIVE).commit();
         active = null;
         goHome(a);

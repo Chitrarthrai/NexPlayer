@@ -45,7 +45,8 @@ final class AppBackup {
         SETTINGS.put(Prefs.KEY_SEEK_STEP, 0);
         SETTINGS.put("folder_sort", 0);
         for (String k : new String[]{Prefs.KEY_PREFER_SMB1, Prefs.KEY_HISTORY_ENABLED,
-                Prefs.KEY_HOME_RECENT, Prefs.KEY_VIDEOS_TAB, Prefs.KEY_SHOW_NOMEDIA,
+                Prefs.KEY_HOME_RECENT, Prefs.KEY_VIDEOS_TAB, Prefs.KEY_MODULES_TAB,
+                Prefs.KEY_REMOTE_TAB, Prefs.KEY_SHOW_NOMEDIA,
                 Prefs.KEY_HIDDEN_PRIVATE, Prefs.KEY_SUB_BOLD}) SETTINGS.put(k, true);
     }
 
@@ -210,6 +211,8 @@ final class AppBackup {
             if (servers != null) {
                 prefs.setCachedServers(new HashSet<>(mergeList(
                         new ArrayList<>(prefs.cachedServers()), servers.optJSONArray("known"))));
+                // Or an old scan date would hide the restored servers.
+                prefs.setCachedServersAt(0);
                 // One share per server: a server that has one keeps it.
                 for (String e : mergeList(new ArrayList<>(), servers.optJSONArray("shares"))) {
                     String[] f = e.split("\\|", -1);

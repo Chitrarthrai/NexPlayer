@@ -1,7 +1,6 @@
 package neel.nex.player;
 
 import android.content.Context;
-import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.Uri;
@@ -156,7 +155,6 @@ final class CastVlcEngine implements CastBridge.Backend,
     private boolean discoveryStarted;
     private boolean discoveryStarting;
     private ConnectivityManager.NetworkCallback networkCallback;
-    private int audiotrackSessionId;
     private WifiManager.MulticastLock multicastLock;
     private CastUriResolver.Resolved heldMedia;
     private CastUriResolver.Resolved heldSubtitle;

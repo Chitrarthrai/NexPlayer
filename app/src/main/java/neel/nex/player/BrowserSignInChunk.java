@@ -234,7 +234,10 @@ abstract class BrowserSignInChunk extends BrowserAutoplayChunk {
                                 credPromptShown = true;
                                 if (guestFirstAttempt) {
                                     guestFirstAttempt = false;
-                                } else if (smb.lastProvenAuthFailure()) {
+                                } else if (smb.lastProvenAuthFailure()
+                                        // 7.6: a profile can't sign in again, so it
+                                        // must not remove the owner's login.
+                                        && !ProfileLock.on()) {
                                     // v13: only a PROVEN credential
                                     // rejection wipes a saved login —
                                     // an "empty" listing or "share not

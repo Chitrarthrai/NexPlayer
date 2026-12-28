@@ -477,6 +477,8 @@ public final class ModuleLoader {
         deleteQuietly(target);
         if (target.exists()) throw new IOException("Could not delete module file");
         deleteQuietly(refusedFile(target));
+        // 7.6: a refused Privacy module takes its profiles and PIN too.
+        if (c != null && name.equals(ProfileLock.MODULE_ID + ".nx")) ProfileLock.wipe(c);
         if (name.endsWith(".nx")) {
             deleteQuietly(bakFile(target));
             deleteQuietly(new File(dir, name + ".broken"));

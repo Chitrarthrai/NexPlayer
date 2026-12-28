@@ -78,7 +78,10 @@ final class DebugLog {
      *  file open, and a deleted open file keeps its contents until
      *  the app ends. */
     static void emptyAndDelete(File f) {
-        if (f == null || !f.isFile()) return;
+        if (f == null) return;
+        // Remove a link itself, never empty what it points to.
+        if (SecUtil.isSymlink(f)) { f.delete(); return; }
+        if (!f.isFile()) return;
         try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "rw")) {
             r.setLength(0);
         } catch (Exception e) { NexLog.survived("empty " + f.getName(), e); }
