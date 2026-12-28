@@ -206,6 +206,8 @@ abstract class HomeOpenChunk extends HomeScanChunk {
         String uri = entry.equals(label) ? "" : Prefs.favoriteUri(entry);
         Intent i = new Intent(this, BrowserActivity.class);
         if (uri.startsWith("smb://")) {
+            // User tap: arm record-on-proof (see HomeContinueChunk).
+            SecUtil.armIdentityRecord(SmbClient.hostOf(uri));
             i.putExtra(BrowserActivity.EXTRA_MODE, BrowserActivity.MODE_SMB);
             String[] creds = prefs.credsFor(SmbClient.hostOf(uri));
             if (creds != null) {

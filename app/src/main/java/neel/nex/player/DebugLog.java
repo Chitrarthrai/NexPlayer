@@ -3,9 +3,7 @@ package neel.nex.player;
 import android.content.Context;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -14,17 +12,19 @@ import java.nio.charset.StandardCharsets;
  *
  * Local playback logs to cache/vlc.log (Player/Audio
  * engines, only while verbose is on). Cast/browse share
- * one LibVLC instance that always file-logs to
- * cache/cast-vlc.log, plus cache/cast-stage.log stage
- * markers — so enabling verbose and then casting used to
- * leave vlc.log missing and Save wrongly said "enable
- * verbose". Now: enabling verbose seeds vlc.log at once
- * (the file exists before any playback), and Save/Share
- * exports one redacted bundle — vlc.log always, the cast
- * logs only while verbose is on (they can hold SMB
- * logins, so the verbose switch stays their privacy
- * gate). Turning verbose off still deletes vlc.log and
- * the shared copy (Prefs.deleteVlcLog).
+ * one LibVLC instance that file-logs to
+ * cache/cast-vlc.log ONLY while verbose is on (D3: it
+ * used to log always, persisting IPs/paths/possibly SMB
+ * logins past verbose-off and forget-server), plus
+ * cache/cast-stage.log stage markers (fixed tokens only).
+ * Enabling verbose seeds vlc.log at once (the file exists
+ * before any playback), and Save/Share exports one
+ * redacted bundle — vlc.log always, the cast logs only
+ * while verbose is on. Turning verbose off, starting
+ * with verbose off, and forgetting a server delete ALL
+ * of vlc.log/cast-vlc.log/cast-stage.log + the shared
+ * copy (deleteAll). Every log file is capped/rotated
+ * (rotateIfOversized) so none grows without bound.
  */
 final class DebugLog {
     private DebugLog() {}
@@ -32,10 +32,85 @@ final class DebugLog {
     static final String LOCAL = "vlc.log";
     static final String CAST = "cast-vlc.log";
     static final String STAGE = "cast-stage.log";
-    private static final int CAP_PER_FILE = 6 * 1024 * 1024;
+    // D13 export budgets: tail of each file, whole
+    // bundle bounded (~1.75 MiB before redaction, was
+    // up to ~18 MiB of head content).
+    private static final int CAP_LOCAL = 1024 * 1024;
+    private static final int CAP_CAST = 512 * 1024;
+    private static final int CAP_STAGE = 256 * 1024;
+    /** On-disk cap per log file (D3). Rotation keeps the
+     *  newest half; the export cap above stays the read
+     *  bound even if a native logger outruns rotation. */
+    static final long MAX_LOG_BYTES = 2L * 1024 * 1024;
 
     static File localFile(Context ctx) {
         return new File(ctx.getCacheDir(), LOCAL);
+    }
+
+    static File castFile(Context ctx) {
+        return new File(ctx.getCacheDir(), CAST);
+    }
+
+    static File stageFile(Context ctx) {
+        return new File(ctx.getCacheDir(), STAGE);
+    }
+
+    /** Delete verbose debug logs + the shared copy (D3):
+     *  verbose switched off, startup with verbose off.
+     *  STAGE is kept (capped): it holds fixed stage tokens +
+     *  redacted crash text, and deleting it at startup would
+     *  destroy the previous session's crash evidence before
+     *  checkPreviousStageLog can read it (verbose-off is the
+     *  default, a crash forces restart). Forget-server still
+     *  deletes it via DataWipe. Best-effort. */
+    static void deleteAll(Context ctx) {
+        try {
+            File cache = ctx.getCacheDir();
+            capFile(new File(cache, STAGE), 256 * 1024, 128 * 1024);
+            for (String name : new String[] {LOCAL, CAST}) {
+                try { new File(cache, name).delete(); }
+                catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+        SecUtil.deleteSharedLog(ctx);
+    }
+
+    /** Rotate one log file down to its newest half when
+     *  it passes MAX_LOG_BYTES (D3 cap). Called at
+     *  startup (verbose on), at shared-instance creation,
+     *  and before stage/crash appends — the points where
+     *  no native logger is mid-write on the file, or the
+     *  append itself is ours. Best-effort, never throws. */
+    static void rotateIfOversized(File f) {
+        try {
+            if (f == null || !f.isFile()
+                    || f.length() <= MAX_LOG_BYTES) return;
+            int keep = (int) (MAX_LOG_BYTES / 2);
+            byte[] tail = new byte[keep];
+            try (java.io.RandomAccessFile in =
+                    new java.io.RandomAccessFile(f, "r")) {
+                in.seek(f.length() - keep);
+                in.readFully(tail);
+            }
+            // Start on a line boundary when one is in reach.
+            int start = 0;
+            while (start < keep && tail[start] != '\n') start++;
+            if (start < keep) start++;
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write(tail, start, keep - start);
+            }
+        } catch (Exception ignored) {
+            // Logging hygiene must never break playback.
+        }
+    }
+
+    /** Rotate all three log files (startup, verbose on). */
+    static void rotateAll(Context ctx) {
+        try {
+            File cache = ctx.getCacheDir();
+            for (String name : new String[] {LOCAL, CAST, STAGE})
+                rotateIfOversized(new File(cache, name));
+        } catch (Exception ignored) {}
     }
 
     /** Create vlc.log with a header if missing/empty, so
@@ -83,12 +158,12 @@ final class DebugLog {
         boolean verbose = new Prefs(ctx).verboseLogs();
         if (verbose) ensureSeed(ctx);
         StringBuilder sb = new StringBuilder();
-        appendSection(sb, LOCAL, readCapped(localFile(ctx)));
+        appendSection(sb, LOCAL, readTail(localFile(ctx), CAP_LOCAL));
         if (verbose) {
             appendSection(sb, CAST,
-                    readCapped(new File(ctx.getCacheDir(), CAST)));
+                    readTail(castFile(ctx), CAP_CAST));
             appendSection(sb, STAGE,
-                    readCapped(new File(ctx.getCacheDir(), STAGE)));
+                    readTail(stageFile(ctx), CAP_STAGE));
         }
         return SecUtil.redact(sb.toString());
     }
@@ -104,21 +179,63 @@ final class DebugLog {
         if (!text.endsWith("\n")) sb.append('\n');
     }
 
-    private static String readCapped(File f) {
-        if (f == null || !f.isFile() || f.length() == 0) return "";
+    /** M9 cap: trim a log file to its newest tail when it
+     *  grows past the cap, so a verbose session cannot retain
+     *  unbounded credential-bearing native lines. */
+    static void capFile(File f, long maxBytes, long keepBytes) {
         try {
-            byte[] raw = new byte[(int) Math.min(
-                    f.length(), CAP_PER_FILE)];
-            try (InputStream in = new FileInputStream(f)) {
-                int off = 0, n;
-                while (off < raw.length
-                        && (n = in.read(raw, off,
-                                raw.length - off)) > 0) {
-                    off += n;
-                }
-                return new String(raw, 0, off,
-                        StandardCharsets.UTF_8);
+            if (f == null || !f.isFile() || f.length() <= maxBytes) return;
+            byte[] tail = new byte[(int) Math.min(keepBytes, f.length())];
+            try (java.io.RandomAccessFile raf =
+                         new java.io.RandomAccessFile(f, "r")) {
+                raf.seek(f.length() - tail.length);
+                raf.readFully(tail);
             }
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write(tail);
+            }
+        } catch (Exception e) {
+            NexLog.survived("cap debug log", e);
+        }
+    }
+
+    /** Tail of one log file, at most cap bytes (D13):
+     *  the most recent failure is at the END — the old
+     *  head read exported the oldest content and omitted
+     *  it. A truncated tail starts on a line boundary.
+     *  Package-private for tests. */
+    static String readTail(File f, int cap) {
+        if (f == null || cap <= 0 || !f.isFile()
+                || f.length() == 0) return "";
+        try {
+            long len = f.length();
+            int want = (int) Math.min(len, cap);
+            byte[] raw = new byte[want];
+            int got = 0;
+            try (java.io.RandomAccessFile in =
+                    new java.io.RandomAccessFile(f, "r")) {
+                in.seek(len - want);
+                // Shrink race: native logger may truncate
+                // between length() and read — keep what we
+                // got instead of losing the whole section.
+                while (got < want) {
+                    int n = in.read(raw, got, want - got);
+                    if (n < 0) break;
+                    got += n;
+                }
+            }
+            if (got == 0) return "";
+            want = got;
+            int start = 0;
+            if (len > want) {
+                // Drop the partial first line (and any
+                // split UTF-8 sequence inside it).
+                while (start < want && raw[start] != '\n')
+                    start++;
+                if (start < want) start++;
+            }
+            return new String(raw, start, want - start,
+                    StandardCharsets.UTF_8);
         } catch (Exception e) {
             NexLog.survived("read debug log", e);
             return "";

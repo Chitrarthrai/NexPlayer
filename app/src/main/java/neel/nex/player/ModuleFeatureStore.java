@@ -43,7 +43,7 @@ public final class ModuleFeatureStore {
         if (ev == null) return;
         try { ev.onFeatureToggled(featureId, on); }
         catch (Throwable t) {
-            android.util.Log.w("NexModules", "feature listener failed in " + l.manifest.id, t);
+            NexLog.survived("NexModules", "feature listener failed in " + l.manifest.id, t);
         }
     }
 
@@ -52,6 +52,13 @@ public final class ModuleFeatureStore {
             if (events == null) LISTENERS.remove(moduleId);
             else LISTENERS.put(moduleId, events);
         }
+    }
+
+    /** M13: called by the loader on update installs. */
+    static void seedNewFeaturesOff(Context c,
+            neel.nex.player.modules.host.NxPackage.Manifest oldManifest,
+            neel.nex.player.modules.host.NxPackage.Manifest newManifest) {
+        ModuleFeatures.seedNewFeaturesOff(store(c), oldManifest, newManifest);
     }
 
     static void wipe(Context c, String moduleId) {

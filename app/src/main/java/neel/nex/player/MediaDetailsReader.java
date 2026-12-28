@@ -211,7 +211,7 @@ final class MediaDetailsReader {
             if (stale(moduleId, gen)) return;
             try { cb.onDetails(d, d == null ? err : null); }
             catch (Throwable t) {
-                try { android.util.Log.w("NexModules", "details callback failed in " + moduleId, t); }
+                try { NexLog.survived("NexModules", "details callback failed in " + moduleId, t); }
                 catch (Throwable ignored) {}
             }
         });

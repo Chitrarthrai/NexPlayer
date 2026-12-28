@@ -34,6 +34,12 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
             if (activity.selection.isSelectable(item)) activity.selection.toggleSelection(item);
             return;
         }
+        if (item.sourceModuleId != null && item.isDirectory
+                && item.uri != null && (item.uri.startsWith("http://")
+                        || item.uri.startsWith("upnp://"))
+                && !LanMedia.listable(item.uri)) {
+            return; // H2: non-LAN module folder never opens
+        }
         if (item.sourceModuleId != null && item.isDirectory) {
             // 5.3: a module's Network row or folder (DLNA): its own
             // read-only browser level, like an SMB folder.
@@ -74,6 +80,10 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
             // when opening Local Network from Home.
             activity.sharesHost = SmbClient.hostOf(item.uri);
             String[] saved = new Prefs(activity).credsFor(activity.sharesHost);
+            // M12: known-different network = no silent saved
+            // login on tap; guest-first, then sign-in prompt.
+            if (saved != null && SecUtil.identityKnownDifferent(
+                    activity, activity.sharesHost)) saved = null;
             boolean haveSaved = saved != null;
             if (haveSaved) { activity.smbUser = saved[0]; activity.smbPass = saved[1]; }
             if (!haveSaved) {
@@ -113,6 +123,18 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
             // video 26 Dec 2026). Veil is for the rotating video
             // player only; page-to-page keeps the window anims.
             activity.startActivity(i);
+            return;
+        }
+        // H2/L15 play-time re-check: a network row (DLNA http/
+        // upnp) must still pass the private-LAN, no-userinfo,
+        // non-playlist, non-apk gate at tap time — listing-time
+        // checks alone do not cover stale/module-supplied rows.
+        if (item.uri != null && (item.uri.startsWith("http://")
+                || item.uri.startsWith("upnp://"))
+                && !LanMedia.entryAllowed(item.name, item.uri)) {
+            android.widget.Toast.makeText(activity,
+                    "This network item can't be played safely.",
+                    android.widget.Toast.LENGTH_LONG).show();
             return;
         }
         if (item.isApk()) {
@@ -159,7 +181,7 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
             // the Up-next offer (that is video-only, as before).
             Intent i = new Intent(activity, AudioPlayerActivity.class);
             i.putExtra(AudioPlayerActivity.EXTRA_URI,
-                    item.isSmb ? SmbClient.playUri(item.uri, activity.smbUser, activity.smbPass) : item.uri);
+                    item.isSmb ? SmbClient.stripCredentials(item.uri) : item.uri);
             i.putExtra(AudioPlayerActivity.EXTRA_TITLE, item.name);
             i.putStringArrayListExtra(AudioPlayerActivity.EXTRA_QUEUE_URIS, collectAudioUris());
             i.putStringArrayListExtra(AudioPlayerActivity.EXTRA_QUEUE_TITLES, collectAudioTitles());
@@ -173,7 +195,7 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
             // survives screen-off / minimise), then open the screen.
             AudioPlaybackService.startQueue(activity, AudioPlaybackService.newQueueIntent(
                     activity,
-                    item.isSmb ? SmbClient.playUri(item.uri, activity.smbUser, activity.smbPass) : item.uri,
+                    item.isSmb ? SmbClient.stripCredentials(item.uri) : item.uri,
                     item.name,
                     collectAudioUris(), collectAudioTitles(), activity.currentUri,
                     activity.smbUser, activity.smbPass, "smb1".equals(activity.smb.lastEngine()), activity.smb.lastDomain()));
@@ -189,7 +211,7 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
             // reaches the player, and audio never gets the offer.
             returningFromPlayerUri = item.uri;
             endedPrivateUri = null;
-            String playUri = item.isSmb ? SmbClient.playUri(item.uri, activity.smbUser, activity.smbPass) : item.uri;
+            String playUri = item.isSmb ? SmbClient.stripCredentials(item.uri) : item.uri;
             Intent i = new Intent(activity, PlayerActivity.class);
             i.putExtra(PlayerActivity.EXTRA_URI, playUri);
             if (fromStartOnce) i.putExtra(PlayerActivity.EXTRA_FROM_START, true);
@@ -294,7 +316,7 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
     protected ArrayList<String> collectAudioUris() {
         ArrayList<String> out = new ArrayList<>();
         for (MediaItem it : audioInOrder()) {
-            out.add(it.isSmb ? SmbClient.playUri(it.uri, activity.smbUser, activity.smbPass) : it.uri);
+            out.add(it.isSmb ? SmbClient.stripCredentials(it.uri) : it.uri);
         }
         return out;
     }
@@ -320,7 +342,7 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
             for (MediaItem it : activity.adapter.getItems()) {
                 if (it.isDirectory || !isSubtitle(it.name)) continue;
                 if (!it.name.startsWith(base)) continue;
-                out.add(it.isSmb ? SmbClient.playUri(it.uri, activity.smbUser, activity.smbPass) : it.uri);
+                out.add(it.isSmb ? SmbClient.stripCredentials(it.uri) : it.uri);
             }
         } catch (Exception ignored) {}
         return out;

@@ -199,7 +199,7 @@ final class NetworkSourceSlots {
     }
 
     static void warn(String msg, Throwable t) {
-        try { android.util.Log.w(TAG, msg, t); }
+        try { NexLog.survived(TAG, msg, t); }
         catch (Throwable ignored) { /* JVM unit tests: android.util.Log is a stub */ }
     }
 }

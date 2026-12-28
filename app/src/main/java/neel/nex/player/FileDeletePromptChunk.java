@@ -127,15 +127,21 @@ abstract class FileDeletePromptChunk {
         try {
             if (item.isSmb) {
                 if (SmbClient.isServerRoot(item.uri)) return true;
+                // D1: dot segments (raw or encoded) are refused as
+                // roots — smb://host/share/%2e%2e/ resolves to the
+                // share root (or above) once decoded downstream,
+                // and must never be offered for delete.
+                if (FileOps.hasDotSegment(item.uri)) return true;
                 // Share root: smb://host/share/ — exactly one path
-                // segment after the host.
-                String rest = SmbClient.stripCredentials(item.uri)
-                        .substring("smb://".length());
+                // segment after the host, counted on the NORMALIZED
+                // form (decoded, dot-resolved, case-folded), so
+                // encoded spellings cannot hide the root.
+                String norm = FileOps.normalizeForCompare(item.uri);
+                String rest = norm.substring("smb://".length());
                 int slash = rest.indexOf('/');
                 if (slash < 0) return true;
                 String path = rest.substring(slash + 1);
-                while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
-                return !path.contains("/");
+                return path.isEmpty() || !path.contains("/");
             }
             File f = new File(item.uri);
             String canon = f.getCanonicalPath();

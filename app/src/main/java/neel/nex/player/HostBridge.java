@@ -36,11 +36,23 @@ public final class HostBridge implements ModuleHost {
     /** Manifest permissions, for the calls that need one declared
      *  (5.1: "player-events"). */
     private final java.util.List<String> permissions;
-    public HostBridge(String moduleId) { this(moduleId, java.util.Collections.emptyList()); }
-    public HostBridge(String moduleId, java.util.List<String> permissions) {
+    /** True only for the pinned official author key. Sensitive
+     *  contract calls (smb-login, app-update, cast) require it
+     *  on top of the declared permission (H5). Bridges built
+     *  without it (tests, host-internal) are not official. */
+    private final boolean official;
+    HostBridge(String moduleId) { this(moduleId, java.util.Collections.emptyList()); }
+    HostBridge(String moduleId, java.util.List<String> permissions) {
+        this(moduleId, permissions, false);
+    }
+    HostBridge(String moduleId, java.util.List<String> permissions,
+            boolean official) {
         this.moduleId = moduleId;
         this.permissions = new java.util.ArrayList<>(permissions);
+        this.official = official;
     }
+    boolean official() { return official; }
+    boolean has(String permission) { return permissions.contains(permission); }
     String moduleId() { return moduleId; }
 
     @Override public Palette palette(Activity activity) {
@@ -63,7 +75,7 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public boolean applyModuleTheme(Activity activity, ThemeSpec spec) {
-        if (spec == null) return false;
+        if (!has("theme") || spec == null) return false;
         // Every asset the maker named must exist in its signed
         // .nx; a named-but-missing asset refuses the whole theme
         // rather than applying half of it. Empty slot = host
@@ -95,6 +107,7 @@ public final class HostBridge implements ModuleHost {
 
     @Override public String applyUserThemeDetailed(Activity activity,
             ThemeSpec spec, java.util.Map<String, byte[]> assets) {
+        if (!has("theme")) return "This module did not declare theme access";
         if (spec == null || spec.palette == null)
             return "Theme colours are missing — pick a colour variant";
         if (assets == null) assets = new java.util.HashMap<>();
@@ -108,6 +121,10 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public void pickImage(Activity activity, int requestCode) {
+        // Theme builders pick artwork without declaring
+        // file-picker (official NexPlayerTheme); either
+        // declaration covers this picker.
+        if (!has("file-picker") && !has("theme")) return;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("image/*");
@@ -115,11 +132,11 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public boolean clearModuleTheme(Activity activity) {
-        return ThemeEngine.clear(activity, moduleId);
+        return has("theme") && ThemeEngine.clear(activity, moduleId);
     }
 
     @Override public String activeModuleThemeId(Activity activity) {
-        return ThemeEngine.activeThemeId(activity);
+        return has("theme") ? ThemeEngine.activeThemeId(activity) : "";
     }
 
     @Override public void attachModulesNav(Activity activity) {
@@ -132,9 +149,12 @@ public final class HostBridge implements ModuleHost {
 
     @Override public void playForMe(Activity activity, String url, String title,
                                     boolean vault) {
+        if (!has("play-for-me") || !playableUrl(url)) return;
         Intent i = new Intent(activity, PlayerActivity.class);
         i.putExtra(PlayerActivity.EXTRA_URI, url);
-        i.putExtra(PlayerActivity.EXTRA_TITLE, title);
+        i.putExtra(PlayerActivity.EXTRA_TITLE,
+                neel.nex.player.modules.host.NxPackage
+                        .sanitizeForDisplay(title, 200));
         i.putExtra(PlayerActivity.EXTRA_VAULT, vault);
         i.putExtra(PlayerActivity.EXTRA_FROM_START, true);
         activity.startActivity(i);
@@ -143,7 +163,21 @@ public final class HostBridge implements ModuleHost {
         activity.overridePendingTransition(0, 0);
     }
 
+    /** M17: play-for-me takes media locations, not arbitrary
+     *  schemes. Plain paths and the player's own schemes only. */
+    static boolean playableUrl(String url) {
+        if (url == null || url.isEmpty() || url.length() > 4096)
+            return false;
+        for (int i = 0; i < url.length(); i++)
+            if (url.charAt(i) < 0x20 || url.charAt(i) == 0x7F) return false;
+        String u = url.toLowerCase(java.util.Locale.US);
+        return u.startsWith("/") || u.startsWith("http://")
+                || u.startsWith("https://") || u.startsWith("file://")
+                || u.startsWith("content://") || u.startsWith("smb://");
+    }
+
     @Override public void pickMediaFiles(Activity activity, int requestCode) {
+        if (!has("file-picker")) return;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
@@ -155,6 +189,7 @@ public final class HostBridge implements ModuleHost {
 
     // ---- local folder picker / network / service (additive v1) ----
     @Override public void pickFolder(Activity activity, int requestCode) {
+        if (!has("folder-picker")) return;
         Intent i = new Intent(activity, BrowserActivity.class);
         i.putExtra(BrowserActivity.EXTRA_MODE, BrowserActivity.MODE_INTERNAL);
         i.putExtra(BrowserActivity.EXTRA_URI, BottomNav.primaryStorageRoot(activity));
@@ -165,6 +200,9 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public NetworkState networkState(Context context) {
+        if (!has("network-state"))
+            return new NetworkState(false, false, "", 0, "", "",
+                    "This module did not declare network-state access");
         return networkStateOf(context);
     }
 
@@ -251,30 +289,36 @@ public final class HostBridge implements ModuleHost {
 
     @Override public boolean startModuleService(Context context, String title,
             String text, int autoOffMinutes, ServiceEvents events) {
+        if (!has("foreground-service")) return false;
         return ModuleForegroundService.start(context, moduleId, title, text,
                 autoOffMinutes, events);
     }
 
     @Override public boolean updateModuleService(Context context, String title,
                                                   String text) {
-        return ModuleForegroundService.update(context, moduleId, title, text);
+        return has("foreground-service")
+                && ModuleForegroundService.update(context, moduleId, title, text);
     }
 
     @Override public void stopModuleService(Context context) {
-        ModuleForegroundService.stop(context, moduleId);
+        if (has("foreground-service"))
+            ModuleForegroundService.stop(context, moduleId);
     }
 
     @Override public boolean isModuleServiceRunning(Context context) {
-        return ModuleForegroundService.running(moduleId);
+        return has("foreground-service")
+                && ModuleForegroundService.running(moduleId);
     }
 
     @Override public boolean biometricAvailable(Activity activity) {
-        return BiometricManager.from(activity)
+        return has("biometric") && BiometricManager.from(activity)
                 .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
                 == BiometricManager.BIOMETRIC_SUCCESS;
     }
 
     @Override public String biometricUnavailableNote(Activity activity) {
+        if (!has("biometric"))
+            return "This module did not declare biometric access.";
         int can = BiometricManager.from(activity)
                 .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
         if (can == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED)
@@ -289,6 +333,16 @@ public final class HostBridge implements ModuleHost {
     @Override public void authenticateBiometric(Activity activity, String title,
                                                 String subtitle,
                                                 BiometricCallback callback) {
+        if (callback == null) return;
+        if (!has("biometric")) { callback.onError(); return; }
+        // Prompt text is module-supplied: cap/strip it so it
+        // cannot impersonate a system prompt (M17).
+        title = neel.nex.player.modules.host.NxPackage
+                .sanitizeForDisplay(title, 64);
+        subtitle = neel.nex.player.modules.host.NxPackage
+                .sanitizeForDisplay(subtitle, 128);
+        if (title == null || title.trim().isEmpty())
+            title = "Confirm";
         if (!(activity instanceof FragmentActivity) || !biometricAvailable(activity)) {
             callback.onError();
             return;
@@ -328,6 +382,7 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public boolean playerSetBrightness(Activity activity, float level) {
+        if (!has("player-controls")) return false;
         PlayerActivity p = playerOf(activity);
         if (p == null || Float.isNaN(level)) return false;
         android.view.WindowManager.LayoutParams lp = p.getWindow().getAttributes();
@@ -338,6 +393,7 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public float playerBrightness(Activity activity) {
+        if (!has("player-controls")) return -1f;
         PlayerActivity p = playerOf(activity);
         if (p == null) return -1f;
         float w = p.getWindow().getAttributes().screenBrightness;
@@ -352,6 +408,7 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public boolean playerShowChip(Activity activity, String text) {
+        if (!has("player-controls")) return false;
         PlayerActivity p = playerOf(activity);
         if (p == null || text == null) return false;
         String t = text.length() > 40 ? text.substring(0, 40) : text;
@@ -360,11 +417,13 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public boolean playerShowLevel(Activity activity, String kind, float level) {
+        if (!has("player-controls")) return false;
         PlayerActivity p = playerOf(activity);
         return p != null && p.showModuleLevel(kind, level);
     }
 
     @Override public boolean playerSetInputLocked(Activity activity, boolean locked) {
+        if (!has("player-controls")) return false;
         PlayerActivity p = playerOf(activity);
         if (p == null) return false;
         if (locked && !p.locked) p.lock();
@@ -373,11 +432,14 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public boolean playerInputLocked(Activity activity) {
+        if (!has("player-controls")) return false;
         PlayerActivity p = playerOf(activity);
         return p != null && p.locked;
     }
 
     @Override public String installAppUpdate(Activity activity, java.io.File apk) {
+        if (!official)
+            return "Only official modules can install app updates.";
         if (activity == null) return "The update could not be opened.";
         try {
             String refusal = UpdateInstallGate.check(permissions, apk,
@@ -427,6 +489,7 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public boolean playerSeek(Activity activity, long posMs) {
+        if (!has("player-controls")) return false;
         PlayerActivity p = playerOf(activity);
         if (p == null || p.player == null) return false;
         long len = 0;
@@ -440,6 +503,7 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public long playerPosition(Activity activity) {
+        if (!has("player-controls")) return -1;
         PlayerActivity p = playerOf(activity);
         if (p == null || p.player == null) return -1;
         try { return p.player.getTime(); } catch (Exception e) { return -1; }
@@ -542,6 +606,7 @@ public final class HostBridge implements ModuleHost {
     }
 
     @Override public boolean playerAddSubtitle(Activity activity, java.io.File file, boolean select) {
+        if (!has("player-controls")) return false;
         PlayerActivity p = playerOf(activity);
         if (p == null || p.player == null || file == null) return false;
         // Only files the app (so a module) wrote to its private storage.
@@ -592,7 +657,7 @@ public final class HostBridge implements ModuleHost {
     private CastBridge castBridge;
     private CastBridge cast() {
         if (castBridge == null)
-            castBridge = new CastBridge(moduleId, permissions);
+            castBridge = new CastBridge(moduleId, permissions, official);
         return castBridge;
     }
 
@@ -644,7 +709,7 @@ public final class HostBridge implements ModuleHost {
     // ---- 5.3.3: saved SMB login ("smb-login") ----
     @Override public SmbLogin smbLogin(Context context, String host) {
         if (context == null || host == null || host.isEmpty()
-                || !permissions.contains("smb-login")) return null;
+                || !official || !permissions.contains("smb-login")) return null;
         // Home-network gate (same as Home Continue): handing a
         // module the saved login is automatic credential use, so
         // it happens only on the network where the user last

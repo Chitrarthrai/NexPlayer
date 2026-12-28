@@ -2,7 +2,6 @@ package neel.nex.player;
 
 import android.app.Activity;
 import android.content.Context;
-import android.util.Log;
 import android.view.View;
 
 import java.util.ArrayList;
@@ -44,7 +43,7 @@ final class MediaInfoSlots {
             try {
                 feature = kind == Kind.DETAILS ? m.detailsFeature() : m.videoInfoFeature();
             } catch (Throwable t) {
-                Log.w(TAG, e.moduleId + ": media info feature failed", t);
+                NexLog.survived(TAG, e.moduleId + ": media info feature failed", t);
                 continue;
             }
             if (feature == null || !check.enabled(e.moduleId, feature)) continue;
@@ -69,7 +68,7 @@ final class MediaInfoSlots {
             if (m == null) return null;
             return m.createDetailsView(a, ItemActionSlots.moduleUri(uri, isSmb), name);
         } catch (Throwable t) {
-            Log.w(TAG, "media info details part failed", t);
+            NexLog.survived(TAG, "media info details part failed", t);
             return null;
         }
     }
@@ -80,7 +79,7 @@ final class MediaInfoSlots {
             NexModuleMediaInfo m = pick(player, Kind.VIDEO_INFO);
             return m != null && m.onVideoInfo(player);
         } catch (Throwable t) {
-            Log.w(TAG, "media info video information failed", t);
+            NexLog.survived(TAG, "media info video information failed", t);
             return false;
         }
     }

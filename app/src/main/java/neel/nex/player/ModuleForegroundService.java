@@ -55,6 +55,13 @@ public class ModuleForegroundService extends Service {
 
     private static final String CHANNEL_ID = "nexplayer_modules";
     private static final long POLL_MS = 4000;
+    /** L17 caps: few slots, bounded notification text, locks
+     *  re-acquired with a timeout on each poll so a leaked
+     *  lock cannot hold the device awake forever. Auto-off 0
+     *  ("never") stays a user setting (SMB Server); the Stop
+     *  action and network guard always apply. */
+    static final int MAX_SLOTS = 8;
+    private static final long LOCK_TIMEOUT_MS = 6L * 60 * 60 * 1000;
 
     /** One running module slot. Events + network snapshot live in
      *  process memory only — exactly as long as the module work. */
@@ -63,7 +70,8 @@ public class ModuleForegroundService extends Service {
         String title, text;
         int autoOffMinutes;
         ModuleHost.ServiceEvents events;
-        String startIp = "", startSsid = "";
+        String startIp = "", startSsid = "", startGateway = "";
+        int notifId;
         long deadlineMs; // 0 = no auto-off
         Slot(String id) { moduleId = id; }
     }
@@ -79,12 +87,18 @@ public class ModuleForegroundService extends Service {
                                       ModuleHost.ServiceEvents events) {
         if (ctx == null || moduleId == null || moduleId.isEmpty()) return false;
         Slot slot = SLOTS.get(moduleId);
-        if (slot == null) { slot = new Slot(moduleId); SLOTS.put(moduleId, slot); }
-        slot.title = title; slot.text = text;
+        if (slot == null) {
+            if (SLOTS.size() >= MAX_SLOTS) return false;
+            slot = new Slot(moduleId);
+            slot.notifId = nextNotifId();
+            SLOTS.put(moduleId, slot);
+        }
+        slot.title = clean(title, 64); slot.text = clean(text, 200);
         slot.autoOffMinutes = Math.max(0, autoOffMinutes);
         slot.events = events;
         ModuleHost.NetworkState net = HostBridge.networkStateOf(ctx);
         slot.startIp = net.wifiIp; slot.startSsid = net.ssid;
+        slot.startGateway = net.gateway;
         slot.deadlineMs = slot.autoOffMinutes > 0
                 ? System.currentTimeMillis() + slot.autoOffMinutes * 60000L : 0;
         try {
@@ -92,8 +106,8 @@ public class ModuleForegroundService extends Service {
                     ModuleForegroundService.class);
             i.setAction(ACTION_START);
             i.putExtra(EXTRA_MODULE_ID, moduleId);
-            i.putExtra(EXTRA_TITLE, title);
-            i.putExtra(EXTRA_TEXT, text);
+            i.putExtra(EXTRA_TITLE, slot.title);
+            i.putExtra(EXTRA_TEXT, slot.text);
             i.putExtra(EXTRA_AUTO_OFF, slot.autoOffMinutes);
             ContextCompat.startForegroundService(ctx.getApplicationContext(), i);
             return true;
@@ -107,7 +121,7 @@ public class ModuleForegroundService extends Service {
                                        String title, String text) {
         Slot slot = SLOTS.get(moduleId);
         if (slot == null) return false;
-        slot.title = title; slot.text = text;
+        slot.title = clean(title, 64); slot.text = clean(text, 200);
         if (instance != null) instance.refreshNotifications();
         return true;
     }
@@ -122,6 +136,19 @@ public class ModuleForegroundService extends Service {
                         ctx.getApplicationContext(), ModuleForegroundService.class));
             } catch (Exception ignored) {}
         }
+    }
+
+    private static int notifSeq = 4200;
+    /** Unique per slot (L17): hash-mod ids collided between
+     *  modules, letting one overwrite another's notification
+     *  and Stop action. */
+    private static synchronized int nextNotifId() {
+        return notifSeq += 2;
+    }
+
+    private static String clean(String v, int max) {
+        return neel.nex.player.modules.host.NxPackage
+                .sanitizeForDisplay(v, max);
     }
 
     static synchronized boolean running(String moduleId) {
@@ -158,6 +185,9 @@ public class ModuleForegroundService extends Service {
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
     private boolean foreground;
+    private final java.util.Set<Integer> shownNotifIds =
+            new java.util.HashSet<>();
+    private int foregroundNotifId;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = new Runnable() {
         @Override public void run() {
@@ -211,6 +241,7 @@ public class ModuleForegroundService extends Service {
      *  deadline passed or whose Wi-Fi IP/SSID no longer matches
      *  the start snapshot is stopped with its reason. */
     private void checkGuards() {
+        acquireLocks(); // refresh lock timeouts while slots run
         long now = System.currentTimeMillis();
         ModuleHost.NetworkState net = null;
         java.util.List<String[]> due = new java.util.ArrayList<>();
@@ -221,11 +252,20 @@ public class ModuleForegroundService extends Service {
                     continue;
                 }
                 if (net == null) net = HostBridge.networkStateOf(this);
+                // Started before Wi-Fi settled: adopt the first
+                // real snapshot instead of guarding against "".
+                if (s.startIp.isEmpty()) s.startIp = net.wifiIp;
+                if (s.startSsid.isEmpty()) s.startSsid = net.ssid;
+                if (s.startGateway.isEmpty()) s.startGateway = net.gateway;
                 boolean ipChanged = !s.startIp.isEmpty()
                         && !s.startIp.equals(net.wifiIp);
                 boolean ssidChanged = !s.startSsid.isEmpty()
                         && !net.ssid.isEmpty() && !s.startSsid.equals(net.ssid);
-                if (!net.wifiConnected || ipChanged || ssidChanged)
+                boolean gatewayChanged = !s.startGateway.isEmpty()
+                        && !net.gateway.isEmpty()
+                        && !s.startGateway.equals(net.gateway);
+                if (!net.wifiConnected || ipChanged || ssidChanged
+                        || gatewayChanged)
                     due.add(new String[]{s.moduleId, "network"});
             }
         }
@@ -252,7 +292,7 @@ public class ModuleForegroundService extends Service {
                         "NexPlayer:module-service");
                 wakeLock.setReferenceCounted(false);
             }
-            if (!wakeLock.isHeld()) wakeLock.acquire();
+            wakeLock.acquire(LOCK_TIMEOUT_MS);
         } catch (Exception ignored) {}
         try {
             if (wifiLock == null) {
@@ -263,7 +303,9 @@ public class ModuleForegroundService extends Service {
                         "NexPlayer:module-service");
                 wifiLock.setReferenceCounted(false);
             }
-            if (!wifiLock.isHeld()) wifiLock.acquire();
+            // WifiLock has no timed acquire (unlike WakeLock):
+            // held until releaseLocks() on service stop.
+            wifiLock.acquire();
         } catch (Exception ignored) {}
     }
 
@@ -286,32 +328,42 @@ public class ModuleForegroundService extends Service {
         }
     }
 
-    private static int notifId(String moduleId) {
-        return 4200 + (Math.abs(moduleId.hashCode()) % 400);
-    }
-
     private void refreshNotifications() {
         java.util.List<Slot> slots;
         synchronized (ModuleForegroundService.class) {
             slots = new java.util.ArrayList<>(SLOTS.values());
         }
         if (slots.isEmpty()) { afterSlotRemoved(); return; }
+        // Cancel notifications of removed slots; if the
+        // foreground slot went away, re-foreground with a
+        // remaining one instead of showing the stale module.
+        java.util.Set<Integer> live = new java.util.HashSet<>();
+        for (Slot s : slots) live.add(s.notifId);
+        for (Integer id : new java.util.ArrayList<>(shownNotifIds))
+            if (!live.contains(id)) {
+                try { notifications.cancel(id); }
+                catch (Exception ignored) {}
+                shownNotifIds.remove(id);
+                if (id == foregroundNotifId) foreground = false;
+            }
         boolean first = true;
         for (Slot s : slots) {
             Notification n = buildNotification(s);
+            shownNotifIds.add(s.notifId);
             if (first && !foreground) {
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        ServiceCompat.startForeground(this, notifId(s.moduleId), n,
+                        ServiceCompat.startForeground(this, s.notifId, n,
                                 android.content.pm.ServiceInfo
                                         .FOREGROUND_SERVICE_TYPE_DATA_SYNC);
                     } else {
-                        startForeground(notifId(s.moduleId), n);
+                        startForeground(s.notifId, n);
                     }
                     foreground = true;
+                    foregroundNotifId = s.notifId;
                 } catch (Exception ignored) {}
             } else {
-                notifications.notify(notifId(s.moduleId), n);
+                notifications.notify(s.notifId, n);
             }
             first = false;
         }
@@ -325,12 +377,12 @@ public class ModuleForegroundService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
             flags |= PendingIntent.FLAG_IMMUTABLE;
         PendingIntent content = PendingIntent.getActivity(
-                this, notifId(s.moduleId), open, flags);
+                this, s.notifId, open, flags);
         Intent stop = new Intent(this, ModuleForegroundService.class);
         stop.setAction(ACTION_STOP);
         stop.putExtra(EXTRA_MODULE_ID, s.moduleId);
         PendingIntent stopPi = PendingIntent.getService(
-                this, notifId(s.moduleId) + 1000, stop, flags);
+                this, s.notifId + 1, stop, flags);
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_server)
                 .setContentTitle(s.title == null ? "Module running" : s.title)

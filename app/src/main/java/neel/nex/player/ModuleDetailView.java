@@ -175,7 +175,7 @@ final class ModuleDetailView {
                         root.addView(page);
                     }
                 } catch (Throwable t) {
-                    android.util.Log.w("NexModules",
+                    NexLog.survived("NexModules",
                             "settings page failed in " + l.manifest.id, t);
                 }
             }

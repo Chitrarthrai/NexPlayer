@@ -37,20 +37,30 @@ final class HomeModuleSlots {
         final String moduleId;
         final NexModuleHomeActions actions;
         final java.util.List<String> permissions;
+        final boolean official;
         Entry(String moduleId, NexModuleHomeActions actions) {
             this(moduleId, actions,
-                    java.util.Collections.emptyList());
+                    java.util.Collections.emptyList(), false);
         }
         Entry(String moduleId, NexModuleHomeActions actions,
               java.util.List<String> permissions) {
+            this(moduleId, actions, permissions, false);
+        }
+        Entry(String moduleId, NexModuleHomeActions actions,
+              java.util.List<String> permissions,
+              boolean official) {
             this.moduleId = moduleId; this.actions = actions;
             this.permissions = permissions == null
                     ? java.util.Collections.emptyList()
                     : permissions;
+            this.official = official;
         }
-        /** The Cast enabler's action: host-dispatched. */
+        /** The Cast enabler's action: host-dispatched.
+         *  Official key required (H5): a community module
+         *  declaring "cast" must not hijack the Home slot. */
         boolean isCastEnabler(String actionId) {
-            return CastHostState.ACTION_ID.equals(actionId)
+            return official
+                    && CastHostState.ACTION_ID.equals(actionId)
                     && permissions.contains(
                             CastBridge.PERMISSION);
         }
@@ -109,7 +119,7 @@ final class HomeModuleSlots {
             if (l.module instanceof NexModuleHomeActions)
                 out.add(new Entry(l.manifest.id,
                         (NexModuleHomeActions) l.module,
-                        l.manifest.permissions));
+                        l.manifest.permissions, l.official));
         }
         return out;
     }
@@ -158,7 +168,7 @@ final class HomeModuleSlots {
 
     private static void warn(Entry e, Throwable t) {
         try {
-            android.util.Log.w("NexModules",
+            NexLog.survived("NexModules",
                     "home slot failed in " + e.moduleId, t);
         } catch (Throwable ignored) {
             // JVM unit tests: android.util.Log is a stub.
