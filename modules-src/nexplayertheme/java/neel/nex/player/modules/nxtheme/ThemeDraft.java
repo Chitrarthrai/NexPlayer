@@ -363,7 +363,15 @@ final class ThemeDraft {
 
     private static boolean deleteTree(File f) {
         boolean ok = true;
-        if (f.isDirectory()) {
+        // L28: unlink a symlink itself, never walk its target.
+        boolean link;
+        try {
+            link = android.system.OsConstants.S_ISLNK(
+                    android.system.Os.lstat(f.getAbsolutePath()).st_mode);
+        } catch (Exception e) {
+            link = false;
+        }
+        if (!link && f.isDirectory()) {
             File[] kids = f.listFiles();
             if (kids != null) for (File k : kids) ok &= deleteTree(k);
         }

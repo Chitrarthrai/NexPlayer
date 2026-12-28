@@ -21,6 +21,10 @@ import neel.nex.player.modules.host.NexModuleNetworkSource.NetworkRow;
  *  until it does. Pure; saved as JSON in the module's preferences. */
 final class ServerMemory {
     static final long NOT_FOUND_MS = 8_000;
+    /** Remembered-server cap: announcements from a hostile LAN
+     *  must not grow the persisted memory without bound. The
+     *  least-recently-seen server is evicted first. */
+    static final int MAX_SERVERS = 256;
     static final String SUB_FOUND = "DLNA";
     static final String SUB_NOT_FOUND = "DLNA \u00b7 Not found";
 
@@ -53,9 +57,23 @@ final class ServerMemory {
         if (id == null || id.isEmpty() || uri == null || uri.isEmpty()) return;
         String n = displayName(name);
         Server s = servers.get(id);
-        if (s == null) servers.put(id, new Server(id, n, uri, now));
-        else { s.name = n; s.uri = uri; s.lastSeen = now; }
+        if (s == null) {
+            while (servers.size() >= MAX_SERVERS) evictOldest();
+            servers.put(id, new Server(id, n, uri, now));
+        } else { s.name = n; s.uri = uri; s.lastSeen = now; }
         foundNow.add(id);
+    }
+
+    private void evictOldest() {
+        String oldestId = null;
+        long oldest = Long.MAX_VALUE;
+        for (Server s : servers.values()) {
+            if (s.lastSeen < oldest) { oldest = s.lastSeen; oldestId = s.id; }
+        }
+        if (oldestId != null) {
+            servers.remove(oldestId);
+            foundNow.remove(oldestId);
+        }
     }
 
     /** The server said goodbye: still remembered, no longer found. */
@@ -133,7 +151,7 @@ final class ServerMemory {
         if (json == null || json.isEmpty()) return m;
         try {
             JSONArray a = new JSONArray(json);
-            for (int i = 0; i < a.length(); i++) {
+            for (int i = 0; i < a.length() && m.servers.size() < MAX_SERVERS; i++) {
                 JSONObject o = a.optJSONObject(i);
                 if (o == null) continue;
                 String id = o.optString("id", ""), uri = o.optString("uri", "");
