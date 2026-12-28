@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remote round X / power button (light set): true 40dp flat
+     circle asset, never a squeezed stadium. Pressed = one flat
+     step darker. No gradient, no gloss. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true"
+        android:drawable="@drawable/remote_circle_light_pressed"/>
+    <item android:drawable="@drawable/remote_circle_light"/>
+</selector>

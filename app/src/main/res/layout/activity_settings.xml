@@ -83,6 +83,9 @@
         <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
         <!-- Modules (Extras) bottom-nav tab show/hide -->
         <include android:id="@+id/rowModulesTab" layout="@layout/item_setting_row"/>
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
+        <!-- TV Remote bottom-nav tab show/hide, default off -->
+        <include android:id="@+id/rowRemoteTab" layout="@layout/item_setting_row"/>
         </LinearLayout>
 
         <TextView style="@style/NexText.GroupHead"

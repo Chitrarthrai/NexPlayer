@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pairing / keyboard dialog surface: nexCard, 28dp corners
+     (Google TV pairing-dialog shape, NexPlayer theme colours). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="28dp"/>
+    <solid android:color="?attr/nexCard"/>
+</shape>

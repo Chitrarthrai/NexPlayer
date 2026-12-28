@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remote 80dp-tall stadium button (light set): nine-patch asset in
+     drawable-xxxhdpi, end caps never stretch, so a wide button
+     stays a stadium with semicircular ends, never an ellipse.
+     Pressed swaps to the lighter/darker pressed asset. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true"
+        android:drawable="@drawable/remote_pill77_light_pressed"/>
+    <item android:drawable="@drawable/remote_pill77_light"/>
+</selector>

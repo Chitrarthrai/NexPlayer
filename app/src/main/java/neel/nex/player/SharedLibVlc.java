@@ -44,16 +44,24 @@ final class SharedLibVlc {
     static String optionsKey(int networkCachingMs, String subSize,
                              boolean subBold, boolean preferSmb1,
                              String customOptions) {
+        return optionsKey(networkCachingMs, subSize, subBold,
+                preferSmb1, customOptions, false);
+    }
+
+    static String optionsKey(int networkCachingMs, String subSize,
+                             boolean subBold, boolean preferSmb1,
+                             String customOptions,
+                             boolean verboseLogs) {
         String custom = customOptions == null ? "" : customOptions;
         return networkCachingMs + "|" + subSize + "|" + subBold
-                + "|" + preferSmb1 + "|" + custom.length()
-                + ":" + custom;
+                + "|" + preferSmb1 + "|" + verboseLogs
+                + "|" + custom.length() + ":" + custom;
     }
 
     private static String optionsKey(Prefs prefs) {
         return optionsKey(prefs.networkCachingMs(), prefs.subSize(),
                 prefs.subBold(), prefs.preferSmb1(),
-                prefs.customVlcOptions());
+                prefs.customVlcOptions(), prefs.verboseLogs());
     }
 
     static LibVLC get(Context ctx) {
@@ -112,8 +120,22 @@ final class SharedLibVlc {
         p.keystoreFile = new File(app.getDir("keystore",
                 Context.MODE_PRIVATE), "file")
                 .getAbsolutePath();
-        p.logFile = new File(app.getCacheDir(),
-                "cast-vlc.log").getAbsolutePath();
+        // D3/M9: shared-instance file logging follows the
+        // verbose pref. Off: no logfile option, and any
+        // cast logs left from an earlier verbose session
+        // are deleted before the instance exists. On:
+        // rotate the cast log down to cap first.
+        p.verboseLogs = prefs.verboseLogs();
+        if (p.verboseLogs) {
+            DebugLog.rotateIfOversized(DebugLog.castFile(app));
+            p.logFile = DebugLog.castFile(app).getAbsolutePath();
+        } else {
+            // Only the cast log is this instance's business:
+            // vlc.log/shared copy belong to startup + toggle.
+            try { DebugLog.castFile(app).delete(); }
+            catch (Exception ignored) {}
+            p.logFile = "";
+        }
         if (audiotrackSessionId == 0) {
             try {
                 AudioManager am = (AudioManager) app
@@ -194,14 +216,21 @@ final class SharedLibVlc {
                     // took (>500 ms = the stall that used to
                     // land on first playback).
                     long t0 = android.os.SystemClock.elapsedRealtime();
-                    playTinyClip(app, lib);
+                    String cacheBefore = fontCacheSignature(app);
+                    boolean clipEnded = playTinyClip(app, lib);
                     long ms = android.os.SystemClock.elapsedRealtime() - t0;
                     NexLog.note("font-db prewarm " + ms + "ms"
                             + (ms > 500 ? " (>500ms threshold)" : ""));
-                    // Stamp only a cache that now exists: a failed
-                    // clip must retry on the next launch, not be
-                    // recorded as prewarmed for this version.
-                    if (fontCachePresent(app)) writeFontStamp(app);
+                    // Stamp ONLY when the clip actually played to
+                    // its end AND the font cache changed under it:
+                    // a failed clip, or a stale cache the clip did
+                    // not rebuild, must retry on the next launch,
+                    // not be recorded as prewarmed for this version
+                    // just because some cache file exists.
+                    if (shouldStamp(clipEnded, cacheBefore,
+                            fontCacheSignature(app))) {
+                        writeFontStamp(app);
+                    }
                 } finally {
                     synchronized (SharedLibVlc.class) {
                         prewarmActive = false;
@@ -219,6 +248,40 @@ final class SharedLibVlc {
      *  the homePath LibVLC passes native): present and
      *  non-empty means the database build already happened
      *  and prewarm playback would be wasted work. */
+    /** Pure stamp rule. Tested. */
+    static boolean shouldStamp(boolean clipEnded, String cacheBefore,
+                               String cacheAfter) {
+        return clipEnded && cacheAfter != null && !cacheAfter.isEmpty()
+                && !cacheAfter.equals(cacheBefore);
+    }
+
+    /** Cheap identity of the fontconfig cache (file count +
+     *  total bytes + newest mtime), "" when absent/empty. */
+    private static String fontCacheSignature(Context app) {
+        try {
+            File home = app.getDir("vlc", Context.MODE_PRIVATE);
+            long[] acc = new long[3]; // count, bytes, max mtime
+            accumulate(new File(home, ".cache/fontconfig"), acc);
+            accumulate(new File(home, ".fontconfig"), acc);
+            if (acc[0] == 0 || acc[1] == 0) return "";
+            return acc[0] + "|" + acc[1] + "|" + acc[2];
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static void accumulate(File f, long[] acc) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) accumulate(k, acc);
+        } else if (f.length() > 0) {
+            acc[0]++;
+            acc[1] += f.length();
+            acc[2] = Math.max(acc[2], f.lastModified());
+        }
+    }
+
     private static boolean fontCachePresent(Context app) {
         try {
             File home = app.getDir("vlc", Context.MODE_PRIVATE);

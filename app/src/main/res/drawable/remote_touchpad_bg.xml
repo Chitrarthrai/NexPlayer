@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swipe pad surface: nine-patch asset (44dp corners, centre
+     stretches, corners never distort). Light set by default;
+     RemotePadChunk swaps in the dark/Dimm set by theme. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/remote_pad_light"/>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remote device pill, chevron segment: mirror of the name
+     segment — small 8dp corners on the split side, full-round
+     end, theme accent fill. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?attr/colorControlHighlight">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:topLeftRadius="8dp"
+                android:bottomLeftRadius="8dp"
+                android:topRightRadius="999dp"
+                android:bottomRightRadius="999dp"/>
+            <solid android:color="?attr/nexAccent"/>
+        </shape>
+    </item>
+</ripple>

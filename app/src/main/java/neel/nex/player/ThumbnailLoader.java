@@ -476,10 +476,24 @@ public class ThumbnailLoader {
         synchronized (PENDING) { if (PENDING.get(key) == waiters) PENDING.remove(key); }
     }
 
+    /** A network frame's cache key carries size but no mtime
+     *  (SMB listings here have none), so a same-size replaced
+     *  file would inherit the old frame forever. Bound network
+     *  disk frames by age; local keys already carry mtime.
+     *  Pure. Tested. */
+    static final long NETWORK_FRAME_TTL_MS = 7L * 24 * 60 * 60_000L;
+
+    static boolean diskCacheUsable(boolean isSmb, long diskMtimeMs, long nowMs) {
+        if (!isSmb) return true;
+        return diskMtimeMs > 0 && nowMs >= diskMtimeMs
+                && nowMs - diskMtimeMs < NETWORK_FRAME_TTL_MS;
+    }
+
     private Bitmap generate(MediaItem item, String user, String pass, long gen) {
         try {
             File disk = diskFile(cacheKeyFor(item));
-            if (disk.exists()) {
+            if (disk.exists() && diskCacheUsable(item.isSmb,
+                    disk.lastModified(), System.currentTimeMillis())) {
                 Bitmap b = BitmapFactory.decodeFile(disk.getAbsolutePath());
                 // v8/v9: a previously cached BLACK or UNIFORM-GREY frame
                 // (e.g. the 1 s fade-in frame v7 cached forever, or
@@ -660,10 +674,12 @@ public class ThumbnailLoader {
 
     private static void deleteTreeQuietly(File dir) {
         try {
+            if (SecUtil.isSymlink(dir)) { dir.delete(); return; }
             File[] fs = dir.listFiles();
             if (fs != null) {
                 for (File f : fs) {
-                    if (f.isDirectory()) deleteTreeQuietly(f);
+                    // L28: unlink symlinks, never recurse through.
+                    if (!SecUtil.isSymlink(f) && f.isDirectory()) deleteTreeQuietly(f);
                     else f.delete();
                 }
             }

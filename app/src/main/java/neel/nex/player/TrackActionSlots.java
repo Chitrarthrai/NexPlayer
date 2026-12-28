@@ -65,7 +65,7 @@ final class TrackActionSlots {
     }
 
     private static void warn(String moduleId, Throwable t) {
-        try { android.util.Log.w("NexModules", "subtitle panel row failed in " + moduleId, t); }
+        try { NexLog.survived("NexModules", "subtitle panel row failed in " + moduleId, t); }
         catch (Throwable ignored) { /* JVM unit tests: android.util.Log is a stub */ }
     }
 }

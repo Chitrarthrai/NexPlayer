@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV glyph: filled rounded screen + stand, like the reference
+     device pill. Tinted in layouts. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000"
+        android:pathData="M4,4.5h16c1.4,0 2.5,1.1 2.5,2.5v9c0,1.4 -1.1,2.5 -2.5,2.5h-5.2l1,2.5h-7.6l1,-2.5H4c-1.4,0 -2.5,-1.1 -2.5,-2.5V7c0,-1.4 1.1,-2.5 2.5,-2.5z"/>
+</vector>

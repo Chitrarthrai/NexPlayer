@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remote power: plain arc + stem, ink not red.
+     Approved preview v2 (28 Dec 2026): minimal outline, stroke
+     1.9 on a 24 grid, rounded caps, tinted ?attr/nexRemoteInk
+     (low-contrast per theme) via @color/remote_icon_tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.9"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M16.59,6.45 A8,8 0 1,1 7.41,6.45 M12,3.5 L12,11"/>
+</vector>

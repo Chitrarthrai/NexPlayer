@@ -177,11 +177,25 @@ public final class UsbStorageMonitor {
         storageFilter.addAction(Intent.ACTION_MEDIA_UNMOUNTED);
         storageFilter.addAction(Intent.ACTION_MEDIA_EJECT);
         storageFilter.addDataScheme("file");
-        app.registerReceiver(r, storageFilter);
+        registerNotExported(app, r, storageFilter);
         IntentFilter otgFilter = new IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         otgFilter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
-        app.registerReceiver(r, otgFilter);
+        registerNotExported(app, r, otgFilter);
         return r;
+    }
+
+    /** C10: explicit NOT_EXPORTED on API 33+. These are
+     *  protected system broadcasts (other apps cannot
+     *  spoof them, and system broadcasts still arrive);
+     *  the flag is defence in depth for targetSdk bumps. */
+    private static void registerNotExported(
+            Context app, BroadcastReceiver r, IntentFilter f) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            app.registerReceiver(r, f,
+                    Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            app.registerReceiver(r, f);
+        }
     }
 
     public static void unregister(Context ctx, BroadcastReceiver r) {
