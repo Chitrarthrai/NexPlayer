@@ -272,10 +272,7 @@ final class RemoteSessionChunk implements Closeable {
         socket = s;
         if (closed) {
             // close() ran while connecting and saw no socket yet.
-            try {
-                s.close();
-            } catch (IOException ignored) {
-            }
+            RemoteIdentityChunk.closeAsync(s);
             throw new IOException("session closed while connecting");
         }
         out = s.getOutputStream();
@@ -484,7 +481,15 @@ final class RemoteSessionChunk implements Closeable {
         if (!closeStarted.compareAndSet(false, true)) return;
         releaseAllKeys(); // END_LONG frames queue first
         closed = true;
-        connectHandle.cancel(); // abort an in-flight connect
+        // Abort an in-flight connect off-thread. A live session
+        // must NOT be handle-cancelled here: that closed the
+        // SSLSocket synchronously on the caller (main thread in
+        // onStop -> TLS close_notify write ->
+        // NetworkOnMainThreadException, the 7.5.0 crash) and
+        // would cut off the queued END_LONG releases. Live
+        // sessions close on the writer below, behind END_LONG,
+        // with forceCloseLater() as the wedged-writer bound.
+        if (out == null) connectHandle.cancelAsync();
         stopWatchdog();
         forceCloseLater();
         final SSLSocket s = socket;
@@ -493,21 +498,13 @@ final class RemoteSessionChunk implements Closeable {
         try {
             writer.execute(new Runnable() {
                 @Override public void run() {
-                    if (s != null) {
-                        try {
-                            s.close();
-                        } catch (IOException ignored) {
-                        }
-                    }
+                    RemoteIdentityChunk.closeAsync(s);
                 }
             });
         } catch (RejectedExecutionException ignored) {
-            if (s != null) {
-                try {
-                    s.close();
-                } catch (IOException ignored2) {
-                }
-            }
+            // Writer full/stopped: still never close on the
+            // caller's thread.
+            RemoteIdentityChunk.closeAsync(s);
         }
         writer.shutdown();
     }
@@ -587,10 +584,7 @@ final class RemoteSessionChunk implements Closeable {
             @Override public void run() {
                 SSLSocket s = socket;
                 if (s != null && !s.isClosed()) {
-                    try {
-                        s.close();
-                    } catch (IOException ignored) {
-                    }
+                    RemoteIdentityChunk.closeAsync(s);
                 }
             }
         }, 3_000L);
@@ -886,7 +880,10 @@ final class RemoteSessionChunk implements Closeable {
         boolean userClosing = closeStarted.get();
         closed = true;
         stopWatchdog();
-        connectHandle.cancel();
+        // Async even though today's fail() callers are background
+        // threads: no path may close the TLS socket on whatever
+        // thread happens to report the failure.
+        connectHandle.cancelAsync();
         writer.shutdownNow();
         synchronized (sendLock) {
             heldKeys.clear(); // socket is dead; nothing to release to
@@ -898,13 +895,7 @@ final class RemoteSessionChunk implements Closeable {
         synchronized (pendingMain) {
             pendingMain.clear();
         }
-        SSLSocket s = socket;
-        if (s != null) {
-            try {
-                s.close();
-            } catch (IOException ignored) {
-            }
-        }
+        RemoteIdentityChunk.closeAsync(socket);
         if (!userClosing && closedNotified.compareAndSet(false, true)) {
             main.post(new Runnable() {
                 @Override public void run() { listener.onClosed(e); }

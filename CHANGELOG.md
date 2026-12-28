@@ -12,6 +12,9 @@
   Dimm. [added]
 
 ### Fixed
+- Remote close crash: leaving the remote page no longer
+  closes the TLS socket on the main thread (async close,
+  END_LONG still sent first). [fixed]
 - Full VAPT round: credential dialog binding, Remember/Guest
   honoured, DLNA/Cast confinement, module consent/install
   hardening, Vault/file-operation integrity, remote flood and

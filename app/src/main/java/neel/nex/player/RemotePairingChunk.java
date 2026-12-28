@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.SSLSocket;
@@ -82,6 +83,8 @@ final class RemotePairingChunk implements Closeable {
     private boolean finishing; // guarded by this
     private boolean finished;  // guarded by this
     private volatile boolean closed;
+    private final AtomicBoolean closeStarted =
+            new AtomicBoolean(false);
 
     /** @param clientName shown on the TV while pairing. */
     RemotePairingChunk(RemoteIdentityChunk identity, String host, String clientName) {
@@ -247,18 +250,22 @@ final class RemotePairingChunk implements Closeable {
      *  or finish() is blocked on the socket. */
     @Override
     public void close() {
+        if (!closeStarted.compareAndSet(false, true)) return;
         closed = true;
         // Aborts an in-flight connect/handshake/message wait
-        // even before start() has a socket to close (VAPT M1/L2).
-        handle.cancel();
+        // even before start() has a socket to close (VAPT
+        // M1/L2) — asynchronously: cancelPairing() runs on the
+        // main thread (dialog dismiss, toggle-off wipe) and a
+        // synchronous SSLSocket.close() there writes the TLS
+        // close_notify on main and crashes, same as the
+        // session onStop crash. The cancelled flag still flips
+        // synchronously, so no secret write can resurrect.
+        handle.cancelAsync();
         SSLSocket s = socket;
         socket = null;
         in = null;
         out = null;
-        try {
-            if (s != null) s.close();
-        } catch (IOException ignored) {
-        }
+        RemoteIdentityChunk.closeAsync(s);
     }
 
     // ---- code proof (pure, JVM-tested) ---------------------------

@@ -209,8 +209,13 @@ public class RemoteVaptGuardTest {
                 || pairing.contains("HANDSHAKE_TIMEOUT_MS, handle)"));
         assertTrue(pairing.contains("closeAtDeadline"));
         int close = pairing.indexOf("public void close()");
-        assertTrue(pairing.substring(close, close + 500)
-                .contains("handle.cancel()"));
+        // Async cancel only: cancelPairing() runs on the main
+        // thread and a synchronous SSLSocket.close() there
+        // writes TLS close_notify on main (7.5.0 crash class).
+        assertTrue(pairing.substring(close, close + 900)
+                .contains("handle.cancelAsync()"));
+        assertTrue(!pairing.contains("handle.cancel()"));
+        assertTrue(pairing.contains("closeStarted.compareAndSet"));
 
         String ui = chunk("RemoteUiChunk.java");
         // Cancel-before-start race: generation checked in task.
@@ -241,12 +246,49 @@ public class RemoteVaptGuardTest {
         // Write watchdog + close grace force-close.
         assertTrue(session.contains("writeWatchdog"));
         assertTrue(session.contains("forceCloseLater"));
-        assertTrue(session.contains("connectHandle.cancel()"));
+        assertTrue(session.contains("connectHandle.cancelAsync()"));
+        assertTrue(!session.contains("connectHandle.cancel()"));
         // sendText capped.
         assertTrue(session.contains("RemotePbChunk.capText(text)"));
         // Inbound flood bound + coalesced callbacks.
         assertTrue(session.contains("inWindow > 100"));
         assertTrue(session.contains("postMainCoalesced"));
+    }
+
+    // ---- 7.5.0 onStop crash: no TLS close on main -------------
+
+    @Test public void remoteCloseNeverNetworkIoOnCallerThread()
+            throws Exception {
+        // Crash: RemoteActivity.onStop -> disconnect ->
+        // session.close -> connectHandle.cancel() closed the
+        // live SSLSocket synchronously on main; TLS close_notify
+        // writeInternal threw NetworkOnMainThreadException.
+        String identity = chunk("RemoteIdentityChunk.java");
+        assertTrue(identity.contains("void cancelAsync()"));
+        assertTrue(identity.contains("static void closeAsync("));
+        assertTrue(identity.contains("asyncCloseScheduled"));
+        assertTrue(identity.contains(
+                "catch (IOException | RuntimeException ignored)"));
+        String session = chunk("RemoteSessionChunk.java");
+        int close = session.indexOf("public void close()");
+        String body = session.substring(close, close + 2200);
+        // END_LONG first, live session never handle-cancelled,
+        // in-flight connect aborted async, rejected writer
+        // still closes async — never on the caller.
+        assertTrue(body.indexOf("releaseAllKeys()")
+                < body.indexOf("closed = true"));
+        assertTrue(body.contains(
+                "if (out == null) connectHandle.cancelAsync()"));
+        assertTrue(body.contains("RejectedExecutionException"));
+        assertTrue(!body.contains("s.close()"));
+        assertTrue(!session.contains(".cancel()"));
+        // fail() also closes async.
+        assertTrue(session.contains(
+                "RemoteIdentityChunk.closeAsync(socket)"));
+        String pairing = chunk("RemotePairingChunk.java");
+        assertTrue(!pairing.contains("s.close()"));
+        assertTrue(pairing.contains(
+                "RemoteIdentityChunk.closeAsync(s)"));
     }
 
     // ---- M4 discovery (source guards) --------------------------

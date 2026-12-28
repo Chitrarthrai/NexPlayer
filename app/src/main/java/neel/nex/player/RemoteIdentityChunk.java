@@ -39,6 +39,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javax.net.ssl.SSLContext;
@@ -137,6 +138,8 @@ final class RemoteIdentityChunk {
         private volatile Socket socket;
         private volatile boolean cancelled;
         private volatile boolean deadlineArmed;
+        private final AtomicBoolean asyncCloseScheduled =
+                new AtomicBoolean(false);
 
         void attach(Socket s) throws IOException {
             socket = s;
@@ -146,10 +149,33 @@ final class RemoteIdentityChunk {
             }
         }
 
+        /** Synchronous cancel: background threads only. Closing
+         *  an SSLSocket writes the TLS close_notify, so calling
+         *  this on the main thread crashes with
+         *  NetworkOnMainThreadException (7.5.0 onStop crash). */
         void cancel() {
             cancelled = true;
             Socket s = socket;
             if (s != null) closeQuietly(s);
+        }
+
+        /** Main-thread-safe cancel: the cancelled flag flips
+         *  synchronously (attach()/connect checks see it at
+         *  once, so nothing resurrects), but the actual socket
+         *  close — TLS close_notify write included — runs on
+         *  the deadline thread. Deduped: repeated cancels
+         *  schedule at most one close. If no socket is attached
+         *  yet, attach() sees the flag and closes on the
+         *  connecting (background) thread. */
+        void cancelAsync() {
+            cancelled = true;
+            final Socket s = socket;
+            if (s != null
+                    && asyncCloseScheduled.compareAndSet(false, true)) {
+                DEADLINES.execute(new Runnable() {
+                    @Override public void run() { closeQuietly(s); }
+                });
+            }
         }
 
         boolean isCancelled() {
@@ -590,8 +616,23 @@ final class RemoteIdentityChunk {
     private static void closeQuietly(Socket s) {
         try {
             s.close();
-        } catch (IOException ignored) {
+        } catch (IOException | RuntimeException ignored) {
+            // SSLSocket.close() can also fail with a runtime
+            // exception from the close_notify write; a close
+            // must never crash its caller.
         }
+    }
+
+    /** Closes {@code s} on the deadline thread, never on the
+     *  caller's thread: SSLSocket.close() performs network IO
+     *  (TLS close_notify), which is fatal on the main thread.
+     *  Safe to call from any thread; socket close is
+     *  idempotent, so racing closers are harmless. */
+    static void closeAsync(final Socket s) {
+        if (s == null) return;
+        DEADLINES.execute(new Runnable() {
+            @Override public void run() { closeQuietly(s); }
+        });
     }
 
     static byte[] sha256(byte[] b) {
