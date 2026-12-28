@@ -35,6 +35,8 @@ host calls need the permission **and** the official module signature.
 - Server logins go in only with a password of 8 characters or more.
 - Never in a backup: videos, Vault files, modules, module themes, the app
   icon, the profile PIN, custom libVLC options, module logins and keys.
+- `settings.defaults` lists the settings still at their default, so
+  restoring resets them; ones a backup doesn't mention stay as they are.
 - Restore adds and updates, never deletes. The newer history entry wins;
   logins and profiles are added only where there is none. Restored logins
   aren't sent automatically until the user signs in on that network.

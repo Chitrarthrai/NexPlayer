@@ -85,6 +85,28 @@ public class AppBackupTest {
             assertNull(k, AppBackup.setting(k, "x"));
     }
 
+    /** Found on a phone: a switch turned on after the backup stayed on. */
+    @Test public void untouchedSettingsGoBackToTheirDefault() throws Exception {
+        java.util.Map<String, Object> phone = new java.util.HashMap<>();
+        phone.put(Prefs.KEY_SUB_SIZE, "large");
+        phone.put(Prefs.KEY_THEME, "module");
+        JSONObject saved = new JSONObject(AppBackup.settingsOut(phone).toString());
+        java.util.Map<String, Object> in = AppBackup.settingsIn(saved);
+        assertEquals("large", in.get(Prefs.KEY_SUB_SIZE));
+        assertTrue(in.containsKey(Prefs.KEY_SUB_BOLD));
+        assertNull(in.get(Prefs.KEY_SUB_BOLD));
+        assertFalse("a module theme isn't a default", in.containsKey(Prefs.KEY_THEME));
+    }
+
+    @Test public void settingsABackupDoesNotKnowAreLeftAlone() throws Exception {
+        assertTrue(AppBackup.settingsIn(new JSONObject("{}")).isEmpty());
+        assertTrue("only listed settings", AppBackup.settingsIn(
+                new JSONObject("{\"defaults\":[\"smb_pass\",5,null]}")).isEmpty());
+        assertTrue("a bad value isn't a default", AppBackup.settingsIn(new JSONObject(
+                "{\"sub_x\":1,\"" + Prefs.KEY_SUB_BOLD + "\":\"x\",\"defaults\":[\""
+                        + Prefs.KEY_SUB_BOLD + "\"]}")).isEmpty());
+    }
+
     @Test public void newerHistoryWinsAndNothingIsLost() throws Exception {
         JSONObject have = new JSONObject("{\"/a\":{\"pos\":5,\"updated\":100},"
                 + "\"/b\":{\"pos\":5,\"updated\":100},\"/mine\":{\"pos\":1,\"updated\":1}}");

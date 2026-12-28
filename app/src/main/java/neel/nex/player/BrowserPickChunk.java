@@ -129,7 +129,8 @@ abstract class BrowserPickChunk extends BrowserMiscChunk {
     protected void updatePickTitle() {
         if (!pickMode) return;
         TextView tv = findViewById(R.id.tvTitle);
-        if (tv != null) tv.setText(pickMove ? R.string.move_pick_title : R.string.copy_pick_title);
+        if (tv != null) tv.setText(pickLocalOnly ? R.string.pick_folder_title
+                : pickMove ? R.string.move_pick_title : R.string.copy_pick_title);
         TextView sub = findViewById(R.id.tvSubtitle);
         if (sub != null) {
             boolean has = pickSummary != null && !pickSummary.isEmpty();

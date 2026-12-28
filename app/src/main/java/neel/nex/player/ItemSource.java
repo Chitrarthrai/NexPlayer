@@ -223,6 +223,12 @@ final class ItemSource {
         });
     }
 
+    /** One place for a character against another: case doesn't count,
+     *  and every script's digits sort where 0-9 do. */
+    private static int sortKey(char c) {
+        return Character.isDigit(c) ? '0' : Character.toLowerCase(c);
+    }
+
     /** Compare strings with digit runs compared numerically (E2 < E10). */
     static int naturalCompare(String a, String b) {
         int i = 0, j = 0;
@@ -246,7 +252,10 @@ final class ItemSource {
                     if (da != db) return da < db ? -1 : 1;
                 }
             } else {
-                if (ca != cb) return Character.toLowerCase(ca) - Character.toLowerCase(cb);
+                // Only a real difference decides: "VID_1" and "vid_2"
+                // differ in case first, and that must not make them equal.
+                int c = sortKey(ca) - sortKey(cb);
+                if (c != 0) return c;
                 i++;
                 j++;
             }

@@ -26,6 +26,7 @@ import neel.nex.player.modules.host.ModuleHost;
 final class AppBackup {
     static final String PERMISSION = "app-backup";
     private static final int MAX_KEY = 4096, MAX_VALUE = 1000;
+    private static final String DEFAULTS = "defaults";
 
     /** Settings a backup holds. A Boolean/Integer here gives the type;
      *  a String is the pattern its value must match. */
@@ -59,6 +60,34 @@ final class AppBackup {
         return rule != null && v instanceof String && ((String) v).matches((String) rule) ? v : null;
     }
 
+    /** The settings to save. One never changed isn't stored by Android,
+     *  so it goes on the "defaults" list, or restoring would leave this
+     *  phone's changed value in place. */
+    static JSONObject settingsOut(Map<String, ?> all) throws JSONException {
+        JSONObject o = new JSONObject();
+        JSONArray defaults = new JSONArray();
+        for (String k : SETTINGS.keySet()) {
+            Object v = setting(k, all.get(k));
+            if (v != null) o.put(k, v);
+            else if (!all.containsKey(k)) defaults.put(k);
+        }
+        return o.put(DEFAULTS, defaults);
+    }
+
+    /** What restoring changes: the new value, or null for "back to the
+     *  default". A setting the backup doesn't mention isn't in here. */
+    static Map<String, Object> settingsIn(JSONObject in) {
+        Set<String> defaults = new HashSet<>();
+        JSONArray a = in.optJSONArray(DEFAULTS);
+        for (int i = 0; a != null && i < a.length(); i++) defaults.add(a.optString(i));
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (String k : SETTINGS.keySet()) {
+            Object v = setting(k, in.opt(k));
+            if (v != null || !in.has(k) && defaults.contains(k)) out.put(k, v);
+        }
+        return out;
+    }
+
     // ---- making one ----
     static byte[] create(Context c, Set<String> parts, String moduleData, char[] password)
             throws BackupFile.Problem {
@@ -71,13 +100,7 @@ final class AppBackup {
             Prefs prefs = new Prefs(c);
             JSONObject p = new JSONObject();
             if (parts.contains(ModuleHost.BACKUP_SETTINGS)) {
-                JSONObject o = new JSONObject();
-                Map<String, ?> all = prefs.sp.getAll();
-                for (String k : SETTINGS.keySet()) {
-                    Object v = setting(k, all.get(k));
-                    if (v != null) o.put(k, v);
-                }
-                p.put(ModuleHost.BACKUP_SETTINGS, o);
+                p.put(ModuleHost.BACKUP_SETTINGS, settingsOut(prefs.sp.getAll()));
             }
             if (parts.contains(ModuleHost.BACKUP_FAVORITES))
                 p.put(ModuleHost.BACKUP_FAVORITES, new JSONArray(prefs.favorites()));
@@ -154,13 +177,15 @@ final class AppBackup {
             JSONObject settings = part(parts, want, ModuleHost.BACKUP_SETTINGS);
             if (settings != null) {
                 SharedPreferences.Editor e = prefs.sp.edit();
-                for (String k : SETTINGS.keySet()) {
-                    Object v = setting(k, settings.opt(k));
+                for (Map.Entry<String, Object> s : settingsIn(settings).entrySet()) {
+                    String k = s.getKey();
+                    Object v = s.getValue();
                     // A theme from a module stays: leaving it needs more
                     // than this one value (ThemeEngine).
-                    if (v == null || k.equals(Prefs.KEY_THEME)
+                    if (k.equals(Prefs.KEY_THEME)
                             && Themes.MODULE.equals(prefs.theme())) continue;
-                    if (v instanceof Boolean) e.putBoolean(k, (Boolean) v);
+                    if (v == null) e.remove(k);
+                    else if (v instanceof Boolean) e.putBoolean(k, (Boolean) v);
                     else if (v instanceof Integer) e.putInt(k, (Integer) v);
                     else e.putString(k, (String) v);
                 }

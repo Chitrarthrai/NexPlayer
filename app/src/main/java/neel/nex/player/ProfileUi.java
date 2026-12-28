@@ -116,7 +116,12 @@ final class ProfileUi {
     private static void pinDialog(final Activity a, int title, int button, String note,
                                   final PinCheck check, final Done done) {
         if (a.isFinishing() || a.isDestroyed()) return;
-        final EditText et = new EditText(a);
+        // Never saved to or offered by a password manager: whoever holds
+        // the phone could end the profile with it. importantForAutofill
+        // isn't enough, newer Android versions ask about such fields too.
+        final EditText et = new EditText(a) {
+            @Override public int getAutofillType() { return View.AUTOFILL_TYPE_NONE; }
+        };
         et.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         et.setFilters(new InputFilter[]{new InputFilter.LengthFilter(ProfileLock.MAX_PIN)});
         et.setHint(a.getString(R.string.profile_pin_hint, ProfileLock.MIN_PIN, ProfileLock.MAX_PIN));

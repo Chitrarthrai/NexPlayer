@@ -11,6 +11,10 @@
 - The cast log is written only while verbose logging is on.
 - Install screens say in plain words what a module can do.
 
+### Fixed
+- All videos and big folders no longer close the app when names differ only in upper and lower case. Names now sort the same way whatever the case. [fixed]
+- Choosing a folder for a module says "Choose a folder", not "Copy to…". [fixed]
+
 ### Added (module only, no app update needed)
 - New official module: Watch Stats. Hours watched per week, month, year and all time, top shows and streaks. Works on NexPlayer 5.3.0. Videos only; Vault and hidden folders are never counted, and everything stays on the phone.
 

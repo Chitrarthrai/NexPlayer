@@ -61,4 +61,9 @@ public class ProfileLockGuardTest {
                 "return official && permissions.contains(ProfileLock.PERMISSION);")); }
         catch (Exception e) { throw new AssertionError(e); }
     }
+
+    /** A saved PIN would be offered to whoever holds the phone. */
+    @Test public void pinStaysOutOfPasswordManagers() throws Exception {
+        has("ProfileUi", "getAutofillType() { return View.AUTOFILL_TYPE_NONE; }");
+    }
 }

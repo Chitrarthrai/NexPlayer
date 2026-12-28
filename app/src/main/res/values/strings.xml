@@ -147,6 +147,7 @@
     <string name="home_internal">Internal memory</string>
     <string name="copy_here">Copy here</string>
     <string name="copy_pick_title">Copy to…</string>
+    <string name="pick_folder_title">Choose a folder</string>
     <!-- 4.1 Phase 4: copy picker, progress sheet, conflict (design §4.13/4.14). -->
     <string name="move_here">Move here</string>
     <string name="pick_new_folder">New folder</string>

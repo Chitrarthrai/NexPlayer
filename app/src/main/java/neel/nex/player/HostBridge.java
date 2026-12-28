@@ -167,7 +167,6 @@ public final class HostBridge implements ModuleHost {
         i.putExtra(BrowserActivity.EXTRA_URI, BottomNav.primaryStorageRoot(activity));
         i.putExtra(BrowserActivity.EXTRA_PICK_MODE, true);
         i.putExtra(BrowserActivity.EXTRA_PICK_LOCAL_ONLY, true);
-        i.putExtra(BrowserActivity.EXTRA_PICK_SUMMARY, "Choose a folder");
         activity.startActivityForResult(i, requestCode);
     }
 
