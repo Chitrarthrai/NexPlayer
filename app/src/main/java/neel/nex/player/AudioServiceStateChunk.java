@@ -219,6 +219,14 @@ abstract class AudioServiceStateChunk extends Service {
     /** Live service instance, for forget-wipe. */
     protected static volatile AudioPlaybackService liveInstance;
 
+    /** 7.1: a profile starts or ends: music stops now, on the main
+     *  thread, before the switch (its position save belongs to the side
+     *  that played it). */
+    static void stopLive() {
+        AudioPlaybackService s = liveInstance;
+        if (s != null) s.stopPlayback();
+    }
+
     /** Forget-wipe: if the live queue/current track belongs to a
      *  forgotten host, clear queue + login and stop (notification
      *  included). Posted to the main thread. */

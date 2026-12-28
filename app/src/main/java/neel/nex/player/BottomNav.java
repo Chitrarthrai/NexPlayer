@@ -190,6 +190,11 @@ public final class BottomNav {
     }
 
     static boolean tabShown(Context ctx, int tab) {
+        // 7.1: a running profile has no Modules or Settings.
+        if (ProfileLock.on()) {
+            if (tab == MODULES || tab == SETTINGS) return false;
+            if (tab == NETWORK) return ProfileLock.network();
+        }
         if (tab == VIDEOS) return videosTabShown(ctx);
         if (tab == MODULES) return modulesTabShown(ctx);
         return true;
@@ -276,10 +281,7 @@ public final class BottomNav {
         final View bar = a.findViewById(R.id.bottomNav);
         if (bar == null) return;
         final JellyNavView jelly = a.findViewById(R.id.jellyNav);
-        final boolean videosShown = videosTabShown(a);
-        final boolean modulesShown = modulesTabShown(a);
-        final boolean stranded = (active == VIDEOS && !videosShown)
-                || (active == MODULES && !modulesShown);
+        final boolean stranded = !tabShown(a, active);
         final int shownActive = stranded ? HOME : active;
         // Accent ink (not the brighter accent foreground) keeps the
         // active icon/label readable on the soft indicator in every
@@ -307,10 +309,11 @@ public final class BottomNav {
             jelly.setPillColors(pill, pillActive);
             // 4.1.4: Videos cell state before first draw, so this
             // nav matches the previous screen exactly.
-            jelly.setTabSelectable(VIDEOS, videosShown);
-            applyTabWeight(jelly, VIDEOS, videosShown);
-            jelly.setTabSelectable(MODULES, modulesShown);
-            applyTabWeight(jelly, MODULES, modulesShown);
+            for (int t = VIDEOS; t <= SETTINGS; t++) {
+                boolean shown = tabShown(a, t);
+                jelly.setTabSelectable(t, shown);
+                applyTabWeight(jelly, t, shown);
+            }
         }
         if (jelly != null) {
             // Drag-release on the pill selects the nearest tab.
@@ -371,8 +374,8 @@ public final class BottomNav {
             });
             // setOnClickListener re-enables clickable; a hidden
             // Videos cell must stay out of every input path.
-            if (t == VIDEOS || t == MODULES) {
-                boolean shown = t == VIDEOS ? videosShown : modulesShown;
+            if (t != HOME) {
+                boolean shown = tabShown(a, t);
                 applyItemState(a, item, t, shown, shownActive == t);
                 if (shown && label != null) {
                     item.setContentDescription(shownActive == t
@@ -385,7 +388,7 @@ public final class BottomNav {
         // waiting) -> red dot on the Modules tab.
         View modDot = a.findViewById(R.id.navModulesDot);
         if (modDot != null) {
-            boolean attention = modulesTabShown(a) && ModuleAttention.anyLoaded(a);
+            boolean attention = tabShown(a, MODULES) && ModuleAttention.anyLoaded(a);
             modDot.setVisibility(attention ? View.VISIBLE : View.GONE);
             View modulesItem = a.findViewById(IDS[MODULES]);
             if (attention && modulesItem != null
@@ -552,8 +555,7 @@ public final class BottomNav {
         // 4.1.4: never open the hidden Videos tab (its cell, the
         // Home search button and the All-videos link are all gone;
         // this guards any other caller).
-        if (to == VIDEOS && !videosTabShown(a)) return;
-        if (to == MODULES && !modulesTabShown(a)) return;
+        if (!tabShown(a, to)) return;
         long now = System.currentTimeMillis();
         // One navigation per tap burst: a double-tap (or a tap
         // racing a drag-release) must not stack two destinations.

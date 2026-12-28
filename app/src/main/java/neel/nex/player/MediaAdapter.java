@@ -305,7 +305,9 @@ public class MediaAdapter extends RecyclerView.Adapter<MediaAdapter.VH> {
         // 4.5.2: privacy state is part of the count identity, so a
         // count taken before the toggle changed is never served.
         final boolean privacy = cachedPrivacy;
-        final String countKey = item.uri + (privacy ? "|priv" : "");
+        final ProfileRules rules = ProfileLock.active();
+        final String countKey = item.uri + (privacy ? "|priv" : "")
+                + (rules == null ? "" : "|profile-" + rules.id);
         long[] e = folderCounts.get(countKey);
         if (fresh(e)) {
             return e[0] <= 0 ? folder
@@ -329,6 +331,7 @@ public class MediaAdapter extends RecyclerView.Adapter<MediaAdapter.VH> {
                             c = 0;
                             for (java.io.File f : files) {
                                 if ((!showHidden || privacy) && f.getName().startsWith(".")) continue;
+                                if (rules != null && !rules.allowsFile(f.getAbsolutePath())) continue;
                                 if (f.isFile() && new MediaItem(f.getName(), f.getAbsolutePath(), false, false, 0).isVideo()) c++;
                             }
                         }

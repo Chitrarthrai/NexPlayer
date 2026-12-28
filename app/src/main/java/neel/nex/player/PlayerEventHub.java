@@ -25,6 +25,16 @@ final class PlayerEventHub {
 
     private final Map<String, ModuleHost.PlayerEvents> listeners = new LinkedHashMap<>();
 
+    /** 7.1: modules that only watch what plays (stats, scrobblers): they
+     *  hear nothing while a profile runs. One that also works in the
+     *  player (skip intro, subtitles) still does. */
+    private final java.util.Set<String> observers = new java.util.HashSet<>();
+
+    static boolean observerOnly(List<String> permissions) {
+        return !permissions.contains("player-controls")
+                && !permissions.contains(MediaDetailsReader.PERMISSION);
+    }
+
     /** False (and nothing registered) without the permission; null
      *  events unregisters. */
     synchronized boolean register(String moduleId, List<String> permissions,
@@ -32,11 +42,16 @@ final class PlayerEventHub {
         if (events == null) { listeners.remove(moduleId); return true; }
         if (permissions == null || !permissions.contains(PERMISSION)) return false;
         listeners.put(moduleId, events);
+        if (observerOnly(permissions)) observers.add(moduleId);
+        else observers.remove(moduleId);
         return true;
     }
 
     private synchronized List<Map.Entry<String, ModuleHost.PlayerEvents>> snapshot() {
-        return new ArrayList<>(listeners.entrySet());
+        List<Map.Entry<String, ModuleHost.PlayerEvents>> out = new ArrayList<>();
+        for (Map.Entry<String, ModuleHost.PlayerEvents> e : listeners.entrySet())
+            if (!ProfileLock.on() || !observers.contains(e.getKey())) out.add(e);
+        return out;
     }
 
     /** Removes userinfo ("user:pass@"), query and fragment. */

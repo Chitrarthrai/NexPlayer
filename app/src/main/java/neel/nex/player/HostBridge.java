@@ -644,6 +644,85 @@ public final class HostBridge implements ModuleHost {
         return cast().state(context);
     }
 
+    // ---- 7.1: profiles ("profile-lock"), kept by ProfileLock ----
+    private static final String NOT_ALLOWED = "This module isn't allowed to do that.";
+    private boolean mayLock() {
+        return official && permissions.contains(ProfileLock.PERMISSION);
+    }
+
+    @Override public java.util.List<Profile> profiles(Context context) {
+        java.util.List<Profile> out = new java.util.ArrayList<>();
+        if (context == null || !mayLock()) return out;
+        for (ProfileRules r : ProfileLock.list(context))
+            out.add(new Profile(r.id, r.name, r.only, r.hidden, r.network));
+        return out;
+    }
+
+    @Override public String saveProfile(Context context, Profile p) {
+        if (context == null || p == null || !mayLock()) return NOT_ALLOWED;
+        return ProfileLock.save(context, new ProfileRules(p.id,
+                p.name == null ? "" : p.name.trim(), p.onlyFolders, p.hiddenFolders, p.network));
+    }
+
+    @Override public boolean deleteProfile(Context context, String profileId) {
+        return context != null && mayLock() && ProfileLock.delete(context, profileId);
+    }
+
+    @Override public boolean hasProfilePin(Context context) {
+        return context != null && mayLock() && ProfileLock.hasPin(context);
+    }
+
+    @Override public void setProfilePin(Activity activity, Runnable done) {
+        if (activity != null && mayLock()) ProfileUi.setPin(activity, done);
+    }
+
+    @Override public boolean profileFingerprint(Context context) {
+        return context != null && mayLock() && ProfileLock.fingerprint(context);
+    }
+
+    @Override public boolean setProfileFingerprint(Activity activity, boolean on) {
+        if (activity == null || !mayLock()) return false;
+        return (!on || ProfileUi.fingerprintReady(activity))
+                && ProfileLock.setFingerprint(activity, on);
+    }
+
+    @Override public String startProfile(Activity activity, String profileId) {
+        if (activity == null || !mayLock()) return NOT_ALLOWED;
+        return ProfileLock.start(activity, profileId);
+    }
+
+    // ---- 7.1: backup ("app-backup"), made and read by AppBackup ----
+    private boolean mayBackUp() {
+        return official && permissions.contains(AppBackup.PERMISSION);
+    }
+
+    @Override public byte[] createBackup(Context context, java.util.Set<String> parts,
+                                         String moduleData, char[] password) {
+        if (context == null || parts == null || !mayBackUp()) return null;
+        try {
+            return AppBackup.create(context, parts, moduleData, password);
+        } catch (BackupFile.Problem e) {
+            NexLog.survived("create backup", e);
+            return null;
+        }
+    }
+
+    @Override public BackupInfo openBackup(Context context, byte[] file, char[] password) {
+        if (!mayBackUp()) return new BackupInfo(0, "", false, null, null, NOT_ALLOWED);
+        return AppBackup.open(file, password);
+    }
+
+    @Override public String restoreBackup(Context context, byte[] file, char[] password,
+                                          java.util.Set<String> parts) {
+        if (context == null || parts == null || !mayBackUp()) return NOT_ALLOWED;
+        try {
+            AppBackup.restore(context, file, password, parts);
+            return null;
+        } catch (BackupFile.Problem e) {
+            return e.getMessage();
+        }
+    }
+
     // ---- 5.3.3: saved SMB login ("smb-login") ----
     @Override public SmbLogin smbLogin(Context context, String host) {
         // A declared permission is only a line on the install warning;

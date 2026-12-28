@@ -54,6 +54,24 @@ abstract class PrefsServersChunk extends PrefsFavoritesChunk {
         return out;
     }
 
+    /** 7.1, restoring a backup: adds logins for servers that have none.
+     *  Unlike saveServer it doesn't trust the current network for them:
+     *  the first sign-in after a restore is the user's own tap. */
+    void importLogins(List<SavedServer> in) {
+        List<SavedServer> all = PrefsMigrationChunk.parseServersJson(storedServersJson());
+        Set<String> have = new HashSet<>();
+        for (SavedServer s : all) have.add(DataWipe.normalizeHost(s.host));
+        for (SavedServer s : in) {
+            if (all.size() >= JsonBackupChunk.MAX_ENTRIES) break;
+            if (!have.add(DataWipe.normalizeHost(s.host))) continue;
+            String sealed = SecretStore.seal(s.pass);
+            if (sealed == null) continue;
+            all.add(new SavedServer(s.host, s.share, s.user, sealed));
+            DataWipe.noteLoginSaved(s.host);
+        }
+        writeServers(all);
+    }
+
     /** Save (or replace) one server login, keyed by host — one entry
      *  per host, so a stale guest entry can never shadow real creds.
      *  Empty-user logins are NOT saved: guest is not a saved login. */

@@ -179,7 +179,7 @@ abstract class BrowserMiscChunk extends BrowserStateChunk {
         android.widget.ImageButton star = findViewById(R.id.btnPin);
         if (star == null || currentUri == null) return;
         // 5.3: a DLNA folder can't be a Home favourite.
-        if (mode == MODE_MODULE) { star.setVisibility(android.view.View.GONE); return; }
+        if (mode == MODE_MODULE || ProfileLock.on()) { star.setVisibility(android.view.View.GONE); return; }
         boolean pinned = new Prefs(this).isFavoriteUri(currentUri);
         star.setImageResource(pinned ? R.drawable.ic_star : R.drawable.ic_star_outline);
         // 4.1: header icons are nexText; a pinned star is the accent.
@@ -200,7 +200,7 @@ abstract class BrowserMiscChunk extends BrowserStateChunk {
     protected void onItemLongClick(final MediaItem item) {
         // v2.4-phone: inside the destination picker a long-press
         // does nothing — the picker only picks folders.
-        if (pickMode) return;
+        if (pickMode || ProfileLock.on()) return;
         // 5.3: a module's Network row (DLNA server): its menu (Forget).
         if (mode == MODE_LOCAL && !showingShares && item.sourceRowId != null) {
             itemMenu.show(item);

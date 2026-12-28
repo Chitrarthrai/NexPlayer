@@ -89,6 +89,7 @@ final class ModuleRowView {
     static String shortLine(ModuleLoader.Loaded l) {
         switch (l.manifest.id) {
             case "neel.nex.abrepeat": return "Loop part of a video exactly";
+            case "neel.nex.backup": return "Save and restore your setup";
             case "neel.nex.cast": return "Chromecast / built-in TV cast";
             case "neel.nex.dlna": return "DLNA servers on your Wi-Fi";
             case "neel.nex.mediainfo": return "Quality and codecs in Details";
@@ -99,6 +100,8 @@ final class ModuleRowView {
             case "neel.nex.subtitles": return "Online subtitle search";
             case "neel.nex.themes": return "Themes for the whole player";
             case "neel.nex.updates": return "Daily check, one-tap install";
+            case "neel.nex.privacy": return "Kids and guest profiles";
+            case "neel.nex.watchstats": return "Hours, top shows and streaks";
             case "neel.nex.vault": return "Biometric encrypted files";
             default: return l.manifest.description;
         }

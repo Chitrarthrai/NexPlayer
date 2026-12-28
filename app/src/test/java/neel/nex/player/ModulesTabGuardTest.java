@@ -40,10 +40,11 @@ public class ModulesTabGuardTest {
     @Test public void bothTogglesIndependent() throws Exception {
         String nav = read("src/main/java/neel/nex/player/BottomNav.java");
         // attach applies both cells; go() guards both hidden tabs.
-        assertTrue(nav.contains("applyTabWeight(jelly, VIDEOS, videosShown)"));
-        assertTrue(nav.contains("applyTabWeight(jelly, MODULES, modulesShown)"));
-        assertTrue(nav.contains("to == MODULES && !modulesTabShown(a)"));
-        assertTrue(nav.contains("active == MODULES && !modulesShown"));
+        // 7.1: one rule (tabShown) for every tab, so a running profile
+        // can hide Network and Settings the same way.
+        assertTrue(nav.contains("applyTabWeight(jelly, t, shown)"));
+        assertTrue(nav.contains("if (!tabShown(a, to)) return;"));
+        assertTrue(nav.contains("stranded = !tabShown(a, active)"));
         // Per-tab toggle state, not one shared slot.
         assertTrue(nav.contains("toggleStartAt[tab]"));
         String jelly = read("src/main/java/neel/nex/player/JellyNavView.java");

@@ -264,6 +264,11 @@ abstract class BrowserAutoplayChunk extends BrowserPickChunk {
     }
 
     protected void askCredentialsForServer(final String host) {
+        // 7.1: a profile uses saved logins; it can't add or change one.
+        if (ProfileLock.on()) {
+            Toast.makeText(this, R.string.profile_blocked, Toast.LENGTH_SHORT).show();
+            return;
+        }
         sharesHost = host;
         // One shared designed sign-in dialog (DialogInputs);
         // this caller keeps only its semantics: remember the

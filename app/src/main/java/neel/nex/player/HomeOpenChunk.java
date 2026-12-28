@@ -38,8 +38,15 @@ abstract class HomeOpenChunk extends HomeScanChunk {
     protected void openInternal() {
         Intent i = new Intent(this, BrowserActivity.class);
         i.putExtra(BrowserActivity.EXTRA_MODE, BrowserActivity.MODE_INTERNAL);
-        i.putExtra(BrowserActivity.EXTRA_URI, BottomNav.primaryStorageRoot(this));
-        i.putExtra(BrowserActivity.EXTRA_TITLE, getString(R.string.home_internal_title));
+        String root = BottomNav.primaryStorageRoot(this), title = getString(R.string.home_internal_title);
+        ProfileRules r = ProfileLock.active();
+        if (r != null && r.only != null && r.only.size() == 1) {
+            // One allowed folder: open it, not the empty way there.
+            root = r.only.get(0);
+            title = new File(root).getName();
+        }
+        i.putExtra(BrowserActivity.EXTRA_URI, root);
+        i.putExtra(BrowserActivity.EXTRA_TITLE, title);
         startActivity(i);
     }
 
@@ -60,11 +67,12 @@ abstract class HomeOpenChunk extends HomeScanChunk {
      *  toggle goes off). */
     protected List<String> visibleFavorites() {
         List<String> entries = prefs.favorites();
-        if (!prefs.hiddenFoldersPrivate()) return entries;
+        boolean hide = prefs.hiddenFoldersPrivate();
+        if (!hide && !ProfileLock.on()) return entries;
         List<String> out = new ArrayList<>();
         for (String e : entries) {
             String uri = Prefs.favoriteUri(e);
-            if (!HiddenPaths.isHidden(uri)) out.add(e);
+            if (!(hide && HiddenPaths.isHidden(uri)) && ProfileLock.showsFolder(uri)) out.add(e);
         }
         return out;
     }
@@ -136,6 +144,7 @@ abstract class HomeOpenChunk extends HomeScanChunk {
         int n = 0;
         for (File f : files) {
             if ((!showHidden || privacy) && f.getName().startsWith(".")) continue;
+            if (!ProfileLock.allowsFile(f.getAbsolutePath())) continue;
             if (f.isFile() && new MediaItem(f.getName(), f.getAbsolutePath(), false, false, 0).isVideo()) n++;
         }
         return n;

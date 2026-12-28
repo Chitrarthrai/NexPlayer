@@ -164,6 +164,8 @@ public class HistoryStore {
      *  the store — not by playback, not by mark-watched, not by a
      *  rename/move rewrite landing in a dot folder. */
     private boolean recordBlocked(String key) {
+        // 7.1: a running profile (Kids, Guest) records nothing.
+        if (ProfileLock.on()) return true;
         return prefs.hiddenFoldersPrivate() && HiddenPaths.isHidden(key);
     }
 
@@ -206,6 +208,8 @@ public class HistoryStore {
 
     /** Resume position in ms, or -1 if none / finished. */
     public long resumePosition(String uri) {
+        // 7.1: profiles don't see what the owner watched, here and below.
+        if (ProfileLock.on()) return -1;
         synchronized (LOCK) {
         try {
             JSONObject e = load().optJSONObject(uri);
@@ -224,6 +228,7 @@ public class HistoryStore {
      *  progress bar under thumbnails. 0 when unknown or not started;
      *  100 when watched. */
     public int progressPercent(String uri) {
+        if (ProfileLock.on()) return 0;
         synchronized (LOCK) {
         try {
             JSONObject e = load().optJSONObject(uri);
@@ -238,6 +243,7 @@ public class HistoryStore {
 
     /** 4.1: known duration in ms (from the last time it played), or 0. */
     public long durationMs(String uri) {
+        if (ProfileLock.on()) return 0;
         synchronized (LOCK) {
         JSONObject e = load().optJSONObject(uri);
         return e == null ? 0 : e.optLong("dur", 0);
@@ -289,6 +295,7 @@ public class HistoryStore {
     }
 
     public boolean isWatched(String uri) {
+        if (ProfileLock.on()) return false;
         synchronized (LOCK) {
         return watchedEntry(load().optJSONObject(uri));
             }
@@ -464,7 +471,7 @@ public class HistoryStore {
 
     public MediaItem lastPlayed(List<MediaItem> items) {
         synchronized (LOCK) {
-        if (items == null) return null;
+        if (items == null || ProfileLock.on()) return null;
         JSONObject all = load();
         MediaItem best = null;
         long bestT = -1;

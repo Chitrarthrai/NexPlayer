@@ -1,8 +1,17 @@
 # NexPlayer changelog (phone)
 
-## Unreleased (modules only, no app update)
+## Unreleased: 7.1.0 (versionCode 111)
 
 ### Added
+- New official module: Privacy. Kids and Guest profiles, or your own: choose which folders each one sees, then lock NexPlayer to it with a PIN. Settings, modules, deleting and your history stay closed until the PIN is entered. Needs 7.1.0.
+- New official module: Backup. Settings, favorites, history, servers, profiles and module data in one file, with an optional password (required for server logins). Restoring never deletes anything. Needs 7.1.0.
+
+### Security
+- Saved server logins are given to official modules only.
+- The cast log is written only while verbose logging is on.
+- Install screens say in plain words what a module can do.
+
+### Added (module only, no app update needed)
 - New official module: Watch Stats. Hours watched per week, month, year and all time, top shows and streaks. Works on NexPlayer 5.3.0. Videos only; Vault and hidden folders are never counted, and everything stays on the phone.
 
 ## 7.0.0 — 27 Dec 2026 (versionCode 110)

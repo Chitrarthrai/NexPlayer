@@ -39,6 +39,10 @@ public class OpenWithActivity extends Activity {
     }
 
     private void route(Intent in) {
+        if (ProfileLock.on()) {
+            Toast.makeText(this, R.string.profile_blocked, Toast.LENGTH_SHORT).show();
+            return;
+        }
         try {
             if (in == null || !Intent.ACTION_VIEW.equals(in.getAction())
                     || in.getData() == null) {

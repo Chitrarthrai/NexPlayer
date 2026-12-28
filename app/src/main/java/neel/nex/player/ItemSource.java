@@ -37,6 +37,9 @@ final class ItemSource {
         // or label them (privacy, metadata, duplicates). Share and
         // server lists are host navigation, not folder content.
         if (!showingShares && mode != BrowserActivity.MODE_MODULE) all = applyModules(all);
+        // 7.1: a running profile sees only what its rules allow. Last, so
+        // no module can add anything back.
+        all = ProfileLock.filter(all);
         // 4.1 Phase 4: the Copy/Move picker lists folders only
         // (design §4.13) — a file can't be a destination.
         if (!pickMode) return all;

@@ -38,7 +38,7 @@ public class HomeActivity extends HomeContinueChunk {
         ModuleAppEvents.appStarted(this);
         setContentView(R.layout.activity_home);
         AppIcons.showCurrentRound(findViewById(R.id.headerLogo));
-        UpdatesMovedNote.maybeShow(this);
+        if (!ProfileLock.on()) UpdatesMovedNote.maybeShow(this);
         prefs = new Prefs(this);
         history = new HistoryStore(this);
         thumbs = new ThumbnailLoader(this);
@@ -55,6 +55,7 @@ public class HomeActivity extends HomeContinueChunk {
         setTile(R.id.btnAddServer, R.drawable.ic_add, R.string.browse_add_server,
                 getString(R.string.browse_add_server_sub));
 
+        ProfileUi.applyHome(this);
         findViewById(R.id.btnInternal).setOnClickListener(v -> openInternal());
         findViewById(R.id.btnLocal).setOnClickListener(v -> openLocal());
         findViewById(R.id.btnUsb).setOnClickListener(v -> openUsb());

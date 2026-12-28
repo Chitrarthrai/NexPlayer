@@ -506,8 +506,9 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                         // entry; remember the genuine end in memory
                         // only, so Up next still offers from the
                         // folder listing.
-                        if (!repeatOne && prefs != null && prefs.hiddenFoldersPrivate()
-                                && HiddenPaths.isHidden(historyKey)) {
+                        if (!repeatOne && (ProfileLock.on()
+                                || prefs != null && prefs.hiddenFoldersPrivate()
+                                && HiddenPaths.isHidden(historyKey))) {
                             PlaybackLauncher.endedPrivateUri = historyKey;
                         }
                         if (repeatOne && player != null && !backgrounded && !backgroundPaused) {

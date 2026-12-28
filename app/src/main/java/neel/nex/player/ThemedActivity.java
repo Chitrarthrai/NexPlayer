@@ -25,6 +25,7 @@ public abstract class ThemedActivity extends AppCompatActivity {
         createdThemeVersion = ThemeEngine.version(this);
         Themes.applyTo(this, createdTheme);
         super.onCreate(savedInstanceState);
+        closeIfProfileBlocks();
         // Fixed4: rotation jump-cut on EVERY window, not only the
         // player's. The exit slice was this (browser) window
         // rotating back to portrait with the default crossfade
@@ -35,6 +36,21 @@ public abstract class ThemedActivity extends AppCompatActivity {
                     WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
             getWindow().setAttributes(lp);
         } catch (Exception ignored) {}
+    }
+
+    /** 7.1: a running profile closes every screen it doesn't allow,
+     *  here for the whole app. Checked again on start: an old screen can
+     *  sit in another app's task. */
+    private void closeIfProfileBlocks() {
+        if (isFinishing() || !ProfileLock.blocks(this)) return;
+        android.widget.Toast.makeText(this, R.string.profile_blocked,
+                android.widget.Toast.LENGTH_SHORT).show();
+        finish();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        closeIfProfileBlocks();
     }
 
     private View playerVeil;

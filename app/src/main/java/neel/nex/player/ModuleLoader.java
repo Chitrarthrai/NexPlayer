@@ -186,6 +186,10 @@ public final class ModuleLoader {
         // 5.1: its attention dot goes with it.
         ModuleAttention.clear(c, loaded.manifest.id);
         PlayerEventHub.DEFAULT.register(loaded.manifest.id, null, null);
+        // 7.1: the profiles and their PIN go with the Privacy module.
+        if (c != null && loaded.manifest.permissions.contains(ProfileLock.PERMISSION)
+                && isOfficial(loaded.fingerprint))
+            ProfileLock.wipe(c);
         // 5.3: its LAN searches stop with it.
         LanMedia.stopAll(loaded.manifest.id);
         // Its media-details read thread goes with it too.

@@ -76,7 +76,7 @@ final class VideoIndex {
         sortNewestFirst(found);
         List<MediaItem> out = new ArrayList<>(found.size());
         for (Entry e : found) out.add(e.item);
-        return out;
+        return ProfileLock.filter(out);
     }
 
     static int count(Context ctx) {

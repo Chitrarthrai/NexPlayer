@@ -122,6 +122,11 @@ final class HomeModuleSlots {
      *  broken glyph). */
     static void refresh(Activity activity, ImageButton button) {
         if (button == null) return;
+        // 7.1: while a profile runs this spot is its lock.
+        if (ProfileLock.on()) {
+            ProfileUi.bindLock(activity, button);
+            return;
+        }
         Pick pick = pick(entries(activity),
                 (moduleId, featureId) -> ModuleFeatureStore
                         .enabled(activity, moduleId, featureId));

@@ -17,6 +17,8 @@ final class ModulePermissions {
             case "lan-server": return "Share files from this phone on your Wi-Fi";
             case "network-state": return "See your Wi-Fi network details";
             case "smb-login": return "Read your saved server passwords (official modules only)";
+            case "profile-lock": return "Lock NexPlayer to a profile, with a PIN (official modules only)";
+            case "app-backup": return "Back up and restore your settings, history and saved server logins (official modules only)";
             case "cast": return "Find TVs on your Wi-Fi and play videos on them";
             case "home-actions": return "Add a button on Home";
             case "item-menu": return "Add actions to a file's menu";

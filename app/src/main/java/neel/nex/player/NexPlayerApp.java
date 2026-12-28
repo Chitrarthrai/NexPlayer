@@ -8,6 +8,8 @@ import java.io.File;
 public class NexPlayerApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        // 7.1: before any screen, so a running profile holds from the start.
+        ProfileLock.init(this);
         // 5.4.14 crash evidence: persist Java stack to the
         // cast stage log (native crashes still leave the
         // last stage marker + cast-vlc.log tail).
