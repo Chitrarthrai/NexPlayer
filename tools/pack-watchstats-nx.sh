@@ -54,7 +54,6 @@ cat > "$P/manifest.json" << 'JSON'
   "entry": "neel.nex.player.modules.watchstats.WatchStatsModule",
   "author": "NexPlayer",
   "description": "See how much you watch: hours per day, top shows and streaks. Counts videos from now on; music, Vault and hidden folders are never counted. Everything stays on this phone.",
-  "accent": "#2E9E6B",
   "permissions": ["player-events"]
 }
 JSON

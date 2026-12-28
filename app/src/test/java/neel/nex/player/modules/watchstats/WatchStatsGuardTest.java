@@ -77,7 +77,9 @@ public class WatchStatsGuardTest {
         assertTrue(s.contains("watch-stats-1.0.0.nx"));
         assertTrue(s.contains("vault-signing-private.pem"));
         String art = read(file("modules-src/watchstats/make_art.py"));
-        assertTrue(art.contains("icon.png") && art.contains("banner.png"));
+        // 7.0 style: a white mask the host tints; no accent, no banner.
+        assertTrue(art.contains("icon.png") && !art.contains("banner.png"));
+        assertFalse(s.contains("\"accent\""));
     }
 
     @Test public void deletingDoesNotClaimFilesWereRestored() throws Exception {
