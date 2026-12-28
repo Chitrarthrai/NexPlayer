@@ -27,4 +27,16 @@ public class ThumbnailFailCacheTest {
         ThumbnailLoader.noteLoadSuccess(key);
         assertFalse(ThumbnailLoader.recentlyFailed(key, 2_000_001L));
     }
+
+    @Test public void networkDiskFrameAgeBound() {
+        long now = 30L * 24 * 60 * 60_000L;
+        // Local frames: mtime is in the key, no age bound.
+        assertTrue(ThumbnailLoader.diskCacheUsable(false, 1L, now));
+        // Network frames: fresh within a week, then regenerated
+        // (a same-size replaced file must not inherit forever).
+        assertTrue(ThumbnailLoader.diskCacheUsable(true, now - 60_000L, now));
+        assertFalse(ThumbnailLoader.diskCacheUsable(
+                true, now - 8L * 24 * 60 * 60_000L, now));
+        assertFalse(ThumbnailLoader.diskCacheUsable(true, 0L, now));
+    }
 }

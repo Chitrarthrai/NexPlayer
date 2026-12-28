@@ -42,6 +42,17 @@ public class SharedLibVlcTest {
         assertFalse(SharedLibVlc.stampMatches("unknown", "unknown"));
     }
 
+    @Test public void stampOnlyOnEndedClipAndChangedCache() {
+        assertTrue(SharedLibVlc.shouldStamp(true, "", "3|100|5"));
+        assertTrue(SharedLibVlc.shouldStamp(true, "3|100|5", "4|200|9"));
+        // Failed clip, unchanged stale cache, or no cache after:
+        // never stamped, so the next launch retries.
+        assertFalse(SharedLibVlc.shouldStamp(false, "", "3|100|5"));
+        assertFalse(SharedLibVlc.shouldStamp(true, "3|100|5", "3|100|5"));
+        assertFalse(SharedLibVlc.shouldStamp(true, "", ""));
+        assertFalse(SharedLibVlc.shouldStamp(true, "", null));
+    }
+
     @Test public void prewarmStampAndFreezeGuardWiring() throws Exception {
         String src = read("SharedLibVlc.java");
         // Skip the clip only when cache AND this version's
@@ -52,8 +63,8 @@ public class SharedLibVlcTest {
         assertTrue(src.contains("boolean stamped = fontStampCurrent(app);"));
         assertTrue(src.contains("if (cache && stamped) return;"));
         assertTrue(src.contains("\"font-prewarm-stamp\""));
-        assertTrue(src.contains(
-                "if (fontCachePresent(app)) writeFontStamp(app);"));
+        assertTrue(src.contains("shouldStamp(clipEnded, cacheBefore,"));
+        assertTrue(src.contains("boolean clipEnded = playTinyClip(app, lib);"));
         assertTrue(src.contains(
                 "\"unknown\".equals(appVersion(app))"));
         // Prewarm stays at background priority (deliberate:

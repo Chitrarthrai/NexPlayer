@@ -136,4 +136,18 @@ public class ServerMemoryTest {
         assertEquals("Laptop", m.nameFor("upnp://192.168.1.41:2869/a?ObjectID=64"));
         assertEquals(null, m.nameFor("upnp://10.0.0.9/x"));
     }
+
+    @Test public void rememberedServersCappedOldestEvicted() {
+        ServerMemory m = new ServerMemory();
+        for (int i = 0; i < ServerMemory.MAX_SERVERS + 10; i++) {
+            m.found("id" + i, "Server" + i,
+                    "upnp://10.0." + i + ".1:2869/a", i);
+        }
+        java.util.List<NetworkRow> rows = m.rows(0);
+        assertEquals(ServerMemory.MAX_SERVERS, rows.size());
+        // The ten oldest are gone, the newest stays.
+        assertEquals(null, m.nameFor("upnp://10.0.0.1:2869/a"));
+        assertTrue(m.nameFor("upnp://10.0."
+                + (ServerMemory.MAX_SERVERS + 9) + ".1:2869/a") != null);
+    }
 }

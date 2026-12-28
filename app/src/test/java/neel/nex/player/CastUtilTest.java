@@ -84,4 +84,47 @@ public class CastUtilTest {
         assertEquals("1:01:01", CastUtil.time(3661000));
         assertEquals("0:00", CastUtil.time(-5));
     }
+
+    @Test public void deviceIdentityHygiene() {
+        // LAN-controlled names: capped, single-line, no id
+        // separator / duplicate-suffix characters.
+        assertEquals("Living Room",
+                CastUtil.sanitiseDeviceName("Living Room"));
+        assertEquals("TV",
+                CastUtil.sanitiseDeviceName("\n\u202e"));
+        assertEquals("TV", CastUtil.sanitiseDeviceName(null));
+        String evil = CastUtil.sanitiseDeviceName(
+                "Real TV|chromecast#2\nFake");
+        assertFalse(evil.contains("|"));
+        assertFalse(evil.contains("#"));
+        assertFalse(evil.contains("\n"));
+        StringBuilder n = new StringBuilder();
+        for (int i = 0; i < 300; i++) n.append('n');
+        assertEquals(64,
+                CastUtil.sanitiseDeviceName(n.toString())
+                        .length());
+        assertEquals("Living Room|chromecast",
+                CastUtil.rendererId("Living Room",
+                        "chromecast"));
+        // Duplicates surface with suffixed ids, never merge.
+        java.util.Set<String> taken =
+                new java.util.HashSet<>();
+        String first = CastUtil.allocateRendererId(
+                "TV|chromecast", taken);
+        taken.add(first);
+        String second = CastUtil.allocateRendererId(
+                "TV|chromecast", taken);
+        taken.add(second);
+        assertEquals("TV|chromecast", first);
+        assertEquals("TV|chromecast#2", second);
+        assertEquals("TV|chromecast#3",
+                CastUtil.allocateRendererId(
+                        "TV|chromecast", taken));
+        // Title cap shared by every surface.
+        assertEquals(200,
+                CastUtil.cleanTitle(n.toString()).length());
+        assertEquals("a b", CastUtil.cleanTitle("a\nb"));
+        assertTrue(CastUtil.hasControl("a\nb"));
+        assertFalse(CastUtil.hasControl("plain title"));
+    }
 }

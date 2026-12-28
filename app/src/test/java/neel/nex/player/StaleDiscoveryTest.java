@@ -39,15 +39,56 @@ public class StaleDiscoveryTest {
     @Test public void savedAlreadyLiveNotDuplicated() {
         List<SmbClient.SmbServer> live = Arrays.asList(
                 new SmbClient.SmbServer("NAS", "192.168.1.9"));
+        // Same ADDRESS (any spelling) dedupes; a saved host that
+        // only matches the live row's NAME does not — the name
+        // is attacker-controlled, so both rows must show and
+        // the saved row keeps its login.
         List<SmbClient.SmbServer> out = SmbClient.mergeLiveAndSaved(
-                live, new HashSet<>(Arrays.asList("192.168.1.9", "nas", "")));
+                live, new HashSet<>(Arrays.asList("192.168.1.9", "")));
         assertEquals(1, out.size());
+        List<SmbClient.SmbServer> spoof = SmbClient.mergeLiveAndSaved(
+                Arrays.asList(new SmbClient.SmbServer("NAS", "192.168.1.66")),
+                new HashSet<>(Arrays.asList("nas")));
+        assertEquals(2, spoof.size());
+        assertEquals("192.168.1.66", spoof.get(0).address);
+        assertEquals("nas", spoof.get(1).address);
+    }
+
+    @Test public void liveDuplicatesDedupedByAddress() {
+        List<SmbClient.SmbServer> out = SmbClient.mergeLiveAndSaved(
+                Arrays.asList(
+                        new SmbClient.SmbServer("NAS", "192.168.1.9"),
+                        new SmbClient.SmbServer("OTHER", "192.168.1.9:445"),
+                        new SmbClient.SmbServer("PC", "192.168.1.10")),
+                new HashSet<>(Arrays.asList("NAS", "nas:445")));
+        // Live dup dropped; saved NAS/nas:445 collapse to one
+        // saved row (name match never suppresses it).
+        assertEquals(3, out.size());
+    }
+
+    @Test public void scanCompletenessRule() {
+        assertTrue(SmbClient.scanComplete("192.168.1.", "192.168.1.", true));
+        // Timed-out sweep, network change, or no subnet: absence
+        // is not proven, nothing may be pruned.
+        assertFalse(SmbClient.scanComplete("192.168.1.", "192.168.1.", false));
+        assertFalse(SmbClient.scanComplete("192.168.1.", "10.0.0.", true));
+        assertFalse(SmbClient.scanComplete(null, null, true));
+        assertFalse(SmbClient.scanComplete("192.168.1.", null, true));
+    }
+
+    @Test public void cachedServersFreshness() {
+        long now = 100L * 24 * 60 * 60_000L;
+        assertTrue(SmbClient.cachedServersFresh(0, now)); // unstamped legacy
+        assertTrue(SmbClient.cachedServersFresh(now - 60_000L, now));
+        assertFalse(SmbClient.cachedServersFresh(
+                now - 31L * 24 * 60 * 60_000L, now));
     }
 
     @Test public void scanCachesLiveOnlyWhenAuthoritative() throws Exception {
         String src = read(
                 "src/main/java/neel/nex/player/SmbSetupListChunk.java");
-        assertTrue(src.contains("hasScanSubnet"));
+        assertTrue(src.contains("scanServersResult"));
+        assertTrue(src.contains("result.complete"));
         assertTrue(src.contains(
                 "cacheServers(selfSmbSetupActivity(), live)"));
         assertTrue(src.contains("mergeLiveAndSaved(live, saved)"));

@@ -77,6 +77,45 @@ public class SmbHostResolverTest {
         assertEquals("smb://LAPTOP/s/", SmbHostResolver.ensureForVlc("smb://LAPTOP/s/"));
     }
 
+    @Test public void leadingZeroAndTtlAndPurge() {
+        assertFalse(SmbHostResolver.isPrivateV4("010.0.0.1"));
+        assertFalse(SmbHostResolver.isPrivateV4("192.168.001.1"));
+        long now = 1_000_000L;
+        assertTrue(SmbHostResolver.isFresh(now, now + 1_000L, 60_000L));
+        assertFalse(SmbHostResolver.isFresh(now, now + 61_000L, 60_000L));
+        assertFalse(SmbHostResolver.isFresh(0, now, 60_000L));
+        // Forget purge drops the answer by name and by address.
+        SmbHostResolver.remember("LAPTOP", "192.168.1.41");
+        SmbHostResolver.purge(new java.util.HashSet<>(
+                java.util.Arrays.asList("192.168.1.41")));
+        assertEquals("smb://LAPTOP/s/", SmbHostResolver.toVlc("smb://LAPTOP/s/"));
+    }
+
+    @Test public void subItemHostValidator() {
+        SmbHostResolver.remember("LAPTOP", "192.168.1.41");
+        // Same host, and proven name/IP alias both ways.
+        assertTrue(VlcSmb.subItemAllowed(
+                "smb://192.168.1.41/share/", "smb://192.168.1.41/share/a.mkv"));
+        assertTrue(VlcSmb.subItemAllowed(
+                "smb://LAPTOP/share/", "smb://192.168.1.41/share/a.mkv"));
+        assertTrue(VlcSmb.subItemAllowed(
+                "smb://192.168.1.41/share/", "smb://LAPTOP/share/a.mkv"));
+        // Cross-host redirect, other scheme, userinfo, and
+        // leading-zero spelling are all dropped.
+        assertFalse(VlcSmb.subItemAllowed(
+                "smb://192.168.1.41/share/", "smb://192.168.1.99/share/a.mkv"));
+        assertFalse(VlcSmb.subItemAllowed(
+                "smb://192.168.1.41/share/", "http://192.168.1.41/a.mkv"));
+        assertFalse(VlcSmb.subItemAllowed(
+                "smb://192.168.1.41/share/", "file:///sdcard/a.mkv"));
+        assertFalse(VlcSmb.subItemAllowed(
+                "smb://192.168.1.41/share/", "smb://user@192.168.1.41/share/a.mkv"));
+        assertFalse(VlcSmb.subItemAllowed(
+                "smb://010.0.0.1/share/", "smb://010.0.0.1/share/a.mkv"));
+        assertFalse(VlcSmb.subItemAllowed(null, "smb://192.168.1.41/x"));
+        assertFalse(VlcSmb.subItemAllowed("smb://192.168.1.41/", null));
+    }
+
     @Test public void vlcCallSitesUseIt() throws Exception {
         assertTrue(NetworkRowsGuardTest.src("VlcSmbBrowseChunk.java").contains("SmbHostResolver.ensureForVlc("));
         assertTrue(NetworkRowsGuardTest.src("VlcSmb.java").contains("SmbHostResolver.ensureForVlc("));

@@ -23,7 +23,7 @@ public class UpdatesCoreTest {
         r.tag = tag;
         r.releaseUrl = "https://github.com/OverhaulxNeel/NexPlayer/releases/tag/" + tag;
         r.apkName = "NexPlayer-" + tag + ".apk";
-        r.apkUrl = "https://github.com/x.apk";
+        r.apkUrl = "https://github.com/OverhaulxNeel/NexPlayer/releases/download/v9/NexPlayer.apk";
         r.apkSize = 1234;
         return r;
     }
@@ -50,15 +50,21 @@ public class UpdatesCoreTest {
     }
 
     // --- new ---
-    @Test public void parsePicksHttpsApkAsset() {
+    /** B-10: only this repo's GitHub release-download asset URL is
+     *  taken; any other HTTPS host (or http) is ignored. */
+    @Test public void parsePicksPinnedApkAssetOnly() {
+        String pinned = "https://github.com/OverhaulxNeel/NexPlayer"
+                + "/releases/download/v5.2.0/b.apk";
         String both = "{\"tag_name\":\"v5.2.0\",\"html_url\":\"https://github.com/r\",\"body\":\"n\","
-                + "\"assets\":[{\"name\":\"a.apk\",\"browser_download_url\":\"http://e/a.apk\",\"size\":5},"
-                + "{\"name\":\"b.apk\",\"browser_download_url\":\"https://e/b.apk\",\"size\":7}]}";
+                + "\"assets\":[{\"name\":\"a.apk\",\"browser_download_url\":\"https://e/a.apk\",\"size\":5},"
+                + "{\"name\":\"b.apk\",\"browser_download_url\":\"" + pinned + "\",\"size\":7}]}";
         UpdateCheck.Result r = UpdateCheck.parse(both);
         assertTrue(r.ok);
         assertEquals("v5.2.0", r.tag);
-        assertEquals("https://e/b.apk", r.apkUrl);
+        assertEquals(pinned, r.apkUrl);
         assertEquals(7, r.apkSize);
+        // html_url outside this repo falls back to the releases page.
+        assertEquals(UpdateCheck.RELEASES_PAGE, r.releaseUrl);
         String httpOnly = "{\"tag_name\":\"v5.2.0\",\"assets\":[{\"name\":\"a.apk\","
                 + "\"browser_download_url\":\"http://e/a.apk\",\"size\":5}]}";
         UpdateCheck.Result h = UpdateCheck.parse(httpOnly);
@@ -103,6 +109,29 @@ public class UpdatesCoreTest {
         Boolean out = DailyCheck.run(s, "2026-12-18", "5.1.0", v -> result(false, null));
         assertNull(out);
         assertEquals("2026-12-17", s.checkDay());
+    }
+
+    @Test public void assetUrlPin() {
+        assertTrue(UpdateCheck.assetUrlAllowed(
+                "https://github.com/OverhaulxNeel/NexPlayer/releases/download/v1/a.apk"));
+        assertFalse(UpdateCheck.assetUrlAllowed("https://e/a.apk"));
+        assertFalse(UpdateCheck.assetUrlAllowed(
+                "https://github.com/Other/NexPlayer/releases/download/v1/a.apk"));
+        assertFalse(UpdateCheck.assetUrlAllowed(
+                "https://github.com.evil.example/OverhaulxNeel/NexPlayer/releases/download/v1/a.apk"));
+        assertFalse(UpdateCheck.assetUrlAllowed(
+                "https://user@github.com/OverhaulxNeel/NexPlayer/releases/download/v1/a.apk"));
+        assertFalse(UpdateCheck.assetUrlAllowed(
+                "https://github.com:8443/OverhaulxNeel/NexPlayer/releases/download/v1/a.apk"));
+        assertFalse(UpdateCheck.assetUrlAllowed(
+                "http://github.com/OverhaulxNeel/NexPlayer/releases/download/v1/a.apk"));
+        assertFalse(UpdateCheck.assetUrlAllowed(null));
+        // Stored-state re-pin: a tampered prefs URL reads back empty.
+        UpdateState s = new UpdateState(new MapStore());
+        UpdateCheck.Result bad = result(true, "v9");
+        bad.apkUrl = "https://e/a.apk";
+        s.saveRelease(bad);
+        assertEquals("", s.apkUrl());
     }
 
     @Test public void hopRefusesHttp() {

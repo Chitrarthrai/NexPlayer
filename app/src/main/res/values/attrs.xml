@@ -21,4 +21,6 @@
     <attr name="nexRedSoft" format="color"/>
     <attr name="nexMuted" format="color"/>
     <attr name="nexOff" format="color"/>
+    <!-- Remote control glyph ink: low contrast, per theme. -->
+    <attr name="nexRemoteInk" format="color"/>
 </resources>

@@ -57,7 +57,10 @@ public class SmbServerGuardTest {
                 + "/NexModule.java");
         assertFalse(nex.contains("startModuleService"));
         String bridge = read("src/main/java/neel/nex/player/HostBridge.java");
-        assertTrue(bridge.contains("public HostBridge(String moduleId)"));
+        // Constructors are package-private: a module must not
+        // construct its own (official) bridge.
+        assertFalse(bridge.contains("public HostBridge("));
+        assertTrue(bridge.contains("HostBridge(String moduleId)"));
         assertTrue(bridge.contains("EXTRA_PICK_LOCAL_ONLY"));
         String loader = read("src/main/java/neel/nex/player/ModuleLoader.java");
         // Per-module bridge bound to the id (5.1 also passes the
@@ -111,7 +114,7 @@ public class SmbServerGuardTest {
 
     @Test public void packScriptAndArtwork() throws Exception {
         String pack = read("../tools/pack-smbserver-nx.sh");
-        assertTrue(pack.contains("smb-server-1.0.1.nx"));
+        assertTrue(pack.contains("smb-server-1.0.2.nx"));
         assertTrue(pack.contains("\"contract\": 1"));
         assertTrue(pack.contains("modules-src/smbserver/assets/icon.png"));
         assertTrue(pack.contains("modules-src/smbserver/assets/banner.png"));

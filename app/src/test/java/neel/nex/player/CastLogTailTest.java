@@ -39,7 +39,7 @@ public class CastLogTailTest {
         assertFalse(tail.contains("a@b.c"));
         assertFalse(tail.contains("hunter2"));
         assertTrue(tail.contains("192.168.1.1"));
-        assertTrue(tail.contains("***@"));
+        assertTrue(tail.contains("[redacted]@"));
     }
 
     @Test public void capsLinesAndCharsKeepingTheEnd() {

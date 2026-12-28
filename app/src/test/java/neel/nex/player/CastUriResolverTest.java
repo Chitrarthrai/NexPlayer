@@ -131,10 +131,15 @@ public class CastUriResolverTest {
                 CastUriResolver.documentPath(
                         "com.android.externalstorage.documents",
                         "1234-ABCD:Movies/a.mp4"));
-        assertEquals("/storage/emulated/0/Download/a.mp4",
-                CastUriResolver.documentPath(
-                        "com.android.providers.downloads.documents",
-                        "raw:/storage/emulated/0/Download/a.mp4"));
+        // VAPT H3: downloads raw: ids (arbitrary absolute
+        // path) are refused — cache copy of the grant casts.
+        assertNull(CastUriResolver.documentPath(
+                "com.android.providers.downloads.documents",
+                "raw:/storage/emulated/0/Download/a.mp4"));
+        assertNull(CastUriResolver.documentPath(
+                "com.android.providers.downloads.documents",
+                "raw:/data/user/0/neel.nex.player.test/"
+                        + "shared_prefs/p.xml"));
         // Ids without a path: DATA query / cache copy decide.
         assertNull(CastUriResolver.documentPath(
                 "com.android.providers.media.documents",
@@ -193,5 +198,154 @@ public class CastUriResolverTest {
                 real.getName()).close();
         assertTrue(real.exists());
         real.delete();
+    }
+
+    @Test public void documentPathEscapesRefused() {
+        String ext = "com.android.externalstorage.documents";
+        // ../ out of the volume root: refused.
+        assertNull(CastUriResolver.documentPath(ext,
+                "primary:../../data/user/0/x/shared_prefs/p.xml"));
+        assertNull(CastUriResolver.documentPath(ext,
+                "primary:Movies/../../etc/passwd"));
+        assertNull(CastUriResolver.documentPath(ext,
+                "1234-ABCD:../emulated/0/secret"));
+        // Volume tricks: refused.
+        assertNull(CastUriResolver.documentPath(ext,
+                "..:Movies/a.mp4"));
+        assertNull(CastUriResolver.documentPath(ext,
+                "a/b:Movies/a.mp4"));
+        assertNull(CastUriResolver.documentPath(ext,
+                "primary:"));
+        // .. that stays inside the volume normalises.
+        assertEquals("/storage/emulated/0/Download/a.mp4",
+                CastUriResolver.documentPath(ext,
+                        "primary:Movies/../Download/a.mp4"));
+    }
+
+    @Test public void canonicalConfinementAndDataValidation()
+            throws Exception {
+        java.io.File root = java.nio.file.Files
+                .createTempDirectory("cast-root").toFile();
+        java.io.File inside = new java.io.File(root, "m.mp4");
+        assertTrue(inside.createNewFile());
+        java.util.List<String> roots =
+                java.util.Collections.singletonList(
+                        root.getCanonicalPath());
+        assertEquals(inside.getCanonicalPath(),
+                CastUriResolver.canonicalConfined(
+                        inside.getAbsolutePath(), roots));
+        assertEquals(inside.getCanonicalPath(),
+                CastUriResolver.validatedDataPath(
+                        inside.getAbsolutePath(), roots));
+        // Provider DATA pointing at app-private / outside:
+        assertNull(CastUriResolver.validatedDataPath(
+                "/data/user/0/neel.nex.player.test/"
+                        + "shared_prefs/p.xml", roots));
+        assertNull(CastUriResolver.validatedDataPath(
+                root.getAbsolutePath() + "/../outside.mp4",
+                roots));
+        assertNull(CastUriResolver.validatedDataPath(
+                "relative/path.mp4", roots));
+        assertNull(CastUriResolver.validatedDataPath(
+                null, roots));
+        // Symlink inside the root pointing out: refused.
+        java.io.File outside = java.io.File.createTempFile(
+                "cast-outside", ".mp4");
+        java.io.File link = new java.io.File(root, "link.mp4");
+        try {
+            java.nio.file.Files.createSymbolicLink(
+                    link.toPath(), outside.toPath());
+            assertNull(CastUriResolver.canonicalConfined(
+                    link.getAbsolutePath(), roots));
+        } catch (Exception unsupported) {
+            // Host without symlinks: lexical cases above
+            // still cover the escape shapes.
+        }
+        inside.delete(); link.delete(); outside.delete();
+        root.delete();
+    }
+
+    @Test public void castUriGrammar() {
+        for (String ok : new String[]{
+                "/storage/emulated/0/Movies/a b.mkv",
+                "/storage/1234-ABCD/a.mkv",
+                "/sdcard/Movies/a.mkv",
+                "file:///storage/emulated/0/a.mkv",
+                "file://localhost/storage/emulated/0/a.mkv",
+                "/data/user/0/neel.nex.player.test/cache/a.mkv",
+                "content://media/external/video/1",
+                "content://com.android.externalstorage"
+                        + ".documents/document/"
+                        + "primary%3AMovies%2Fa.mkv",
+                "smb://192.168.1.1/share/a.mkv",
+                "smb://user:pass@router_name/share/a.mkv",
+                "smb://[fe80::1]/share/a.mkv",
+                "http://192.168.1.2:8200/MediaItems/1.mp4",
+                "https://example.com/live.m3u8?token=x",
+                "ftp://host/movie.mp4"}) {
+            assertTrue(ok, CastUriResolver.isValidCastUri(ok));
+        }
+        for (String bad : new String[]{
+                null, "", "javascript:alert(1)",
+                "/data/user/0/neel.nex.player.test/"
+                        + "shared_prefs/p.xml",
+                "/data/user/0/other.app/cache/a.mkv"
+                        .replace("other.app/cache",
+                                "other.app/files"),
+                "/system/build.prop",
+                "/storage/emulated/0/../../data/x",
+                "//server/share/a.mkv",
+                "file:///data/user/0/x/files/vault.bin",
+                "file://evilhost/storage/a.mkv",
+                "content:///no-authority",
+                "content://user@host/path",
+                "smb://host/share",          // no file
+                "smb://host//a.mkv",         // empty segment
+                "smb://host/share/../secret",
+                "smb://host/share/%2e%2e/secret",
+                "smb://@host/share/a.mkv",   // empty userinfo
+                "smb://host:0/share/a.mkv",
+                "smb://host:99999/share/a.mkv",
+                "http://999.1.1.1/a.mp4",    // bad IPv4
+                "http://2130706433/a.mp4",   // inet alias
+                "http://0x7f000001/a.mp4",   // hex alias
+                "http://ho st/a.mp4",
+                "http://host",               // no media path
+                "http://host/a.mp4\n:smb-pwd=x",
+                "rtsp://host/a.mp4"}) {
+            assertFalse(String.valueOf(bad),
+                    CastUriResolver.isValidCastUri(bad));
+        }
+    }
+
+    @Test public void subtitleSlaveGate() {
+        String smb = "smb://192.168.1.1/share/movie.mkv";
+        assertTrue(CastUriResolver.isValidSubtitleUri(
+                "smb://192.168.1.1/share/movie.vtt", smb));
+        assertTrue(CastUriResolver.isValidSubtitleUri(
+                "smb://user:pass@192.168.1.1:445/share/m.srt",
+                smb));
+        // Cross-host / cross-scheme slave: refused (would
+        // point libVLC credentials at another server).
+        assertFalse(CastUriResolver.isValidSubtitleUri(
+                "smb://attacker/share/movie.vtt", smb));
+        assertFalse(CastUriResolver.isValidSubtitleUri(
+                "http://192.168.1.1/share/movie.vtt", smb));
+        assertFalse(CastUriResolver.isValidSubtitleUri(
+                "smb://192.168.1.1:8445/share/movie.vtt", smb));
+        // Wrong extension: refused even same-host.
+        assertFalse(CastUriResolver.isValidSubtitleUri(
+                "smb://192.168.1.1/share/movie.mkv", smb));
+        assertFalse(CastUriResolver.isValidSubtitleUri(
+                "smb://192.168.1.1/share/movie.vtt.exe", smb));
+        // Local + content sidecars: confinement decides.
+        assertTrue(CastUriResolver.isValidSubtitleUri(
+                "/storage/emulated/0/Movies/movie.vtt", smb));
+        assertTrue(CastUriResolver.isValidSubtitleUri(
+                "content://media/external/file/2", smb));
+        assertFalse(CastUriResolver.isValidSubtitleUri(
+                "/data/user/0/x/shared_prefs/p.vtt", smb));
+        assertFalse(CastUriResolver.isValidSubtitleUri(
+                "javascript:alert(1)", smb));
     }
 }

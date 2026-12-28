@@ -89,4 +89,20 @@ public class ModuleFeaturesTest {
         assertFalse(ModuleFeatures.isEnabled(copy, pc, "volume"));
         assertTrue(ModuleFeatures.isEnabled(copy, pc, "lock"));
     }
+
+    @Test public void newFeaturesOnUpdateStartOff() {
+        // M13: user had brightness on; update adds a default-on
+        // feature — it must start off, old choices kept.
+        ModuleFeatures.setEnabled(store, pc, "brightness", true);
+        NxPackage.Manifest updated = manifest("neel.nex.playercontrols");
+        updated.features.add(new NxPackage.Feature(
+                "teleport", "Teleport", true));
+        ModuleFeatures.seedNewFeaturesOff(store, pc, updated);
+        assertFalse(ModuleFeatures.isEnabled(store, updated, "teleport"));
+        assertTrue(ModuleFeatures.isEnabled(store, updated, "brightness"));
+        // Fresh install (no old manifest) keeps declared defaults.
+        MapStore fresh = new MapStore();
+        ModuleFeatures.seedNewFeaturesOff(fresh, null, updated);
+        assertTrue(ModuleFeatures.isEnabled(fresh, updated, "teleport"));
+    }
 }

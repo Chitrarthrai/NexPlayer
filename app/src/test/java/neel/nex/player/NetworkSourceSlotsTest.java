@@ -160,7 +160,7 @@ public class NetworkSourceSlotsTest {
 
     private static neel.nex.player.modules.host.ModuleHost.LanEntry entry(String name, String kind) {
         return new neel.nex.player.modules.host.ModuleHost.LanEntry(name,
-                "http://192.168.1.41:10243/" + name, kind, 0, 1234);
+                "http://192.168.1.41:10243/" + name.replace(" ", "%20"), kind, 0, 1234);
     }
 
     @Test public void listBlockingMapsEntries() {

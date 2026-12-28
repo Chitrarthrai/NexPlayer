@@ -19,6 +19,7 @@
     <color name="nex_red_light">#FDECEA</color>
     <color name="nex_muted">#E2E9F3</color>
     <color name="nex_off">#8A8D91</color>
+    <color name="nex_remote_ink">#7A7D82</color>
 
     <!-- Fixed in every theme (design §1 "Fixed colours"). -->
     <color name="nex_red">#D32F2F</color>
@@ -86,6 +87,7 @@
          control-normal (unchecked controls), so sage is visibly
          present as the secondary colour, not only inside blends. -->
     <color name="dimm_off">#A3A88B</color>
+    <color name="dimm_remote_ink">#8A7663</color>
 
     <!-- Player palette (always dark; accents follow the theme). -->
     <color name="player_muted">#AAAAAA</color>

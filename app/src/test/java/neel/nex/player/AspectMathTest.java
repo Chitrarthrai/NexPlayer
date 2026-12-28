@@ -42,6 +42,17 @@ public class AspectMathTest {
         assertTrue(fit[0] < s169[0] && s169[0] < fill[0]);
     }
 
+    @Test public void nanAndInfiniteGiveZeroSize() {
+        float[] nan = AspectMath.pictureSize(SW, SH, Float.NaN,
+                AspectMath.MODE_FIT);
+        assertEquals(0f, nan[0], 0f);
+        assertEquals(0f, nan[1], 0f);
+        float[] inf = AspectMath.pictureSize(Float.POSITIVE_INFINITY, SH,
+                2.39f, AspectMath.MODE_FILL);
+        assertEquals(0f, inf[0], 0f);
+        assertEquals(0f, inf[1], 0f);
+    }
+
     @Test public void savedLogNameHasDateTimeStamp() {
         java.util.Calendar c = java.util.Calendar.getInstance();
         c.set(2026, java.util.Calendar.DECEMBER, 13, 1, 2, 3);

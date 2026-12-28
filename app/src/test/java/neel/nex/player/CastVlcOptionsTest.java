@@ -10,12 +10,13 @@ import java.util.List;
 
 /** 5.4.9 cast options: VLC libOptions parity minus the
  *  divergences that caused sout err9 (forced HW/aout,
- *  caching floors), plus always-on cast file logging. */
+ *  caching floors), plus verbose-gated cast file logging (D3). */
 public class CastVlcOptionsTest {
     private CastVlcOptions.Params params() {
         CastVlcOptions.Params p = new CastVlcOptions.Params();
         p.keystoreFile = "/data/app/keystore/file";
         p.logFile = "/data/app/cache/cast-vlc.log";
+        p.verboseLogs = true;
         p.audiotrackSessionId = 4242;
         return p;
     }
@@ -72,7 +73,16 @@ public class CastVlcOptionsTest {
         assertEquals("file_crypt,none", o.get(ks + 1));
         assertEquals("--keystore-file", o.get(ks + 2));
         assertEquals("/data/app/keystore/file", o.get(ks + 3));
-        // Always-on file logging to the cast-only file,
+        // M9/D3: params() is verbose-on; switch off first —
+        // no file logging while verbose is off.
+        CastVlcOptions.Params off = params();
+        off.verboseLogs = false;
+        assertFalse(CastVlcOptions.libOptions(off)
+                .contains("--file-logging"));
+        CastVlcOptions.Params verbose = params();
+        verbose.verboseLogs = true;
+        o = CastVlcOptions.libOptions(verbose);
+        // Verbose file logging to the cast-only file,
         // PlayerEngineChunk pattern at log-verbose 2.
         assertTrue(o.contains("--verbose=-1"));
         assertTrue(o.contains("--file-logging"));
@@ -82,6 +92,17 @@ public class CastVlcOptionsTest {
                 "--logfile=/data/app/cache/cast-vlc.log"));
         assertFalse(o.contains("-v"));
         assertFalse(o.contains("-vv"));
+    }
+
+    @Test public void noFileLoggingWhenVerboseOff() {
+        // D3: verbose off -> no file logger at all, even
+        // with a logfile path set.
+        CastVlcOptions.Params p = params();
+        p.verboseLogs = false;
+        List<String> o = CastVlcOptions.libOptions(p);
+        assertFalse(o.contains("--file-logging"));
+        for (String opt : o)
+            assertFalse(opt.startsWith("--logfile"));
     }
 
     @Test public void prefGatedOptions() {
@@ -133,5 +154,30 @@ public class CastVlcOptionsTest {
         assertEquals("", CastVlcOptions.metaTitleOption(null));
         assertEquals(":meta-title=a b",
                 CastVlcOptions.metaTitleOption("a\nb"));
+    }
+
+    @Test public void smbCredentialOptionsNewlineGate() {
+        List<String> ok = CastVlcOptions.smbCredentialOptions(
+                "user@example.com", "p@ss word", "WORKGROUP");
+        assertEquals(3, ok.size());
+        assertEquals(":smb-user=user@example.com", ok.get(0));
+        assertEquals(":smb-domain=WORKGROUP", ok.get(2));
+        assertEquals(2, CastVlcOptions.smbCredentialOptions(
+                "user", "pass", "").size());
+        // L13: newline/control anywhere drops the whole set.
+        assertTrue(CastVlcOptions.smbCredentialOptions(
+                "user\n:smb-pwd=x", "pass", "").isEmpty());
+        assertTrue(CastVlcOptions.smbCredentialOptions(
+                "user", "pass\r\n:sout=#x", "").isEmpty());
+        assertTrue(CastVlcOptions.smbCredentialOptions(
+                "user", "pass", "DOM\u0000AIN").isEmpty());
+        assertTrue(CastVlcOptions.smbCredentialOptions(
+                "", "pass", "").isEmpty());
+        // Title cap in meta-title too.
+        StringBuilder t = new StringBuilder();
+        for (int i = 0; i < 500; i++) t.append('t');
+        assertEquals(":meta-title=".length() + 200,
+                CastVlcOptions.metaTitleOption(t.toString())
+                        .length());
     }
 }

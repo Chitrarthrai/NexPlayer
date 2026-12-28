@@ -20,6 +20,7 @@
         <item name="nexRedSoft">@color/nex_red_light</item>
         <item name="nexMuted">@color/nex_muted</item>
         <item name="nexOff">@color/nex_off</item>
+        <item name="nexRemoteInk">@color/nex_remote_ink</item>
 
         <item name="colorPrimary">@color/nex_blue</item>
         <item name="colorPrimaryDark">@color/nex_bg</item>
@@ -96,6 +97,7 @@
         <item name="nexRedSoft">@color/dimm_red_soft</item>
         <item name="nexMuted">@color/dimm_muted</item>
         <item name="nexOff">@color/dimm_off</item>
+        <item name="nexRemoteInk">@color/dimm_remote_ink</item>
 
         <item name="colorPrimary">@color/dimm_accent</item>
         <item name="colorPrimaryDark">@color/dimm_bg</item>
@@ -272,6 +274,7 @@
         <item name="nexRedSoft">@color/nex_red_light</item>
         <item name="nexMuted">@color/nex_muted</item>
         <item name="nexOff">@color/nex_off</item>
+        <item name="nexRemoteInk">@color/nex_remote_ink</item>
         <item name="android:alertDialogTheme">@style/ThemeOverlay.NexPlayer.PlayerDialog</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.NexPlayer.PlayerDialog</item>
         <item name="colorPrimary">@color/black</item>
@@ -304,6 +307,7 @@
         <item name="nexRedSoft">@color/dimm_red_soft</item>
         <item name="nexMuted">@color/dimm_muted</item>
         <item name="nexOff">@color/dimm_off</item>
+        <item name="nexRemoteInk">@color/dimm_remote_ink</item>
         <item name="android:alertDialogTheme">@style/ThemeOverlay.NexPlayer.PlayerDialog.Dimm</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.NexPlayer.PlayerDialog.Dimm</item>
         <item name="colorAccent">@color/dimm_coral</item>
@@ -350,6 +354,7 @@
         <item name="nexRedSoft">@color/dimm_red_soft</item>
         <item name="nexMuted">@color/dimm_muted</item>
         <item name="nexOff">@color/dimm_off</item>
+        <item name="nexRemoteInk">@color/dimm_remote_ink</item>
         <item name="android:alertDialogTheme">@style/ThemeOverlay.NexPlayer.PlayerDialog.Dimm</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.NexPlayer.PlayerDialog.Dimm</item>
         <item name="colorAccent">@color/dimm_coral</item>
