@@ -120,7 +120,7 @@ final class PlayerEventHub {
     }
 
     private static void warn(String moduleId, Throwable t) {
-        try { android.util.Log.w("NexModules", "player event failed in " + moduleId, t); }
+        try { NexLog.survived("NexModules", "player event failed in " + moduleId, t); }
         catch (Throwable ignored) { /* JVM unit tests: android.util.Log is a stub */ }
     }
 }

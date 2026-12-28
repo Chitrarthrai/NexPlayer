@@ -183,7 +183,7 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
             for (PositionAlarms.Fired f : alarms.tick(pos)) {
                 try { f.cb.onReached((android.app.Activity) PlayerStartChunk.this, pos); }
                 catch (Throwable t) {
-                    try { android.util.Log.w("NexModules", "position alarm failed in " + f.moduleId, t); }
+                    try { NexLog.survived("NexModules", "position alarm failed in " + f.moduleId, t); }
                     catch (Throwable ignored) {}
                 }
             }
@@ -546,8 +546,7 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                                 && playUri != null
                                 && playUri.startsWith("smb://")
                                 && smbUser != null && !smbUser.isEmpty()
-                                && !playUri.equals(
-                                        SmbClient.stripCredentials(playUri))) {
+                                && smbUser.indexOf('@') < 0) {
                             // Bare-URI + credential options failed
                             // BEFORE playback ever started: one
                             // retry with the legacy password-in-URI
@@ -604,9 +603,12 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
         // it still plays. playUri itself is unchanged (history
         // key, retry checks).
         String mediaUriText = playUri;
-        if (!smbLegacyUriRetry && playUri != null
-                && playUri.startsWith("smb://")) {
-            mediaUriText = SmbClient.stripCredentials(playUri);
+        if (playUri != null && playUri.startsWith("smb://")) {
+            // M9: playUri arrives bare; the legacy userinfo
+            // form is rebuilt here, only for the one retry.
+            mediaUriText = smbLegacyUriRetry
+                    ? SmbClient.playUri(playUri, smbUser, smbPass)
+                    : SmbClient.stripCredentials(playUri);
         }
         Uri mediaUri = toUri(mediaUriText);
         Media media;

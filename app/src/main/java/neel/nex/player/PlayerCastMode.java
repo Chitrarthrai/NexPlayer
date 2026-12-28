@@ -98,7 +98,8 @@ final class PlayerCastMode {
     static CastBridge bridgeFor(Context context, String suffix) {
         ModuleLoader.Loaded l = CastHostState.enabledEnabler(context);
         return l == null ? null : new CastBridge(
-                l.manifest.id + "#" + suffix, l.manifest.permissions);
+                l.manifest.id + "#" + suffix, l.manifest.permissions,
+                l.official);
     }
 
     /** VLC routing copied: renderer != null routes, whatever
@@ -400,7 +401,7 @@ final class PlayerCastMode {
                     CastHostState.enabledEnabler(activity);
             if (l != null) {
                 HostBridge host = new HostBridge(
-                        l.manifest.id, l.manifest.permissions);
+                        l.manifest.id, l.manifest.permissions, l.official);
                 return CastUi.orDefault(activity, host.palette(activity));
             }
         } catch (Throwable ignored) {}

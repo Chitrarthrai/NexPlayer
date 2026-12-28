@@ -90,11 +90,12 @@ abstract class PrefsKeysChunk {
     public static final String KEY_AUDIO_LANG = "audio_lang"; // "en" default, "none" = off
     public static final String KEY_SUB_LANG = "sub_lang";     // "en" default, "none" = off
     public static final String KEY_ORIENTATION = "orientation"; // "landscape" default, "automatic", "portrait"
-    public static final String KEY_HISTORY_ENABLED = "history_enabled"; // default true
+    public static final String KEY_HISTORY_ENABLED = "history_enabled"; // default false (fresh installs; stored wins)
     public static final String KEY_SEEK_STEP = "seek_step_sec"; // 4.1: skip forward/back step, default 10
-    public static final String KEY_HOME_RECENT = "home_recent"; // 4.1: Home "Recently added", default true
-    public static final String KEY_VIDEOS_TAB = "show_videos_tab"; // 4.1.4: Videos (All videos) bottom-nav tab + Home search, default true
+    public static final String KEY_HOME_RECENT = "home_recent"; // 4.1: Home "Recently added", default false (fresh installs; stored wins)
+    public static final String KEY_VIDEOS_TAB = "show_videos_tab"; // 4.1.4: Videos (All videos) bottom-nav tab + Home search, default false (fresh installs; stored wins)
     public static final String KEY_MODULES_TAB = "show_modules_tab"; // test: Modules bottom-nav tab, default false
+    public static final String KEY_REMOTE_TAB = "show_remote_tab"; // test: TV Remote bottom-nav tab, default false
     public static final String KEY_SHOW_NOMEDIA = "show_nomedia_videos"; // v3.4, default false
     public static final String KEY_HIDDEN_PRIVATE = "hidden_folders_private"; // 4.5.2, default false
     public static final String KEY_SUB_SIZE = "sub_size"; // "small"/"medium"/"large", default medium
@@ -105,6 +106,7 @@ abstract class PrefsKeysChunk {
     // v10: servers found by earlier scans, for instant discovery.
     // Entries "name|ip" — shown immediately while a fresh scan runs.
     public static final String KEY_CACHED_SERVERS = "cached_servers";
+    public static final String KEY_CACHED_SERVERS_AT = "cached_servers_at"; // ms epoch of last complete-scan cache write
     public static final String KEY_PREFERRED_SERVER = "preferred_server"; // address of the last successfully listed server — sorted first, never hardcoded
     public static final String KEY_SAVED_SHARES = "saved_shares"; // entries "host|share" — share names the USER typed, one per server
 

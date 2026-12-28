@@ -38,8 +38,10 @@ public class Prefs  extends PrefsMigrationChunk {
     public void setVideoOrientation(String v) { sp.edit().putString(KEY_ORIENTATION, v == null ? "landscape" : v).apply(); }
 
     /** Continue watching card on Home on/off (saving always
-     *  happens in the background). Default true. */
-    public boolean historyEnabled() { return safeBoolean(sp, KEY_HISTORY_ENABLED, true); }
+     *  happens in the background). Default false for fresh
+     *  installs (Neel, next build); a stored choice always
+     *  wins, so existing users keep what they had. */
+    public boolean historyEnabled() { return safeBoolean(sp, KEY_HISTORY_ENABLED, false); }
     public void setHistoryEnabled(boolean v) { sp.edit().putBoolean(KEY_HISTORY_ENABLED, v).apply(); }
     /** 4.1: the player's skip forward / back step, in seconds. */
     public int seekStepSec() {
@@ -47,17 +49,25 @@ public class Prefs  extends PrefsMigrationChunk {
         return v > 0 ? v : 10;
     }
     public void setSeekStepSec(int v) { sp.edit().putInt(KEY_SEEK_STEP, v).apply(); }
-    public boolean homeRecentEnabled() { return safeBoolean(sp, KEY_HOME_RECENT, true); }
+    /** Recently added on Home. Default false for fresh
+     *  installs; stored choice wins for existing users. */
+    public boolean homeRecentEnabled() { return safeBoolean(sp, KEY_HOME_RECENT, false); }
     public void setHomeRecentEnabled(boolean v) { sp.edit().putBoolean(KEY_HOME_RECENT, v).apply(); }
     /** 4.1.4: show the Videos (All videos) tab in the bottom bar.
-     *  Default true. Hiding it also hides the Home search button
-     *  (which opens All videos) — see BottomNav / HomeActivity. */
-    public boolean videosTabShown() { return safeBoolean(sp, KEY_VIDEOS_TAB, true); }
+     *  Default false for fresh installs (Neel, next build);
+     *  stored choice wins for existing users. Hiding it also
+     *  hides the Home search button (which opens All videos)
+     *  — see BottomNav / HomeActivity. */
+    public boolean videosTabShown() { return safeBoolean(sp, KEY_VIDEOS_TAB, false); }
     public void setVideosTabShown(boolean v) { sp.edit().putBoolean(KEY_VIDEOS_TAB, v).apply(); }
     /** Modules (Extras) tab in the bottom bar. Default false:
      *  the bar is exactly as before until switched on. */
     public boolean modulesTabShown() { return safeBoolean(sp, KEY_MODULES_TAB, false); }
     public void setModulesTabShown(boolean v) { sp.edit().putBoolean(KEY_MODULES_TAB, v).apply(); }
+    /** TV Remote tab in the bottom bar. Default false: the bar
+     *  is exactly as before until switched on in Settings. */
+    public boolean remoteTabShown() { return safeBoolean(sp, KEY_REMOTE_TAB, false); }
+    public void setRemoteTabShown(boolean v) { sp.edit().putBoolean(KEY_REMOTE_TAB, v).apply(); }
 
     /** v3.4: All Videos also lists videos inside folders that hold a
      *  .nomedia file (Android's media catalogue skips them). Default
@@ -96,14 +106,13 @@ public class Prefs  extends PrefsMigrationChunk {
         sp.edit().putBoolean(KEY_VERBOSE, v).commit();
     }
 
-    /** v3.4: delete the verbose libVLC log (cache/vlc.log, written by
-     *  PlayerActivity). It can contain play URIs with the SMB login
-     *  embedded, so it must not outlive the verbose setting. */
+    /** v3.4 + D3: delete every verbose libVLC log
+     *  (cache/vlc.log, cache/cast-vlc.log,
+     *  cache/cast-stage.log) and the shared copy. They can
+     *  contain play URIs with the SMB login embedded, so
+     *  none may outlive the verbose setting. */
     public static void deleteVlcLog(Context ctx) {
-        try { new java.io.File(ctx.getCacheDir(), "vlc.log").delete(); }
-        catch (Exception e) { NexLog.survived("delete vlc.log", e); }
-        // M8: the shared copy goes with it, every time.
-        SecUtil.deleteSharedLog(ctx);
+        DebugLog.deleteAll(ctx);
     }
 
     // ---- M3 network identity (gateway IP+MAC at last user connect) ----
@@ -113,9 +122,11 @@ public class Prefs  extends PrefsMigrationChunk {
     }
     public void setNetIdentityFor(String host, String identity) {
         String h = DataWipe.normalizeHost(host);
-        if (h.isEmpty()) return;
-        sp.edit().putString("net_identity_" + h,
-                identity == null ? "" : identity).apply();
+        // A null identity (MAC unreadable right now) must never
+        // clobber a good recorded one. Only an explicit "" —
+        // the forget wipe — clears it.
+        if (h.isEmpty() || identity == null) return;
+        sp.edit().putString("net_identity_" + h, identity).apply();
     }
 
     // ---- v10 fast discovery ----
@@ -126,6 +137,12 @@ public class Prefs  extends PrefsMigrationChunk {
      *  remembering what we already found. */
     public Set<String> cachedServers() { return new HashSet<>(safeStringSet(sp, KEY_CACHED_SERVERS, new HashSet<>())); }
     public void setCachedServers(Set<String> v) { sp.edit().putStringSet(KEY_CACHED_SERVERS, v).apply(); }
+    /** When the remembered-server list was last written by a
+     *  complete scan (0 = never stamped). */
+    public long cachedServersAt() { return safeLong(sp, KEY_CACHED_SERVERS_AT, 0L); }
+    public void setCachedServersAt(long atMs) {
+        sp.edit().putLong(KEY_CACHED_SERVERS_AT, atMs).apply();
+    }
 
     /** Address of the server whose shares were listed most recently.
      *  Discovery sorts it first; it is remembered from real use, never
