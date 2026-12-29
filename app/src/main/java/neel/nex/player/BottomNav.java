@@ -25,8 +25,12 @@ import androidx.core.widget.ImageViewCompat;
 import java.io.File;
 
 /**
- * Bottom nav — Home, Videos (All videos), Network (Local
- * Network) and Settings. Shared by Home, Settings and the two
+ * Bottom nav — Home, Remote, Videos (All videos), Modules and
+ * Settings. Local Network has no pill cell (7.5.2: reachable from
+ * Home's Browsing card, so a Network tab was redundant); its
+ * logical id stays for Browser routing/deep links, the cell is
+ * permanently weight-0/non-selectable, and a Local Network page
+ * highlights Home (where it was entered from). Shared by Home, Settings and the two
  * top-level Browser screens. Tabs are siblings: switching from one
  * non-Home tab to another replaces it, so Back always returns Home
  * instead of walking every tab visited.
@@ -120,9 +124,9 @@ public final class BottomNav {
     // at once and each screen continues each from its own weight.
     private static final long[] toggleStartAt = new long[6];
     // Indexed by tab id: Remote (1) and Modules (4) start hidden.
-    private static final float[] toggleFromWeight = {1f, 0f, 1f, 1f, 0f, 1f};
+    private static final float[] toggleFromWeight = {1f, 0f, 1f, 0f, 0f, 1f};
     private static final boolean[] toggleTargetShown =
-            {true, false, true, true, false, true};
+            {true, false, true, false, false, true};
 
     /** True while the bar is hidden inside a module page, so the
      *  Modules screen can slide it back in on return. */
@@ -202,6 +206,7 @@ public final class BottomNav {
     }
 
     static boolean tabShown(Context ctx, int tab) {
+        if (tab == NETWORK) return false; // no pill cell (see class doc)
         if (tab == VIDEOS) return videosTabShown(ctx);
         if (tab == MODULES) return modulesTabShown(ctx);
         if (tab == REMOTE) return remoteTabShown(ctx);
@@ -234,6 +239,9 @@ public final class BottomNav {
         if (!shown) {
             RemoteUiChunk.shutdownActive();
             RemoteStoreChunk.wipeAll(a);
+        } else {
+            // Re-enable lifts the store post-wipe block (A26).
+            RemoteStoreChunk.noteEnabled();
         }
         new Prefs(a).setRemoteTabShown(shown);
         animateTabToggle(a, REMOTE, shown);
@@ -310,7 +318,10 @@ public final class BottomNav {
         final boolean stranded = (active == VIDEOS && !videosShown)
                 || (active == MODULES && !modulesShown)
                 || (active == REMOTE && !remoteShown);
-        final int shownActive = stranded ? HOME : active;
+        // Local Network page: no Network cell to highlight; Home
+        // is where it is entered from, so Home carries the
+        // indicator (not stranded — the page stays open).
+        final int shownActive = (stranded || active == NETWORK) ? HOME : active;
         // Accent ink (not the brighter accent foreground) keeps the
         // active icon/label readable on the soft indicator in every
         // theme — deep coral on Dimm's soft-pink indicator was only
@@ -343,6 +354,9 @@ public final class BottomNav {
             applyTabWeight(jelly, MODULES, modulesShown);
             jelly.setTabSelectable(REMOTE, remoteShown);
             applyTabWeight(jelly, REMOTE, remoteShown);
+            // Network cell permanently gone; siblings reflow by weight.
+            jelly.setTabSelectable(NETWORK, false);
+            jelly.setTabWeight(NETWORK, 0f);
         }
         if (jelly != null) {
             // Drag-release on the pill selects the nearest tab.
@@ -403,8 +417,9 @@ public final class BottomNav {
             });
             // setOnClickListener re-enables clickable; a hidden
             // Videos cell must stay out of every input path.
-            if (t == VIDEOS || t == MODULES || t == REMOTE) {
-                boolean shown = t == VIDEOS ? videosShown
+            if (t == VIDEOS || t == MODULES || t == REMOTE || t == NETWORK) {
+                boolean shown = t == NETWORK ? false
+                        : t == VIDEOS ? videosShown
                         : t == MODULES ? modulesShown : remoteShown;
                 applyItemState(a, item, t, shown, shownActive == t);
                 if (shown && label != null) {
@@ -558,7 +573,14 @@ public final class BottomNav {
                                 WindowInsetsCompat.Type.displayCutout());
                         Insets ime = insets.getInsets(
                                 WindowInsetsCompat.Type.ime());
-                        root.setPadding(cutout.left, bars.top, cutout.right, 0);
+                        // Landscape side nav bar must not
+                        // overlap content/pill (D14): each
+                        // side takes the larger inset.
+                        root.setPadding(
+                                Math.max(cutout.left, bars.left),
+                                bars.top,
+                                Math.max(cutout.right, bars.right),
+                                0);
                         // Pill rests BAR_BOTTOM_DP above whichever is
                         // taller: the gesture/navigation bar, or the
                         // keyboard while it is open. Derived purely
@@ -573,7 +595,15 @@ public final class BottomNav {
                         // 3-button navigation). Only the remote
                         // layout carries this id.
                         View pad = a.findViewById(R.id.remotePagePad);
-                        if (pad != null) {
+                        View typing = a.findViewById(
+                                R.id.remoteTypingPage);
+                        boolean typingShown = typing != null
+                                && typing.getVisibility()
+                                        == View.VISIBLE;
+                        if (pad != null && !typingShown) {
+                            // While typing the pad chunk owns
+                            // this padding (A16) and restores
+                            // the saved clearance on close.
                             int clear = Math.max(
                                     Math.round(40f * density),
                                     bars.bottom
@@ -582,7 +612,14 @@ public final class BottomNav {
                                     pad.getPaddingTop(),
                                     pad.getPaddingRight(), clear);
                         }
-                        return WindowInsetsCompat.CONSUMED;
+                        // Typing page has its own insets
+                        // listener; consuming here starved it
+                        // when the keyboard was already open
+                        // (A16). Only the remote layout has
+                        // that page, so other screens keep
+                        // the consumed contract.
+                        return typing != null ? insets
+                                : WindowInsetsCompat.CONSUMED;
                     }
                 });
         ViewCompat.requestApplyInsets(root);
