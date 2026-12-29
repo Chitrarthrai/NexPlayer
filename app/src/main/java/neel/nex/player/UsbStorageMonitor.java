@@ -14,6 +14,7 @@ import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 
 import java.io.File;
+import java.util.concurrent.Executors;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,11 +65,21 @@ public final class UsbStorageMonitor {
         public final String path;
         /** StorageVolume UUID, "" when unknown. */
         public final String uuid;
+        /** Root listable via File right now (all-files access).
+         *  Detection never gates on this; it only decides whether
+         *  tapping opens the browser or the access route. */
+        public final boolean readable;
 
         public UsbVolume(String label, String path, String uuid) {
+            this(label, path, uuid, isReadableDir(new File(path)));
+        }
+
+        public UsbVolume(String label, String path, String uuid,
+                         boolean readable) {
             this.label = label;
             this.path = path;
             this.uuid = uuid == null ? "" : uuid;
+            this.readable = readable;
         }
     }
 
@@ -79,54 +90,85 @@ public final class UsbStorageMonitor {
 
     private UsbStorageMonitor() {}
 
-    /** Currently mounted removable volumes, in a stable order. Never null. */
+    /** Currently mounted removable volumes, in a stable order. Never null.
+     *  Generic across OEMs/Android versions: three independent sources,
+     *  unioned — (1) StorageManager volumes (API 30+ directory/state;
+     *  a volume counts when it is not the primary/emulated one and is
+     *  mounted, even if an OEM reports isRemovable()=false for OTG or
+     *  scoped storage denies reading the root itself), (2) app-specific
+     *  external dirs (getExternalFilesDirs names every mounted volume
+     *  even when /storage cannot be listed), (3) /storage scan. */
     public static List<UsbVolume> listVolumes(Context ctx) {
         Map<String, UsbVolume> out = new LinkedHashMap<>();
-        // 1. StorageManager volumes (API 24+) — the authoritative list.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        String primaryPath = null;
+        try {
+            primaryPath = new File(BottomNav.primaryStorageRoot(ctx))
+                    .getCanonicalPath();
+        } catch (Exception ignored) {}
+        // 1. StorageManager volumes — the authoritative list.
+        // getDirectory()/getState() are API 30+ (calling them on
+        // API 24-29 throws NoSuchMethodError, which catch(Exception)
+        // misses); below 30 sources 2+3 are the enumeration.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
                 StorageManager sm = (StorageManager)
                         ctx.getSystemService(Context.STORAGE_SERVICE);
                 if (sm != null) {
                     for (StorageVolume v : sm.getStorageVolumes()) {
-                        if (!v.isRemovable()) continue;
+                        if (v.isPrimary() || v.isEmulated()) continue;
                         File dir = v.getDirectory();
                         if (dir == null) continue;
-                        if (!Environment.MEDIA_MOUNTED.equals(
-                                Environment.getExternalStorageState(dir))) continue;
-                        if (!dir.isDirectory() || !dir.canRead()) continue;
+                        String state = v.getState();
+                        if (state == null) {
+                            state = Environment.getExternalStorageState(dir);
+                        }
+                        if (!isMountedState(state)) continue;
+                        // No canRead() gate: under scoped storage the
+                        // root may refuse listing while the volume is
+                        // perfectly mounted (Google Files sees it);
+                        // the browser handles access on open.
+                        if (!dir.isDirectory()) continue;
+                        if (isPrimaryPath(dir, primaryPath)) continue;
                         String label = v.getDescription(ctx);
                         if (label == null || label.isEmpty()) label = "USB storage";
-                        String uuid = v.getUuid();
-                        out.put(dir.getAbsolutePath(),
-                                new UsbVolume(label, dir.getAbsolutePath(), uuid));
+                        out.put(dir.getAbsolutePath(), new UsbVolume(
+                                label, dir.getAbsolutePath(), v.getUuid()));
                     }
                 }
             } catch (Exception ignored) {
-                // Fall through to the /storage scan below.
+                // Fall through to the other sources below.
             }
         }
-        // 2. Fallback: scan /storage for mounted non-emulated volumes.
-        //    Skips "emulated" and "self" (the internal storage) and
-        //    the primary shared storage dir, whatever it is called.
+        // 2. App-specific external dirs: one per mounted volume,
+        //    .../Android/data/<pkg>/files — strip back to the root.
         try {
-            File primary = new File(BottomNav.primaryStorageRoot(ctx));
-            String primaryPath = null;
-            try { primaryPath = primary.getCanonicalPath(); } catch (Exception ignored) {}
-            File storage = new File("/storage");
-            File[] kids = storage.listFiles();
+            File[] dirs = ctx.getExternalFilesDirs(null);
+            if (dirs != null) {
+                for (File d : dirs) {
+                    if (d == null) continue;
+                    String root = volumeRootOf(d.getAbsolutePath());
+                    if (root == null) continue;
+                    File dir = new File(root);
+                    if (isPrimaryPath(dir, primaryPath)) continue;
+                    if (!isMountedState(
+                            Environment.getExternalStorageState(d))) continue;
+                    if (!out.containsKey(root)) {
+                        out.put(root, new UsbVolume("USB storage", root, ""));
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        // 3. Fallback: scan /storage for mounted non-emulated volumes.
+        try {
+            File[] kids = new File("/storage").listFiles();
             if (kids != null) {
                 for (File f : kids) {
                     String name = f.getName();
                     if (name.equals("emulated") || name.equals("self")) continue;
-                    if (!f.isDirectory() || !f.canRead()) continue;
-                    if (!Environment.MEDIA_MOUNTED.equals(
+                    if (!f.isDirectory()) continue;
+                    if (!isMountedState(
                             Environment.getExternalStorageState(f))) continue;
-                    if (primaryPath != null) {
-                        try {
-                            if (f.getCanonicalPath().equals(primaryPath)) continue;
-                        } catch (Exception ignored) {}
-                    }
+                    if (isPrimaryPath(f, primaryPath)) continue;
                     String path = f.getAbsolutePath();
                     if (!out.containsKey(path)) {
                         out.put(path, new UsbVolume("USB storage", path, ""));
@@ -135,6 +177,39 @@ public final class UsbStorageMonitor {
             }
         } catch (Exception ignored) {}
         return new ArrayList<>(out.values());
+    }
+
+    static boolean isReadableDir(File dir) {
+        try {
+            return dir != null && dir.isDirectory() && dir.canRead()
+                    && dir.list() != null;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    static boolean isMountedState(String state) {
+        return Environment.MEDIA_MOUNTED.equals(state)
+                || Environment.MEDIA_MOUNTED_READ_ONLY.equals(state);
+    }
+
+    private static boolean isPrimaryPath(File dir, String primaryPath) {
+        if (primaryPath == null) return false;
+        try {
+            return dir.getCanonicalPath().equals(primaryPath);
+        } catch (Exception ignored) {
+            return dir.getAbsolutePath().equals(primaryPath);
+        }
+    }
+
+    /** "/storage/1234-ABCD/Android/data/pkg/files" -> "/storage/1234-ABCD";
+     *  null when the path is not an app-specific external dir. Pure. */
+    static String volumeRootOf(String appDirPath) {
+        if (appDirPath == null) return null;
+        String marker = "/Android/data/";
+        int i = appDirPath.indexOf(marker);
+        if (i <= 0) return null;
+        return appDirPath.substring(0, i);
     }
 
     /** USB devices currently attached (any kind — storage or not), for
@@ -167,10 +242,17 @@ public final class UsbStorageMonitor {
         final Handler main = new Handler(Looper.getMainLooper());
         BroadcastReceiver r = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent intent) {
-                final List<UsbVolume> vols = listVolumes(app);
-                main.post(new Runnable() {
-                    @Override public void run() { listener.onVolumesChanged(vols); }
-                });
+                notifyListener(app, main, listener);
+                // Mounting lags USB attach by seconds on many OEMs:
+                // re-enumerate a few times so the card activates
+                // without leaving/re-entering the screen.
+                for (long delay : new long[]{1000L, 3000L, 6000L}) {
+                    main.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            notifyListener(app, main, listener);
+                        }
+                    }, delay);
+                }
             }
         };
         IntentFilter storageFilter = new IntentFilter(Intent.ACTION_MEDIA_MOUNTED);
@@ -181,6 +263,26 @@ public final class UsbStorageMonitor {
         IntentFilter otgFilter = new IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         otgFilter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         registerNotExported(app, r, otgFilter);
+        // Modern generic route (API 30+): volume state callbacks —
+        // ACTION_MEDIA_* broadcasts are unreliable on newer Android.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                StorageManager sm = (StorageManager)
+                        app.getSystemService(Context.STORAGE_SERVICE);
+                if (sm != null) {
+                    StorageManager.StorageVolumeCallback cb =
+                            new StorageManager.StorageVolumeCallback() {
+                        @Override public void onStateChanged(
+                                StorageVolume volume) {
+                            notifyListener(app, main, listener);
+                        }
+                    };
+                    sm.registerStorageVolumeCallback(
+                            Executors.newSingleThreadExecutor(), cb);
+                    volumeCallbacks.put(r, cb);
+                }
+            } catch (Exception ignored) {}
+        }
         return r;
     }
 
@@ -198,8 +300,32 @@ public final class UsbStorageMonitor {
         }
     }
 
+    private static final Map<BroadcastReceiver,
+            StorageManager.StorageVolumeCallback> volumeCallbacks =
+            new java.util.WeakHashMap<>();
+
+    private static void notifyListener(final Context app, Handler main,
+                                       final Listener listener) {
+        final List<UsbVolume> vols = listVolumes(app);
+        main.post(new Runnable() {
+            @Override public void run() { listener.onVolumesChanged(vols); }
+        });
+    }
+
     public static void unregister(Context ctx, BroadcastReceiver r) {
         if (r == null) return;
-        try { ctx.getApplicationContext().unregisterReceiver(r); } catch (Exception ignored) {}
+        Context app = ctx.getApplicationContext();
+        try { app.unregisterReceiver(r); } catch (Exception ignored) {}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                StorageManager.StorageVolumeCallback cb =
+                        volumeCallbacks.remove(r);
+                StorageManager sm = (StorageManager)
+                        app.getSystemService(Context.STORAGE_SERVICE);
+                if (cb != null && sm != null) {
+                    sm.unregisterStorageVolumeCallback(cb);
+                }
+            } catch (Exception ignored) {}
+        }
     }
 }

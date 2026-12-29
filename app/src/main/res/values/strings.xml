@@ -369,6 +369,8 @@
     <string name="details_unknown">Not known yet — play it once</string>
     <!-- 4.1 Home (design §4.4) -->
     <string name="home_usb_none">Not connected</string>
+    <string name="home_usb_access_msg">This drive is connected, but Android blocks NexPlayer from reading it until all-files access is allowed. Allow it, then come back and tap the drive again.</string>
+    <string name="home_usb_access_open">Allow access</string>
     <string name="home_internal_short">Internal</string>
     <string name="home_min_left">%1$d min left</string>
     <plurals name="n_videos">
