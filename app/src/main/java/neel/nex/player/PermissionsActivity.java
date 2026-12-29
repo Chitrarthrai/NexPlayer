@@ -19,18 +19,21 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 /**
- * Permissions screen — All / Standard / SMB User Mode / None.
- * SMB User Mode goes to the SMB setup scan; the others request the matching
- * storage permission and finish first-run setup.
+ * Permissions screen — All / Standard / SMB User Mode / None /
+ * Remote Mode. SMB User Mode goes to the SMB setup scan; All /
+ * Standard request the matching storage permission; None asks
+ * for nothing; Remote Mode (F) asks for no storage permission
+ * either — it persists the mode and clean-restarts into the
+ * TV-remote-only app. Every choice finishes first-run setup.
  */
 public class PermissionsActivity extends ThemedActivity {
     private static final int REQ_MEDIA = 1001;
     // 4.1: option cards (design §4.2) instead of a RadioGroup. The ids
     // R.id.optAll / optStandard / optSmb / optNone still name the choice.
-    private static final int[] CARDS = {R.id.cardAll, R.id.cardStandard, R.id.cardSmb, R.id.cardNone};
-    private static final int[] CHOICES = {R.id.optAll, R.id.optStandard, R.id.optSmb, R.id.optNone};
-    private static final int[] TITLES = {R.string.perm_all, R.string.perm_standard, R.string.perm_smb, R.string.perm_none};
-    private static final int[] SUBS = {R.string.perm_all_sub, R.string.perm_standard_sub, R.string.perm_smb_sub, R.string.perm_none_sub};
+    private static final int[] CARDS = {R.id.cardAll, R.id.cardStandard, R.id.cardSmb, R.id.cardNone, R.id.cardRemote};
+    private static final int[] CHOICES = {R.id.optAll, R.id.optStandard, R.id.optSmb, R.id.optNone, R.id.optRemote};
+    private static final int[] TITLES = {R.string.perm_all, R.string.perm_standard, R.string.perm_smb, R.string.perm_none, R.string.perm_remote_mode};
+    private static final int[] SUBS = {R.string.perm_all_sub, R.string.perm_standard_sub, R.string.perm_smb_sub, R.string.perm_none_sub, R.string.perm_remote_mode_sub};
     private int checked = R.id.optAll;
     /** True only while we are waiting to come back from the system
      *  All-files-access screen — onResume must not auto-finish on a
@@ -105,6 +108,23 @@ public class PermissionsActivity extends ThemedActivity {
     }
 
     private void onContinue() {
+        if (checked == R.id.optRemote) {
+            // F Remote Mode: no storage permission, no media
+            // scan — persist mode + Remote on + setup done in
+            // one commit, then the same clean restart a mode
+            // switch uses, so the app wakes wholly as a remote.
+            if (new Prefs(this).finishSetupRemoteMode()) {
+                RemoteStoreChunk.noteEnabled();
+                // M: setup complete in Remote Mode = NexRemote
+                // icon + name from the restart on.
+                AppIcons.setAlias(this, AppIcons.current(this));
+                RemoteMode.restart(this);
+            } else {
+                Toast.makeText(this, R.string.remote_mode_switch_failed,
+                        Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         if (checked == R.id.optSmb) {
             startActivity(new Intent(this, SmbSetupActivity.class));
             return;

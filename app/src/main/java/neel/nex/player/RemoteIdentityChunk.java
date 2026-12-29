@@ -2,6 +2,7 @@ package neel.nex.player;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -92,12 +93,46 @@ import javax.net.ssl.X509TrustManager;
  * connect is gated to a private-LAN IPv4 literal via
  * LanMedia.isPrivateV4; hostnames and public addresses never
  * reach a socket. Key material is never logged.
+ *
+ * Unique per-phone identity (E): every phone used to present
+ * the identical pairing client name and certificate CN
+ * "NexPlayer", so a TV whose pairing store replaces by name
+ * evicted the previously paired phone when a second phone
+ * paired. The client name and the CN are now one and the same
+ * unique value, "NexPlayer <model> <random suffix>", with the
+ * suffix generated once and persisted sealed. A legacy generic
+ * identity is NOT rotated on a session connect (that would
+ * break a working pairing with no code in hand): it stays
+ * active until the user pairs, when a staged unique identity
+ * is presented and committed only after pairing + probe
+ * succeed. A failed or cancelled pairing therefore leaves the
+ * old identity, every saved TV and every pin untouched; the
+ * one unavoidable cost is one re-pair per already-paired TV
+ * after the first successful unique pairing, with its saved
+ * record and pin kept throughout.
  */
 final class RemoteIdentityChunk {
 
     // All remote secrets live under this prefix in the main prefs
     // file so the toggle-off wipe is one sweep.
     private static final String KEY_IDENTITY = "remote_identity_v1";
+    // Unique client name (E), sealed like every remote secret
+    // and under the same "remote_" prefix, so the toggle-off
+    // wipe sweeps it and the next enable mints a fresh suffix.
+    // The prefs file is backup-excluded, so the suffix can
+    // never clone onto another phone via backup/restore.
+    private static final String KEY_CLIENT_NAME =
+            "remote_client_name_v1";
+    static final String LEGACY_CLIENT_NAME = "NexPlayer";
+    private static final String CLIENT_NAME_PREFIX = "NexPlayer ";
+    /** Hard bound for client name == cert CN (existing cert
+     *  cap; also under the X.520 CN limit of 64). The suffix
+     *  is never truncated to fit: the model is. */
+    static final int MAX_CLIENT_NAME_CHARS = 48;
+    /** 8 lowercase hex chars = 32 random bits: same-model
+     *  phones collide with negligible probability, and the
+     *  name stays short enough to read on the TV. */
+    static final int CLIENT_SUFFIX_CHARS = 8;
     private static final String KEY_PIN_PREFIX = "remote_pin_";
     private static final String KEY_PREFIX = "remote_";
 
@@ -271,17 +306,54 @@ final class RemoteIdentityChunk {
     // from memory. Guarded by SECRET_LOCK.
     private static RemoteIdentityChunk cachedIdentity;
     private static long cachedGeneration = -1L;
+    // Staged migration identity (E): minted for pairing while
+    // a legacy generic identity is still the active one. It is
+    // cached separately so a concurrent session attempt keeps
+    // presenting the active identity, and it is never written
+    // to KEY_IDENTITY until commitPairedIdentity() runs after
+    // a successful pairing + probe. Kept across a cancelled
+    // pairing (same name, same cert on retry — the TV may
+    // already have committed trust for it if the cancel landed
+    // after the pairing ack); cleared on commit and on wipe.
+    private static RemoteIdentityChunk cachedStagedIdentity;
+    private static long cachedStagedGeneration = -1L;
 
     private final PrivateKey key;
     private final X509Certificate cert;
+    /** Pairing client name == certificate CN, always. For a
+     *  stored identity this is read back from the cert itself,
+     *  never trusted from a separate prefs value. */
+    private final String clientName;
+    /** True only for a not-yet-committed migration identity. */
+    private final boolean staged;
 
-    private RemoteIdentityChunk(PrivateKey key, X509Certificate cert) {
+    private RemoteIdentityChunk(PrivateKey key, X509Certificate cert,
+                                String clientName, boolean staged) {
         this.key = key;
         this.cert = cert;
+        this.clientName = clientName == null
+                ? LEGACY_CLIENT_NAME : clientName;
+        this.staged = staged;
     }
 
     X509Certificate cert() {
         return cert;
+    }
+
+    String clientName() {
+        return clientName;
+    }
+
+    boolean isStaged() {
+        return staged;
+    }
+
+    /** True when this identity already carries a unique
+     *  per-phone name; false for the legacy generic name (or
+     *  an unreadable CN, which is treated as legacy so the
+     *  next pairing migrates it). */
+    boolean isUniqueIdentity() {
+        return isUniqueClientName(clientName);
     }
 
     // ---- identity lifecycle -------------------------------------
@@ -292,78 +364,436 @@ final class RemoteIdentityChunk {
     }
 
     /**
-     * Loads the stored identity, creating and sealing a fresh one
-     * on first use. {@code displayName} becomes the certificate CN
-     * (sanitized to printable ASCII) and is only used at creation.
-     * Throws IOException if the identity cannot be stored sealed —
-     * the caller must surface that, never fall back to plaintext.
-     * Does key generation on first call: run off the UI thread.
+     * Session identity: loads the stored identity, creating a
+     * fresh UNIQUE one only when none is usable (first use, or
+     * a sealed value that no longer decrypts/parses — the TV
+     * would reject that identity anyway). A stored legacy
+     * generic identity is returned as-is, never rotated here:
+     * a session connect must not break a working pairing
+     * before the user has a pairing code in hand. Migration
+     * happens in loadForPairing() + commitPairedIdentity().
+     * Throws IOException if a fresh identity cannot be stored
+     * sealed — never a plaintext fallback. Key generation on
+     * first call: run off the UI thread.
      */
-    static RemoteIdentityChunk loadOrCreate(Context ctx, String displayName)
-            throws IOException, GeneralSecurityException {
-        return loadOrCreate(ctx, displayName, generation());
-    }
-
-    /**
-     * Generation-checked form: refuses to create/store an
-     * identity if a wipe landed since {@code gen} was captured.
-     * The whole load-or-create holds SECRET_LOCK so two racing
-     * callers can never mint two identities and overwrite each
-     * other, and the wipe cannot interleave with the commit.
-     * (First-use RSA generation under the lock can delay a
-     * concurrent wipe by a few hundred ms; correctness first.)
-     */
-    static RemoteIdentityChunk loadOrCreate(Context ctx, String displayName,
-                                            long gen)
+    static RemoteIdentityChunk loadOrCreate(Context ctx, long gen)
             throws IOException, GeneralSecurityException {
         synchronized (SECRET_LOCK) {
             checkGeneration(gen);
-            if (cachedIdentity != null
-                    && cachedGeneration == gen) {
-                return cachedIdentity;
-            }
-            SharedPreferences sp = prefs(ctx);
-            String stored = sp.getString(KEY_IDENTITY, null);
-            if (stored != null && SecretStore.isSealed(stored)) {
-                String plain = SecretStore.reveal(stored);
-                RemoteIdentityChunk loaded = decode(plain);
-                if (loaded != null) {
-                    cachedIdentity = loaded;
-                    cachedGeneration = gen;
-                    return loaded;
-                }
-                // Sealed value no longer decrypts/parses (Keystore
-                // key wiped): the TV would reject this identity
-                // anyway, so replace it; the user pairs again.
-                // Pins are kept — they still authenticate the TV.
-            }
-            RemoteIdentityChunk fresh = create(displayName);
-            String sealed = SecretStore.seal(fresh.encode());
-            if (!SecretStore.isSealed(sealed)) {
-                throw new IOException(
-                        "Could not store the remote identity securely");
-            }
+            RemoteIdentityChunk active = activeLocked(ctx, gen);
+            if (active != null) return active;
+            return createAndStoreActiveLocked(ctx, gen);
+        }
+    }
+
+    /**
+     * Pairing identity: the identity to present to the TV for
+     * pairing, always unique-named. An already-unique stored
+     * identity is returned as-is (stable across every pairing
+     * and session). With no usable stored identity a fresh
+     * unique one is created and stored at once — there is no
+     * old trust to protect. With a legacy generic identity a
+     * STAGED unique identity is minted (unique name persisted
+     * first, so a retry presents the same name) but the legacy
+     * identity stays the stored/active one until
+     * commitPairedIdentity() runs after pairing + probe
+     * succeed; cancelling or failing the pairing therefore
+     * changes nothing the TVs trust. Generation-checked and
+     * SECRET_LOCK-held like loadOrCreate. Run off UI thread.
+     */
+    static RemoteIdentityChunk loadForPairing(Context ctx, long gen)
+            throws IOException, GeneralSecurityException {
+        synchronized (SECRET_LOCK) {
             checkGeneration(gen);
-            if (!sp.edit().putString(KEY_IDENTITY, sealed).commit()) {
+            RemoteIdentityChunk active = activeLocked(ctx, gen);
+            if (active == null) {
+                return createAndStoreActiveLocked(ctx, gen);
+            }
+            if (active.isUniqueIdentity()) {
+                // The cert CN is the truth the TV sees; heal a
+                // missing/stale saved name from it. Best effort:
+                // stability already lives in the cert, so a
+                // failed backfill must not block pairing.
+                if (!active.clientName.equals(savedClientNameLocked(ctx))) {
+                    try {
+                        storeClientNameLocked(ctx, active.clientName, gen);
+                    } catch (IOException ignored) {
+                        // Pairing proceeds with the CN name —
+                        // unless a wipe landed meanwhile, which
+                        // must still win over this pairing.
+                        checkGeneration(gen);
+                    }
+                }
+                return active;
+            }
+            // Legacy generic identity: stage its replacement.
+            if (cachedStagedIdentity != null
+                    && cachedStagedGeneration == gen) {
+                return cachedStagedIdentity;
+            }
+            String name = savedClientNameLocked(ctx);
+            if (name == null) {
+                name = uniqueClientName(Build.MODEL, newSuffix());
+                // Persist BEFORE presenting the name: if this
+                // pairing is abandoned, the retry must present
+                // the same unique name, not mint a new suffix
+                // per attempt. Refuse rather than present an
+                // unstable name.
+                storeClientNameLocked(ctx, name, gen);
+            }
+            RemoteIdentityChunk stagedIdentity = create(name, true);
+            // Stability proof before the TV ever sees it: the
+            // sealed form must round-trip to the same key+cert,
+            // so commit can never replace a working identity
+            // with an unstable store value.
+            verifySealedRoundTrip(stagedIdentity);
+            checkGeneration(gen);
+            cachedStagedIdentity = stagedIdentity;
+            cachedStagedGeneration = gen;
+            return stagedIdentity;
+        }
+    }
+
+    /**
+     * Commits a successful pairing: the presented identity
+     * (staged migration or already active), its unique client
+     * name and the paired TV's pin land in ONE committed prefs
+     * edit under SECRET_LOCK, generation-checked, so a wipe
+     * during pairing still wins and no half-migrated state
+     * (new identity without its pin, pin without the identity
+     * the TV just trusted) can persist. Saved TVs and other
+     * TVs' pins are deliberately untouched: the pin is the
+     * TV's certificate hash and does not change when the
+     * phone identity does, and other paired TVs keep their
+     * records for their one re-pair. Refuses a non-unique
+     * identity outright — pairing must never commit the
+     * legacy generic name again.
+     */
+    static void commitPairedIdentity(Context ctx,
+                                     RemoteIdentityChunk identity,
+                                     String host, byte[] pinSha256,
+                                     long gen) throws IOException {
+        requirePrivateHost(host);
+        if (identity == null || !identity.isUniqueIdentity()) {
+            throw new IOException(
+                    "refusing to commit a non-unique remote identity");
+        }
+        if (pinSha256 == null || pinSha256.length != 32) {
+            throw new IllegalArgumentException("pin must be a SHA-256 digest");
+        }
+        final String sealedIdentity;
+        final String sealedName;
+        final String sealedPin;
+        try {
+            sealedIdentity = SecretStore.seal(identity.encode());
+            sealedName = SecretStore.seal(identity.clientName);
+            sealedPin = SecretStore.seal(toHex(pinSha256));
+        } catch (GeneralSecurityException e) {
+            throw new IOException("Could not store the remote identity", e);
+        }
+        if (!SecretStore.isSealed(sealedIdentity)
+                || !SecretStore.isSealed(sealedName)
+                || !SecretStore.isSealed(sealedPin)) {
+            throw new IOException(
+                    "Could not store the remote identity securely");
+        }
+        // Round-trip proof BEFORE overwriting the old identity:
+        // an unstable store must leave the legacy identity and
+        // every pin exactly as they were.
+        if (!sameIdentity(decode(SecretStore.reveal(sealedIdentity)),
+                identity)) {
+            throw new IOException(
+                    "remote identity is not stable in storage");
+        }
+        synchronized (SECRET_LOCK) {
+            checkGeneration(gen);
+            SharedPreferences sp = prefs(ctx);
+            boolean ok = sp.edit()
+                    .putString(KEY_IDENTITY, sealedIdentity)
+                    .putString(KEY_CLIENT_NAME, sealedName)
+                    .putString(pinKey(host), sealedPin)
+                    // Drop any legacy IP-bearing pin key.
+                    .remove(KEY_PIN_PREFIX + host)
+                    .commit();
+            if (!ok) {
                 throw new IOException("Could not store the remote identity");
             }
-            // Stability proof (7.5.3): what was just sealed
-            // must reveal/decode back to the same key+cert.
-            // A store that cannot do that would mint a
-            // different identity per call. Fail closed:
-            // drop the unstable value, cache nothing, throw
-            // a redacted generic error (no key material).
             RemoteIdentityChunk back = decode(SecretStore.reveal(
                     sp.getString(KEY_IDENTITY, null)));
-            if (!sameIdentity(back, fresh)) {
-                sp.edit().remove(KEY_IDENTITY).commit();
+            if (!sameIdentity(back, identity)) {
+                // The TV already trusts this identity; keep the
+                // stored value (a later load treats an unstable
+                // value as corrupt and re-mints under the same
+                // saved unique name) but report the failure
+                // instead of declaring a clean pairing.
                 throw new IOException(
                         "remote identity is not stable in storage");
             }
-            cachedIdentity = fresh;
+            cachedIdentity = identity;
             cachedGeneration = gen;
-            return fresh;
+            cachedStagedIdentity = null;
+            cachedStagedGeneration = -1L;
         }
+    }
+
+    /** The stored active identity, or null when absent or
+     *  unusable (unsealed, undecryptable, unparseable).
+     *  SECRET_LOCK held by caller. */
+    private static RemoteIdentityChunk activeLocked(Context ctx, long gen) {
+        if (cachedIdentity != null && cachedGeneration == gen) {
+            return cachedIdentity;
+        }
+        String stored = prefs(ctx).getString(KEY_IDENTITY, null);
+        if (stored != null && SecretStore.isSealed(stored)) {
+            RemoteIdentityChunk loaded =
+                    decode(SecretStore.reveal(stored));
+            if (loaded != null) {
+                cachedIdentity = loaded;
+                cachedGeneration = gen;
+                return loaded;
+            }
+            // Sealed value no longer decrypts/parses (Keystore
+            // key wiped): unusable; the caller replaces it.
+            // Pins are kept — they still authenticate the TV.
+        }
+        return null;
+    }
+
+    /** Creates a fresh unique identity and stores it as the
+     *  active one, reusing the saved unique name when there
+     *  is one (a corrupt identity re-mints under the same
+     *  name, so the TV replaces by that name on re-pair).
+     *  SECRET_LOCK held by caller. */
+    private static RemoteIdentityChunk createAndStoreActiveLocked(
+            Context ctx, long gen)
+            throws IOException, GeneralSecurityException {
+        String name = savedClientNameLocked(ctx);
+        boolean nameIsNew = name == null;
+        if (nameIsNew) {
+            name = uniqueClientName(Build.MODEL, newSuffix());
+        }
+        RemoteIdentityChunk fresh = create(name, false);
+        String sealed = SecretStore.seal(fresh.encode());
+        String sealedName = SecretStore.seal(name);
+        if (!SecretStore.isSealed(sealed)
+                || !SecretStore.isSealed(sealedName)) {
+            throw new IOException(
+                    "Could not store the remote identity securely");
+        }
+        if (!sameIdentity(decode(SecretStore.reveal(sealed)), fresh)) {
+            throw new IOException(
+                    "remote identity is not stable in storage");
+        }
+        checkGeneration(gen);
+        SharedPreferences sp = prefs(ctx);
+        SharedPreferences.Editor edit = sp.edit()
+                .putString(KEY_IDENTITY, sealed);
+        if (nameIsNew) edit.putString(KEY_CLIENT_NAME, sealedName);
+        if (!edit.commit()) {
+            throw new IOException("Could not store the remote identity");
+        }
+        // Stability proof (7.5.3): what was just sealed must
+        // reveal/decode back to the same key+cert. A store
+        // that cannot do that would mint a different identity
+        // per call. Fail closed: drop the unstable value,
+        // cache nothing, throw a redacted generic error.
+        RemoteIdentityChunk back = decode(SecretStore.reveal(
+                sp.getString(KEY_IDENTITY, null)));
+        if (!sameIdentity(back, fresh)) {
+            sp.edit().remove(KEY_IDENTITY).commit();
+            throw new IOException(
+                    "remote identity is not stable in storage");
+        }
+        cachedIdentity = fresh;
+        cachedGeneration = gen;
+        return fresh;
+    }
+
+    /** Sealed round-trip proof for an identity that is not
+     *  stored yet (staged migration). Throws, storing
+     *  nothing, when the store cannot hold it stably. */
+    private static void verifySealedRoundTrip(
+            RemoteIdentityChunk identity) throws IOException {
+        final String sealed;
+        try {
+            sealed = SecretStore.seal(identity.encode());
+        } catch (GeneralSecurityException e) {
+            throw new IOException("Could not store the remote identity", e);
+        }
+        if (!SecretStore.isSealed(sealed)
+                || !sameIdentity(
+                        decode(SecretStore.reveal(sealed)), identity)) {
+            throw new IOException(
+                    "remote identity is not stable in storage");
+        }
+    }
+
+    /** The persisted unique client name, or null when absent,
+     *  unsealed or not unique-shaped (never honoured then).
+     *  SECRET_LOCK held by caller. */
+    private static String savedClientNameLocked(Context ctx) {
+        String stored = prefs(ctx).getString(KEY_CLIENT_NAME, null);
+        if (stored == null || !SecretStore.isSealed(stored)) return null;
+        String name = SecretStore.reveal(stored);
+        return isUniqueClientName(name) ? name : null;
+    }
+
+    /** Persists the unique client name sealed, with readback.
+     *  Refuses (IOException) rather than store it unsealed or
+     *  unstable. SECRET_LOCK held by caller. */
+    private static void storeClientNameLocked(Context ctx, String name,
+                                              long gen) throws IOException {
+        if (!isUniqueClientName(name)) {
+            throw new IOException("refusing to store a non-unique client name");
+        }
+        String sealed = SecretStore.seal(name);
+        if (!SecretStore.isSealed(sealed)) {
+            throw new IOException(
+                    "Could not store the remote identity securely");
+        }
+        checkGeneration(gen);
+        SharedPreferences sp = prefs(ctx);
+        if (!sp.edit().putString(KEY_CLIENT_NAME, sealed).commit()
+                || !name.equals(SecretStore.reveal(
+                        sp.getString(KEY_CLIENT_NAME, null)))) {
+            throw new IOException("Could not store the remote identity");
+        }
+    }
+
+    // ---- unique client name (pure, JVM-tested) ------------------
+
+    /** Fresh random suffix: CLIENT_SUFFIX_CHARS lowercase hex. */
+    static String newSuffix() {
+        byte[] b = new byte[CLIENT_SUFFIX_CHARS / 2];
+        new SecureRandom().nextBytes(b);
+        return toHex(b);
+    }
+
+    static boolean isValidSuffix(String suffix) {
+        if (suffix == null || suffix.length() != CLIENT_SUFFIX_CHARS) {
+            return false;
+        }
+        for (int i = 0; i < suffix.length(); i++) {
+            char c = suffix.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * "NexPlayer <model> <suffix>", sanitized and bounded to
+     * MAX_CLIENT_NAME_CHARS with the suffix always intact
+     * (the model is truncated, never the suffix). The model
+     * is reduced to a DN-safe printable-ASCII charset
+     * (letters, digits, space, - . _ ( )) so the name is
+     * identical as pairing client name, certificate CN and
+     * DN string; anything else (controls, quotes, DN
+     * separators, non-ASCII) becomes a space and whitespace
+     * collapses. An empty/garbage model reads "Phone" — the
+     * suffix still makes the name unique. Pure.
+     */
+    static String uniqueClientName(String model, String suffix) {
+        if (!isValidSuffix(suffix)) {
+            throw new IllegalArgumentException("bad client suffix");
+        }
+        int modelBudget = MAX_CLIENT_NAME_CHARS
+                - CLIENT_NAME_PREFIX.length() - 1 - CLIENT_SUFFIX_CHARS;
+        String clean = sanitizeModel(model, modelBudget);
+        return CLIENT_NAME_PREFIX + clean + " " + suffix;
+    }
+
+    /** True only for the exact unique shape uniqueClientName
+     *  mints: prefix, sanitized non-empty model, single
+     *  spaces, valid suffix, within the bound. The legacy
+     *  generic name and every near-miss are false. Pure. */
+    static boolean isUniqueClientName(String name) {
+        if (name == null || name.length() > MAX_CLIENT_NAME_CHARS
+                || !name.startsWith(CLIENT_NAME_PREFIX)) {
+            return false;
+        }
+        int suffixAt = name.length() - CLIENT_SUFFIX_CHARS;
+        if (suffixAt <= CLIENT_NAME_PREFIX.length()
+                || name.charAt(suffixAt - 1) != ' '
+                || !isValidSuffix(name.substring(suffixAt))) {
+            return false;
+        }
+        String model = name.substring(
+                CLIENT_NAME_PREFIX.length(), suffixAt - 1);
+        return !model.isEmpty()
+                && model.equals(sanitizeModel(model, model.length()));
+    }
+
+    private static String sanitizeModel(String model, int budget) {
+        StringBuilder sb = new StringBuilder();
+        if (model != null) {
+            for (int i = 0; i < model.length(); i++) {
+                char c = model.charAt(i);
+                boolean allowed = (c >= 'A' && c <= 'Z')
+                        || (c >= 'a' && c <= 'z')
+                        || (c >= '0' && c <= '9')
+                        || c == '-' || c == '.' || c == '_'
+                        || c == '(' || c == ')';
+                if (allowed) {
+                    sb.append(c);
+                } else if (sb.length() > 0
+                        && sb.charAt(sb.length() - 1) != ' ') {
+                    sb.append(' ');
+                }
+            }
+        }
+        String s = sb.toString().trim();
+        if (s.length() > budget) {
+            s = s.substring(0, Math.max(0, budget)).trim();
+        }
+        // No dangling separator after truncation/trim.
+        while (!s.isEmpty() && "-._( ".indexOf(s.charAt(s.length() - 1)) >= 0) {
+            s = s.substring(0, s.length() - 1).trim();
+        }
+        while (!s.isEmpty() && "-._) ".indexOf(s.charAt(0)) >= 0) {
+            s = s.substring(1).trim();
+        }
+        return s.isEmpty() ? "Phone" : s;
+    }
+
+    /** CN value from a DN string ("CN=...,O=..."), unescaped,
+     *  or null when there is no CN. Our own certs carry a
+     *  single sanitized CN, but parsing stays escape-aware so
+     *  a legacy/foreign value can never smuggle a separator.
+     *  Pure. */
+    static String commonName(String dn) {
+        if (dn == null) return null;
+        int i = 0;
+        while (i < dn.length()) {
+            int eq = -1;
+            for (int j = i; j < dn.length(); j++) {
+                char c = dn.charAt(j);
+                if (c == '\\') { j++; continue; }
+                if (c == '=') { eq = j; break; }
+                if (c == ',') break;
+            }
+            if (eq < 0) return null;
+            String type = dn.substring(i, eq).trim();
+            StringBuilder value = new StringBuilder();
+            int j = eq + 1;
+            for (; j < dn.length(); j++) {
+                char c = dn.charAt(j);
+                if (c == '\\' && j + 1 < dn.length()) {
+                    value.append(dn.charAt(++j));
+                } else if (c == ',') {
+                    break;
+                } else {
+                    value.append(c);
+                }
+            }
+            if ("CN".equalsIgnoreCase(type)) {
+                String v = value.toString().trim();
+                return v.isEmpty() ? null : v;
+            }
+            i = j + 1;
+        }
+        return null;
     }
 
     /** Same key+cert, constant-shape compare; key byte
@@ -389,13 +819,21 @@ final class RemoteIdentityChunk {
         }
     }
 
-    private static RemoteIdentityChunk create(String displayName)
+    /** Mints an identity whose cert CN is exactly the unique
+     *  client name. Refuses any non-unique name: no code path
+     *  may mint the legacy generic identity again. */
+    private static RemoteIdentityChunk create(String clientName,
+                                              boolean staged)
             throws GeneralSecurityException {
+        if (!isUniqueClientName(clientName)) {
+            throw new IllegalArgumentException(
+                    "refusing to mint a non-unique remote identity");
+        }
         KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
         g.initialize(2048);
         KeyPair kp = g.generateKeyPair();
         return new RemoteIdentityChunk(kp.getPrivate(),
-                selfSigned(kp, sanitizeName(displayName)));
+                selfSigned(kp, clientName), clientName, staged);
     }
 
     /** hex(pkcs8) + "." + hex(certDer) — the sealed payload. */
@@ -423,7 +861,15 @@ final class RemoteIdentityChunk {
             X509Certificate cert = (X509Certificate) CertificateFactory
                     .getInstance("X.509")
                     .generateCertificate(new ByteArrayInputStream(der));
-            return new RemoteIdentityChunk(key, cert);
+            // Client name is read back from the cert CN
+            // itself: a stored legacy cert reports the legacy
+            // name (and migrates at pairing), a unique cert
+            // reports its unique name, whatever any separate
+            // prefs value claims.
+            String cn = commonName(
+                    cert.getSubjectX500Principal().getName());
+            return new RemoteIdentityChunk(key, cert,
+                    cn == null ? LEGACY_CLIENT_NAME : cn, false);
         } catch (GeneralSecurityException | RuntimeException e) {
             return null;
         } finally {
@@ -534,6 +980,8 @@ final class RemoteIdentityChunk {
             SECRET_GENERATION.incrementAndGet();
             cachedIdentity = null;
             cachedGeneration = -1L;
+            cachedStagedIdentity = null;
+            cachedStagedGeneration = -1L;
             SharedPreferences sp = prefs(ctx);
             for (int attempt = 0; attempt < 2; attempt++) {
                 SharedPreferences.Editor edit = sp.edit();
@@ -876,17 +1324,6 @@ final class RemoteIdentityChunk {
             out[i] = (byte) ((hi << 4) | lo);
         }
         return out;
-    }
-
-    private static String sanitizeName(String name) {
-        if (name == null) return "NexPlayer";
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < name.length() && sb.length() < 48; i++) {
-            char c = name.charAt(i);
-            if (c >= 0x20 && c < 0x7F && c != '"' && c != '\\') sb.append(c);
-        }
-        String s = sb.toString().trim();
-        return s.isEmpty() ? "NexPlayer" : s;
     }
 
     // ---- minimal DER writer for one self-signed certificate -----

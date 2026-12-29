@@ -68,6 +68,10 @@ public class Prefs  extends PrefsMigrationChunk {
      *  is exactly as before until switched on in Settings. */
     public boolean remoteTabShown() { return safeBoolean(sp, KEY_REMOTE_TAB, false); }
     public void setRemoteTabShown(boolean v) { sp.edit().putBoolean(KEY_REMOTE_TAB, v).apply(); }
+    /** Q: Remote notification on/off, same pref in Regular
+     *  and Remote Mode. Default true (existing behaviour). */
+    public boolean remoteNotifEnabled() { return safeBoolean(sp, KEY_REMOTE_NOTIF, true); }
+    public void setRemoteNotifEnabled(boolean v) { sp.edit().putBoolean(KEY_REMOTE_NOTIF, v).apply(); }
 
     /** v3.4: All Videos also lists videos inside folders that hold a
      *  .nomedia file (Android's media catalogue skips them). Default

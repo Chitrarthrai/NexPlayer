@@ -119,7 +119,9 @@ public class NexPlayerApp extends Application {
         // playback does not stall 18.7 s in freetype (26 Dec
         // 2026 log). Version-stamped: re-runs once after an
         // app update, no-op when the stamp is current.
-        SharedLibVlc.prewarmAsync(this);
+        // F: Remote Mode has no playback — do not warm libVLC
+        // (or build its font cache) for a TV remote.
+        if (!prefs.remoteMode()) SharedLibVlc.prewarmAsync(this);
     }
 
     private void deleteTree(File f) {

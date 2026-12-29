@@ -101,7 +101,10 @@ public class AboutActivity extends ThemedActivity {
 
     private boolean updatesModuleLoaded() {
         try {
-            return new Prefs(this).modulesTabShown()
+            // F: modules are hidden in Remote Mode, so About
+            // offers the releases page, never the module.
+            return !RemoteMode.isRemote(this)
+                    && new Prefs(this).modulesTabShown()
                     && ModuleLoader.byId(this, UPDATES_MODULE) != null;
         } catch (Throwable t) {
             return false;

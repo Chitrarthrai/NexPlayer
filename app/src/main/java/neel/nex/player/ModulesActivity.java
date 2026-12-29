@@ -51,6 +51,8 @@ public class ModulesActivity extends ThemedActivity {
         BottomNav.attach(this, BottomNav.MODULES);
         CastHeader.attach(this, findViewById(R.id.btnCast),
                 false);
+        RemoteHeaderChunk.attach(this,
+                findViewById(R.id.btnRemote), false);
         if (savedInstanceState != null)
             detailId = savedInstanceState.getString("detailId");
         refresh();
@@ -75,6 +77,8 @@ public class ModulesActivity extends ThemedActivity {
         super.onResume();
         CastHeader.refresh(this, findViewById(R.id.btnCast),
                 false);
+        RemoteHeaderChunk.refresh(this,
+                findViewById(R.id.btnRemote), false);
         BottomNav.attach(this, BottomNav.MODULES);
         BottomNav.showBarAnimated(this);
         refresh();

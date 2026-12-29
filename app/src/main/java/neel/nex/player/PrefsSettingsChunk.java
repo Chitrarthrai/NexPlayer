@@ -14,6 +14,36 @@ abstract class PrefsSettingsChunk extends PrefsKeysChunk {
     public boolean isFirstRunDone() { return safeBoolean(sp, KEY_FIRST_RUN, false); }
     public void setFirstRunDone() { sp.edit().putBoolean(KEY_FIRST_RUN, true).apply(); }
 
+    /** F Remote Mode: "regular" (default) or "remote"; unknown
+     *  stored values normalize to regular, never to a half-mode. */
+    public String appMode() {
+        return RemoteMode.normalize(safeString(sp, KEY_APP_MODE, RemoteMode.REGULAR));
+    }
+    public boolean remoteMode() { return RemoteMode.REMOTE.equals(appMode()); }
+
+    /** F: persist a mode switch AND the Regular-mode TV Remote
+     *  toggle in ONE commit, before the clean restart, so the
+     *  process can die at any point and still wake in exactly
+     *  one whole mode. Never wipes anything: the toggle write
+     *  here is a plain flag, not BottomNav.setRemoteTabShown
+     *  (whose off path is the paired-TV reset). */
+    public boolean setAppModeAndRemoteTab(String mode, boolean remoteTab) {
+        return sp.edit()
+                .putString(KEY_APP_MODE, RemoteMode.normalize(mode))
+                .putBoolean(KEY_REMOTE_TAB, remoteTab)
+                .commit();
+    }
+
+    /** F: first-run Remote Mode choice — mode, Remote toggle
+     *  and first-run-done land together or not at all. */
+    public boolean finishSetupRemoteMode() {
+        return sp.edit()
+                .putString(KEY_APP_MODE, RemoteMode.REMOTE)
+                .putBoolean(KEY_REMOTE_TAB, true)
+                .putBoolean(KEY_FIRST_RUN, true)
+                .commit();
+    }
+
     /** 4.1: folder sort order (design §4.5 "Name A–Z"): see ItemSource.SORT_*. */
     public int folderSort() { return safeInt(sp, "folder_sort", 0); }
     public void setFolderSort(int v) { sp.edit().putInt("folder_sort", v).apply(); }

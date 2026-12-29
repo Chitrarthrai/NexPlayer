@@ -82,6 +82,12 @@
         <ImageButton android:id="@+id/btnMore" style="@style/NexPlayerIcon"
             android:layout_marginStart="2dp"
             android:src="@drawable/ic_more" android:contentDescription="@string/player_more_options"/>
+        <!-- AC: Remote top-right corner; INVISIBLE reserves slot. -->
+        <ImageButton android:id="@+id/btnRemote" style="@style/NexPlayerIcon"
+            android:layout_gravity="center_vertical"
+            android:src="@drawable/ic_remote"
+            android:contentDescription="TV Remote"
+            android:visibility="invisible"/>
     </LinearLayout>
 
     <!-- Centre: back N s · play/pause · forward N s (N from Settings) -->

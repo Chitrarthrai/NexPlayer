@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F Remote Mode: setup choice, the minimal Remote-Mode
+     Settings, and the switch warnings. Nothing here promises
+     a wipe: switching modes hides, never deletes. -->
+<resources>
+    <!-- Setup (Permissions screen) -->
+    <string name="perm_remote_mode">Remote Mode</string>
+    <string name="perm_remote_mode_sub">Just a TV remote — no media library, no storage permission. Pair a TV and control it from here</string>
+
+    <!-- Settings, both modes -->
+    <string name="settings_group_app_mode">App mode</string>
+    <string name="remote_mode_row">Switch to Remote Mode</string>
+    <string name="remote_mode_row_note_regular">Use NexPlayer as a TV remote only</string>
+    <string name="remote_mode_row_value_regular">Regular</string>
+    <string name="remote_mode_row_value_remote">Remote</string>
+    <string name="remote_mode_switch_regular">Switch to Regular mode</string>
+    <string name="remote_mode_switch_regular_note">Bring back Home, media and modules</string>
+
+    <!-- Switch warnings -->
+    <string name="remote_mode_to_remote_title">Switch to Remote Mode?</string>
+    <string name="remote_mode_to_remote_msg">NexPlayer will restart as a TV remote only: the paired-TV list and Settings, nothing else.\n\nHome, media, Cast and modules are hidden, not deleted — everything, including your paired TVs, is still here when you switch back. No storage permission is needed in Remote Mode.</string>
+    <string name="remote_mode_to_remote_confirm">Switch and restart</string>
+    <string name="remote_mode_to_regular_title">Switch to Regular mode?</string>
+    <string name="remote_mode_to_regular_msg">NexPlayer will restart with the full layout: Home, media, modules and Settings.\n\nYour paired TVs carry over — if a TV is paired, TV Remote stays on in the bottom bar. No permission is asked for now; you can grant storage access later in Settings › Permissions &amp; setup. Nothing is deleted.</string>
+    <string name="remote_mode_to_regular_confirm">Switch and restart</string>
+    <string name="remote_mode_switch_failed">Couldn\'t save the mode switch — nothing was changed.</string>
+    <string name="remote_mode_blocked">Remote Mode is on — switch to Regular mode in Settings to use this.</string>
+
+    <!-- Minimal Remote-Mode Settings: TV Remote options -->
+    <string name="remote_mode_group_remote">TV Remote</string>
+    <string name="remote_mode_paired">Paired TVs</string>
+    <string name="remote_mode_paired_note">Add, pair or remove TVs on the Remote page</string>
+    <string name="remote_mode_paired_none">None yet</string>
+    <string name="remote_mode_wake">Wake TV (Power)</string>
+    <string name="remote_mode_wake_note">Power wakes the TV. For standby wake, set its Wake-on-LAN MAC from the TV\'s menu on the Remote page</string>
+    <string name="remote_mode_notif">Remote notification</string>
+    <string name="remote_mode_notif_note">⚡ Power, ▶️ play and 🔇 mute for your TV, without opening the remote</string>
+    <string name="remote_mode_notif_on">Allowed</string>
+    <string name="remote_mode_notif_off">Not allowed</string>
+    <string name="remote_mode_tile">Quick Settings tile</string>
+    <string name="remote_mode_tile_note">Open the TV Remote straight from the Quick Settings panel</string>
+    <string name="remote_mode_tile_add">Add tile</string>
+    <string name="remote_mode_tile_manual_title">Add the TV Remote tile</string>
+    <string name="remote_mode_tile_manual_msg">Pull down the Quick Settings panel, tap the edit (pencil) button, and add the TV Remote tile. One tap on it opens the remote.</string>
+
+    <!-- Minimal Remote-Mode Settings: diagnostics -->
+    <string name="remote_mode_group_diag">Diagnostics</string>
+    <string name="remote_mode_verbose_note">Writes debug logs to the app cache, for About › Save debug log</string>
+    <string name="remote_mode_about_note">Version, credits and debug logs</string>
+</resources>

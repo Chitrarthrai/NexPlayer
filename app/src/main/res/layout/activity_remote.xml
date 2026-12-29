@@ -9,8 +9,7 @@
      Theme attrs only, so White/Dark/Dimm/module themes all colour
      it. The old empty voice slot in the Back/Home row now holds
      the Apps button (Neel's grid icon): it opens a thin, low
-     right side panel over a pre-calculated frosted blur of the
-     remote — Crunchyroll / YouTube / NexPlayer, cross at the
+     right side panel over a flat theme backdrop (Y) — Crunchyroll / YouTube / NexPlayer, cross at the
      panel bottom, panel mid aligned to the clicked button. -->
 <!-- FrameLayout overlay root (7.0.12 frame-rate fix): the pages
      frame is ALWAYS full-height and header/pill overlay it, so
@@ -407,24 +406,30 @@
         android:layout_gravity="bottom"/>
 
     <!-- Apps panel overlay (above everything, incl. the pill):
-         frosted snapshot of the remote (pre-calculated once on
-         open, RemoteAppsChunk) + thin low right panel. Panel is
+         K: RemoteAppsChunk extends this overlay past the
+         root's status/cutout padding with negative margins on
+         open, so the flat backdrop fills the whole screen
+         edge-to-edge under the notch/gesture area; status
+         bar hides while open (X), no black frame; margins
+         reset on settle. Thin low right panel. Panel is
          128dp wide, 294dp tall, bottom margin 14dp, so its mid
          (161dp from the bottom) sits exactly on the Apps
          button's centre (40 clearance + 57 vol + 24 gap + 40
          half-row) and it covers the button at rest. Cross at
          the panel BOTTOM. Animation is transform/alpha only
          (bouncy overshoot scale about the button-centre pivot
-         + blur crossfade), never layout per frame. -->
+         + backdrop crossfade), never layout per frame. -->
     <FrameLayout android:id="@+id/remoteAppsOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone"
         android:contentDescription="@string/remote_apps_panel_desc">
-        <ImageView android:id="@+id/remoteAppsBlur"
+        <!-- Flat solid theme backdrop (nexBg: white light /
+             dark dark / dimm dimm), no blur; status hides. -->
+        <View android:id="@+id/remoteAppsBackdrop"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="fitXY"
+            android:background="?attr/nexBg"
             android:clickable="true" android:focusable="false"
             android:contentDescription="@string/remote_apps_close_desc"/>
         <LinearLayout android:id="@+id/remoteAppsPanel"

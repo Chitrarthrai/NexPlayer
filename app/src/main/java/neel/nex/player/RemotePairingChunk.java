@@ -86,16 +86,28 @@ final class RemotePairingChunk implements Closeable {
     private final AtomicBoolean closeStarted =
             new AtomicBoolean(false);
 
-    /** @param clientName shown on the TV while pairing. */
-    RemotePairingChunk(RemoteIdentityChunk identity, String host, String clientName) {
+    /**
+     * The client name shown to the TV is derived from the
+     * identity itself — it is the certificate CN, unique per
+     * phone (E) — never a caller-supplied string, so pairing
+     * name and cert name cannot diverge or fall back to the
+     * legacy generic name that made a second phone evict the
+     * first from the TV's pairing store.
+     */
+    RemotePairingChunk(RemoteIdentityChunk identity, String host) {
         RemoteIdentityChunk.requirePrivateHost(host);
         if (identity == null) throw new IllegalArgumentException("identity required");
+        if (!identity.isUniqueIdentity()) {
+            throw new IllegalArgumentException(
+                    "pairing requires a unique per-phone identity");
+        }
         this.identity = identity;
         this.host = host;
-        String name = clientName == null ? "" : clientName.trim();
-        if (name.length() > 64) name = name.substring(0, 64).trim();
-        this.clientName = name.isEmpty() ? "NexPlayer" : name;
+        this.clientName = identity.clientName();
     }
+
+    /** Client name presented to the TV (== cert CN). */
+    String clientName() { return clientName; }
 
     /** Connects and handshakes up to the TV displaying its code.
      *  On any failure the socket is closed before rethrowing —

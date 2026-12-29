@@ -133,10 +133,14 @@
 
     <!-- 44dp borderless header icon button, tinted nexText. -->
     <style name="NexIconButton">
-        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_width">36dp</item>
         <item name="android:layout_height">44dp</item>
         <item name="android:background">@drawable/ripple_oval</item>
-        <item name="android:scaleType">center</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:paddingLeft">9dp</item>
+        <item name="android:paddingRight">9dp</item>
+        <item name="android:paddingTop">13dp</item>
+        <item name="android:paddingBottom">13dp</item>
         <item name="tint">?attr/nexText</item>
     </style>
 
@@ -185,10 +189,14 @@
 
     <!-- 4.1: video player (always dark). Top-bar icon: 44dp, white. -->
     <style name="NexPlayerIcon">
-        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_width">36dp</item>
         <item name="android:layout_height">44dp</item>
         <item name="android:background">@drawable/ripple_white_oval</item>
-        <item name="android:scaleType">center</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:paddingLeft">9dp</item>
+        <item name="android:paddingRight">9dp</item>
+        <item name="android:paddingTop">13dp</item>
+        <item name="android:paddingBottom">13dp</item>
         <item name="tint">@color/white</item>
     </style>
     <!-- Tools row: 40dp ghost button, 22dp icon + optional 13sp label. -->

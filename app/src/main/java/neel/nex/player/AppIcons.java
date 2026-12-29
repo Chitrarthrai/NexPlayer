@@ -60,6 +60,15 @@ final class AppIcons {
             ".LauncherDefault", ".LauncherSimpleLight",
             ".LauncherSimpleDark", ".LauncherAuroraLight",
             ".LauncherAuroraDark"};
+    /** M: Remote Mode launcher identity only (coral remote
+     *  icon + NexRemote label). Regular mode restores the
+     *  picked/stock NexPlayer alias; the picker preference
+     *  itself is never overwritten by a mode switch. */
+    static final String REMOTE_COMPONENT = ".LauncherNexRemote";
+    private static final String[] ALL_COMPONENTS = {
+            ".LauncherDefault", ".LauncherSimpleLight",
+            ".LauncherSimpleDark", ".LauncherAuroraLight",
+            ".LauncherAuroraDark", REMOTE_COMPONENT};
     private static final int[] LABELS = {
             R.string.icon_stock, R.string.icon_simple_light,
             R.string.icon_simple_dark, R.string.icon_aurora_light,
@@ -94,6 +103,14 @@ final class AppIcons {
         return COMPONENTS[indexOf(value)];
     }
 
+    /** M: Remote Mode -> NexRemote alias; Regular -> the
+     *  picked/stock NexPlayer alias. Pure. */
+    static String desiredComponent(boolean remoteMode,
+                                   String picked) {
+        return remoteMode ? REMOTE_COMPONENT
+                : componentFor(picked);
+    }
+
     static int labelRes(String value) {
         return LABELS[indexOf(value)];
     }
@@ -118,7 +135,30 @@ final class AppIcons {
      *  variant must not change the UI shape. A theme header asset
      *  replacing the Home bitmap keeps this same round outline. */
     static void showCurrentRound(ImageView view) {
-        if (view != null) show(view, current(view.getContext()), true);
+        if (view == null) return;
+        if (new Prefs(view.getContext()).remoteMode()) {
+            view.setImageResource(
+                    R.drawable.app_icon_preview_nexremote);
+            view.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            view.setBackground(null);
+            view.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(
+                        View v, Outline outline) {
+                    int size = Math.min(v.getWidth(), v.getHeight());
+                    if (size <= 0) {
+                        outline.setRect(0, 0, Math.max(1, v.getWidth()),
+                                Math.max(1, v.getHeight()));
+                        return;
+                    }
+                    int left = (v.getWidth() - size) / 2;
+                    int top = (v.getHeight() - size) / 2;
+                    outline.setOval(left, top, left + size, top + size);
+                }
+            });
+            view.setClipToOutline(true);
+            return;
+        }
+        show(view, current(view.getContext()), true);
     }
 
     private static void show(ImageView view, String value,
@@ -182,7 +222,9 @@ final class AppIcons {
     static boolean setAlias(Context c, String value) {
         try {
             PackageManager pm = c.getPackageManager();
-            String chosen = componentFor(value);
+            // M: mode decides; picked value untouched.
+            String chosen = desiredComponent(
+                    new Prefs(c).remoteMode(), value);
             // Enable first so there is never a moment with no
             // launcher entry at all. If the chosen alias was
             // deleted from the manifest in an update, enabling
@@ -198,7 +240,7 @@ final class AppIcons {
                 setState(pm, c, chosen,
                         PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
             }
-            for (String component : COMPONENTS) {
+            for (String component : ALL_COMPONENTS) {
                 if (!component.equals(chosen)) {
                     // A missing non-chosen alias is already
                     // effectively disabled; it must not abort
@@ -213,7 +255,7 @@ final class AppIcons {
             // failure mid-loop must not leave two launcher entries.
             for (int attempt = 0; attempt < 2; attempt++) {
                 boolean ok = true;
-                for (String component : COMPONENTS) {
+                for (String component : ALL_COMPONENTS) {
                     int want = component.equals(chosen)
                             ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                             : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
@@ -252,7 +294,8 @@ final class AppIcons {
      *  already correct; safe on every app/themed-screen start. */
     static void reconcile(Context c) {
         try {
-            String desired = componentFor(current(c));
+            String desired = desiredComponent(
+                    new Prefs(c).remoteMode(), current(c));
             PackageManager pm = c.getPackageManager();
             // A desired alias deleted in an update can never be
             // enabled; the heal target is LauncherDefault (via
@@ -262,7 +305,7 @@ final class AppIcons {
             if (!componentExists(pm, c, desired)) {
                 desired = COMPONENTS[0];
             }
-            for (String component : COMPONENTS) {
+            for (String component : ALL_COMPONENTS) {
                 boolean enabled;
                 try {
                     int state = pm.getComponentEnabledSetting(

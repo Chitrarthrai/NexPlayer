@@ -36,7 +36,7 @@ import androidx.core.widget.CompoundButtonCompat;
  * A row with a value opens a single-choice dialog; a switch row toggles
  * in place. Behaviour of each setting is unchanged.
  */
-public class SettingsActivity extends SettingsAdvancedChunk {
+public class SettingsActivity extends SettingsRemoteChunk {
     /** 4.5.0: last measured cache size in bytes (-1 = measuring).
      *  Measured off the UI thread; the row shows the real bytes. */
     private volatile long cacheBytes = -1;
@@ -62,24 +62,37 @@ public class SettingsActivity extends SettingsAdvancedChunk {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_settings);
         prefs = new Prefs(this);
+        // F Remote Mode: minimal Settings only (switch to
+        // Regular, theme, remote options, logs, About). The
+        // regular rows and Cast header do not exist here;
+        // their settings/data are hidden, never deleted.
+        if (prefs.remoteMode()) {
+            setContentView(R.layout.activity_settings_remote);
+            BottomNav.attach(this, BottomNav.SETTINGS);
+            wireRemoteSettings();
+            return;
+        }
+        setContentView(R.layout.activity_settings);
         BottomNav.attach(this, BottomNav.SETTINGS);
         CastHeader.attach(this, findViewById(R.id.btnCast),
                 false);
+        RemoteHeaderChunk.attach(this,
+                findViewById(R.id.btnRemote), false);
+
+        // F: App mode — enter Remote Mode (warning first,
+        // then a clean restart; nothing is deleted).
+        valueRow(R.id.rowRemoteMode, R.string.remote_mode_row,
+                R.string.remote_mode_row_note_regular, new Runnable() {
+            @Override public void run() {
+                RemoteMode.confirmSwitch(SettingsActivity.this, true);
+            }
+        });
+        setValue(R.id.rowRemoteMode,
+                getString(R.string.remote_mode_row_value_regular));
 
         // Appearance — segmented theme control.
-        for (int i = 0; i < THEME_IDS.length; i++) {
-            final String value = THEME_VALUES[i];
-            findViewById(THEME_IDS[i]).setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    if (value.equals(prefs.theme())) return;
-                    showTheme(value);
-                    onThemeChosen(value);
-                }
-            });
-        }
-        showTheme(prefs.theme());
+        wireTheme();
         valueRow(R.id.rowIcons, R.string.settings_icons,
                 R.string.settings_icons_note, new Runnable() {
             @Override public void run() {
@@ -156,6 +169,8 @@ public class SettingsActivity extends SettingsAdvancedChunk {
                         .show();
             }
         });
+        // Q: Remote notification toggle (same pref as Remote Mode).
+        wireRemoteNotifToggle(R.id.rowRemoteNotifRegular);
         // Playback.
         valueRow(R.id.rowHw, R.string.settings_hw, 0, new Runnable() {
             @Override public void run() {
@@ -268,6 +283,21 @@ public class SettingsActivity extends SettingsAdvancedChunk {
         refresh();
     }
 
+    /** Segmented theme control, shared by both modes. */
+    protected void wireTheme() {
+        for (int i = 0; i < THEME_IDS.length; i++) {
+            final String value = THEME_VALUES[i];
+            findViewById(THEME_IDS[i]).setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (value.equals(prefs.theme())) return;
+                    showTheme(value);
+                    onThemeChosen(value);
+                }
+            });
+        }
+        showTheme(prefs.theme());
+    }
+
     // ---------------------------------------------------------------- rows
 
     private interface Choice { void pick(int index); }
@@ -280,7 +310,7 @@ public class SettingsActivity extends SettingsAdvancedChunk {
     private interface DeferredToggle { void request(boolean on, Runnable apply); }
     private interface SwitchTap { void onTap(SwitchCompat sw); }
 
-    private View valueRow(int id, int label, int note, final Runnable onTap) {
+    protected View valueRow(int id, int label, int note, final Runnable onTap) {
         View row = findViewById(id);
         ((TextView) row.findViewById(R.id.rowLabel)).setText(label);
         setNote(row, note);
@@ -379,11 +409,11 @@ public class SettingsActivity extends SettingsAdvancedChunk {
         });
     }
 
-    private void switchRow(int id, int label, int note, boolean on, Toggle toggle) {
+    protected void switchRow(int id, int label, int note, boolean on, Toggle toggle) {
         switchRow(findViewById(id), label, note, on, toggle);
     }
 
-    private void setValue(int rowId, CharSequence value) {
+    protected void setValue(int rowId, CharSequence value) {
         ((TextView) findViewById(rowId).findViewById(R.id.rowValue)).setText(value);
     }
 
@@ -619,8 +649,15 @@ public class SettingsActivity extends SettingsAdvancedChunk {
 
     @Override protected void onResume() {
         super.onResume();
+        if (prefs != null && prefs.remoteMode()) {
+            BottomNav.attach(this, BottomNav.SETTINGS);
+            refreshRemote();
+            return;
+        }
         CastHeader.refresh(this, findViewById(R.id.btnCast),
                 false);
+        RemoteHeaderChunk.refresh(this,
+                findViewById(R.id.btnRemote), false);
         // 4.5.0: cache size / history count are live values.
         // 4.5.6: re-attach nav so the tab dot syncs after About.
         BottomNav.attach(this, BottomNav.SETTINGS);

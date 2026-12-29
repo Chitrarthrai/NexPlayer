@@ -38,16 +38,12 @@
          a partial wake lock + Wi-Fi lock (see TransferService).
          Target SDK 34 needs the type-specific permission. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <!-- TV Remote grace: connectedDevice foreground service
-         keeps a pad session alive for 12 minutes after the
-         remote page leaves the screen (RemoteSessionService).
-         Android 14 needs the type-specific permission; the
-         type prerequisite is already met by
-         CHANGE_WIFI_MULTICAST_STATE above. RECEIVE_BOOT_COMPLETED
+    <!-- TV Remote (G): no foreground service; leaving the pad
+         pauses the session, a plain notification remains.
+         RECEIVE_BOOT_COMPLETED
          only lets RemoteBootReceiver record a "prepared" flag
          at boot/update — it never wakes the TV and never
          starts the service. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- v3.4: extractNativeLibs=true keeps the APK small (~49 MB).
@@ -131,6 +127,20 @@
             android:icon="@mipmap/ic_launcher_aurora_dark"
             android:roundIcon="@mipmap/ic_launcher_aurora_dark"
             android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- M: Remote Mode only — coral remote icon +
+             NexRemote name; Regular restores the picked/stock
+             NexPlayer alias above. -->
+        <activity-alias android:name=".LauncherNexRemote"
+            android:targetActivity=".MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_launcher_nexremote"
+            android:roundIcon="@mipmap/ic_launcher_nexremote"
+            android:label="@string/app_name_nexremote">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -239,11 +249,8 @@
         <activity android:name=".IconsActivity" android:exported="false" />
         <activity android:name=".ModulesActivity" android:exported="false" />
         <activity android:name=".RemoteActivity" android:exported="false" android:windowSoftInputMode="adjustNothing" />
-        <!-- TV Remote grace session: connectedDevice FGS,
-             started only from the pad page while foreground,
-             stopped on pad close / toggle-off / unpair / the
-             12-minute grace expiry. Notification tap returns
-             to RemoteActivity; TV label only, never its IP. -->
+        <!-- TV Remote: no foreground service (G). Plain notification
+             buttons via RemoteActionReceiver (non-exported). -->
         <service android:name=".RemoteTileService"
             android:exported="true"
             android:icon="@drawable/ic_remote"
@@ -253,9 +260,8 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
-        <service android:name=".RemoteSessionService"
-            android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+        <receiver android:name=".RemoteActionReceiver"
+            android:exported="false" />
         <!-- Boot/update preparation only: records a persisted
              flag when Remote is enabled with a paired TV. No
              TV wake, no FGS start, no network callback (the

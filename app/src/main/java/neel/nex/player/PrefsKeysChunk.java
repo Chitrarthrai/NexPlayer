@@ -96,6 +96,8 @@ abstract class PrefsKeysChunk {
     public static final String KEY_VIDEOS_TAB = "show_videos_tab"; // 4.1.4: Videos (All videos) bottom-nav tab + Home search, default false (fresh installs; stored wins)
     public static final String KEY_MODULES_TAB = "show_modules_tab"; // test: Modules bottom-nav tab, default false
     public static final String KEY_REMOTE_TAB = "show_remote_tab"; // test: TV Remote bottom-nav tab, default false
+    public static final String KEY_REMOTE_NOTIF = "remote_notification_enabled"; // Q: default true, both modes
+    public static final String KEY_APP_MODE = "app_mode"; // F: "regular" (default) / "remote" (RemoteMode)
     public static final String KEY_SHOW_NOMEDIA = "show_nomedia_videos"; // v3.4, default false
     public static final String KEY_HIDDEN_PRIVATE = "hidden_folders_private"; // 4.5.2, default false
     public static final String KEY_SUB_SIZE = "sub_size"; // "small"/"medium"/"large", default medium

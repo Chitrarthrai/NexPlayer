@@ -58,7 +58,8 @@
     <string name="remote_done">Done</string>
     <string name="remote_back_desc">Back</string>
     <string name="remote_home_desc">Home</string>
-    <string name="remote_mute_desc">Mute</string>
+    <string name="remote_mute_desc">Mute or unmute</string>
+    <string name="remote_play_pause_desc">Play or pause</string>
     <string name="remote_vol_down_desc">Volume down</string>
     <string name="remote_vol_up_desc">Volume up</string>
     <string name="remote_dpad_desc">Directional pad. Tap a direction, or OK in the middle.</string>
@@ -101,7 +102,7 @@
     <!-- Grace session foreground-service notification: TV name
          only, never its IP address. -->
     <string name="remote_grace_channel">TV Remote session</string>
-    <string name="remote_grace_channel_desc">Keeps the TV remote connected briefly after you leave it, so returning is instant</string>
+    <string name="remote_grace_channel_desc">Power, play/pause and mute for your TV, without opening the remote</string>
     <string name="remote_grace_notif_title">TV Remote</string>
     <string name="remote_grace_notif_text">%1$s · tap to open the remote</string>
     <string name="remote_grace_notif_text_generic">Tap to open the remote</string>

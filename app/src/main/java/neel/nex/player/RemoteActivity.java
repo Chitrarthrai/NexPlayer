@@ -22,8 +22,8 @@ import android.view.View;
  * this activity owns page state, the pill fade, the phone
  * volume rocker (TV volume while the remote page is open) and
  * lifecycle. Leaving with the pad open arms a 12-minute grace
- * session (RemoteGraceChunk + RemoteSessionService): the
- * controller is retained, not disconnected, and returning —
+ * session (RemoteGraceChunk, no foreground service): the
+ * controller is retained but paused/disconnected, and returning —
  * same instance, recreated instance, or notification tap —
  * reattaches to it without reconnecting if it is still live.
  * Leaving from the list, closing the pad, toggle-off, unpair
@@ -330,6 +330,19 @@ public class RemoteActivity extends ThemedActivity
         return controller;
     }
 
+    @Override public boolean powerTv(RemoteStoreChunk.Tv tv) {
+        // L: exactly inside Power logic. Live pad session for
+        // this TV: direct sendKey toggle. Else one-shot
+        // two-phase probe/wake (RemoteNotifyChunk).
+        if (padOpen && tv.host.equals(padHost)
+                && controller.isConnected()) {
+            return controller.sendKey(RemoteUiChunk.KEY_POWER,
+                    RemoteUiChunk.DIR_SHORT);
+        }
+        return RemoteNotifyChunk.sendOneShot(
+                this, tv, RemoteUiChunk.KEY_POWER, null);
+    }
+
     @Override public void openRemote(RemoteStoreChunk.Tv tv) {
         padOpen = true;
         padHost = tv.host;
@@ -347,6 +360,7 @@ public class RemoteActivity extends ThemedActivity
                 && controller.isConnectingOrConnected();
         padChunk.open(tv);
         RemoteGraceChunk.onPadOpened(this, this, controller, tv);
+        requestNotifPermissionOnce(tv);
         if (!alreadyLive) {
             controller.connect(tv);
         } else if (controller.isConnected()) {
@@ -403,6 +417,38 @@ public class RemoteActivity extends ThemedActivity
             }
         });
         pageAnim.start();
+    }
+
+    /** A: notification was missing because POST_NOTIFICATIONS
+     *  was only ever asked in Settings. Ask once when the pad
+     *  first opens; on grant, show it immediately. */
+    private RemoteStoreChunk.Tv notifTv;
+    private void requestNotifPermissionOnce(
+            RemoteStoreChunk.Tv tv) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        if (checkSelfPermission(
+                android.Manifest.permission.POST_NOTIFICATIONS)
+                == android.content.pm.PackageManager
+                        .PERMISSION_GRANTED) return;
+        android.content.SharedPreferences sp =
+                getSharedPreferences("remote_notify", MODE_PRIVATE);
+        if (sp.getBoolean("asked", false)) return;
+        sp.edit().putBoolean("asked", true).apply();
+        notifTv = tv;
+        requestPermissions(new String[]{
+                android.Manifest.permission.POST_NOTIFICATIONS},
+                0x524d);
+    }
+
+    @Override public void onRequestPermissionsResult(int req,
+            String[] perms, int[] grants) {
+        super.onRequestPermissionsResult(req, perms, grants);
+        if (req == 0x524d && grants.length > 0
+                && grants[0] == android.content.pm.PackageManager
+                        .PERMISSION_GRANTED && notifTv != null) {
+            RemoteNotifyChunk.show(this, notifTv, true);
+        }
+        notifTv = null;
     }
 
     @Override public void closeRemote() {

@@ -92,6 +92,8 @@ public class HomeActivity extends HomeContinueChunk {
         // with its feature on; refreshed again on resume.
         HomeModuleSlots.refresh(this,
                 findViewById(R.id.btnHomeModuleAction));
+        RemoteHeaderChunk.attach(this,
+                findViewById(R.id.btnRemote), false);
         BottomNav.attach(this, BottomNav.HOME);
         loadFavorites();
         scanVideos(false);

@@ -11,6 +11,8 @@ import android.os.Bundle;
 public class CastDisplaysActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // F: Cast is hidden in Remote Mode.
+        if (RemoteMode.isRemote(this)) { finish(); return; }
         boolean opened = CastHostState.openDisplays(this,
                 null, this::finish);
         if (!opened) finish();

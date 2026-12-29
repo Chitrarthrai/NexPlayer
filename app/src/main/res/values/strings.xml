@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NexPlayer</string>
+    <string name="app_name_nexremote">NexRemote</string>
     <string name="welcome_title">Welcome to NexPlayer</string>
     <string name="welcome_sub">Your movies and shows, beautifully organised. Plays almost anything — from your phone, a USB drive or your home server.</string>
     <string name="continue_btn">Continue</string>
     <string name="perm_title">Permissions</string>
-    <string name="perm_sub">Choose how NexPlayer finds your media. You can change this later in Settings.</string>
+    <string name="perm_sub">Choose how you want to use NexPlayer. You can change this later in Settings.</string>
     <string name="perm_all">All file access</string>
     <string name="perm_all_sub">Auto-discover media and use external subtitles</string>
     <string name="perm_standard">Access to standard media</string>

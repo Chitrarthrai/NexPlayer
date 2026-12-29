@@ -46,7 +46,7 @@ final class AppBackup {
         SETTINGS.put("folder_sort", 0);
         for (String k : new String[]{Prefs.KEY_PREFER_SMB1, Prefs.KEY_HISTORY_ENABLED,
                 Prefs.KEY_HOME_RECENT, Prefs.KEY_VIDEOS_TAB, Prefs.KEY_MODULES_TAB,
-                Prefs.KEY_REMOTE_TAB, Prefs.KEY_SHOW_NOMEDIA,
+                Prefs.KEY_REMOTE_TAB, Prefs.KEY_REMOTE_NOTIF, Prefs.KEY_SHOW_NOMEDIA,
                 Prefs.KEY_HIDDEN_PRIVATE, Prefs.KEY_SUB_BOLD}) SETTINGS.put(k, true);
     }
 

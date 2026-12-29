@@ -62,6 +62,7 @@ final class RemoteUiChunk {
     static final int KEY_DEL = RemoteSessionChunk.KEY_DEL;
     static final int KEY_ENTER = RemoteSessionChunk.KEY_ENTER;
     static final int KEY_MUTE = RemoteSessionChunk.KEY_VOLUME_MUTE;
+    static final int KEY_PLAY_PAUSE = RemoteSessionChunk.KEY_PLAY_PAUSE;
     static final int DIR_SHORT = RemoteSessionChunk.KEY_SHORT;
     static final int DIR_START_LONG = RemoteSessionChunk.KEY_START_LONG;
     static final int DIR_END_LONG = RemoteSessionChunk.KEY_END_LONG;
@@ -355,7 +356,7 @@ final class RemoteUiChunk {
         static final long CONFIGURED_READY_DEADLINE_MS = 10_000L;
         /** Pairing-close grace before the probe session
          *  (TV pairing-commit settle), and the shorter
-         *  probe-close grace before savePin/onPaired. Both
+         *  probe-close grace before identity commit/onPaired. Both
          *  cancellable waits, never bare sleeps. */
         static final long PAIR_CLOSE_GRACE_MS = 1_000L;
         static final long PROBE_CLOSE_GRACE_MS = 300L;
@@ -383,7 +384,6 @@ final class RemoteUiChunk {
         /** Saved-host failures before rediscovery stops
          *  requiring the service name to match (pin decides). */
         private static final int NAME_GATE_FAILURES = 3;
-        private static final String CLIENT_NAME = "NexPlayer";
 
         private final Context ctx;
         private final Handler main = new Handler(Looper.getMainLooper());
@@ -484,8 +484,10 @@ final class RemoteUiChunk {
         private volatile boolean ready;
         private volatile int connectGen; // bumped on main, read on bg
         private boolean attemptInFlight; // main-thread only
+        private long attemptStartedElapsed; // main-thread only (H)
         private boolean discoveryForAdd; // main-thread only
         private boolean wakeInFlight; // main-thread only
+        private long wakeStartedElapsed; // main-thread only (H)
         // Any-input queue for presses while down (bounded,
         // per-entry expiry, volume coalescing): the source of
         // truth for replay on ready. Cleared on disconnect /
@@ -501,6 +503,7 @@ final class RemoteUiChunk {
         private long pendingPowerUntil;
         private long pendingEnterUntil;
         private long pendingLaunchUntil;
+        private boolean wakeSettleDone; // L first-swipe
         private String pendingLaunchPkg;
         private int pairCodeAttempts; // main-thread only
         private int consecutiveFailures; // main-thread only
@@ -758,11 +761,18 @@ final class RemoteUiChunk {
                         // or a newer pairing landed while this
                         // task sat in the queue, open nothing.
                         if (gen != pairGen.get() || shutdown) return;
+                        // Pairing presents the unique per-phone
+                        // identity (E): a legacy generic identity
+                        // stages its replacement here, but the
+                        // old identity stays active until the
+                        // commit after pairing + probe, so a
+                        // cancelled/failed pairing breaks no
+                        // existing pairing.
                         RemoteIdentityChunk identity =
-                                RemoteIdentityChunk.loadOrCreate(
-                                        ctx, CLIENT_NAME, secretGen);
+                                RemoteIdentityChunk.loadForPairing(
+                                        ctx, secretGen);
                         if (gen != pairGen.get() || shutdown) return;
-                        p = new RemotePairingChunk(identity, host, CLIENT_NAME);
+                        p = new RemotePairingChunk(identity, host);
                         pairing = p;
                         if (gen != pairGen.get() || shutdown) {
                             p.close();
@@ -867,7 +877,7 @@ final class RemoteUiChunk {
                         // for the TV commit, then ONE pinned
                         // probe session with the exact pairing
                         // identity must reach ready before
-                        // savePin/onPaired. Failure saves
+                        // identity commit/onPaired. Failure saves
                         // nothing and reports pair-failed here,
                         // instead of an endless Connecting
                         // loop on the pad.
@@ -885,8 +895,14 @@ final class RemoteUiChunk {
                                 PROBE_CLOSE_GRACE_MS)) {
                             return;
                         }
-                        RemoteIdentityChunk.savePin(
-                                ctx, host, pin, secretGen);
+                        // Commit identity + unique name + pin
+                        // atomically, only now that pairing and
+                        // the probe proved the TV accepts this
+                        // identity (E migration point). Saved
+                        // TVs and other pins are untouched.
+                        RemoteIdentityChunk.commitPairedIdentity(
+                                ctx, p.identity(), host, pin,
+                                secretGen);
                         final String pinHex = RemoteIdentityChunk.toHex(pin);
                         java.util.Arrays.fill(pin, (byte) 0);
                         pin = null;
@@ -1143,6 +1159,7 @@ final class RemoteUiChunk {
             closeSession();
             ready = false;
             attemptInFlight = true;
+            attemptStartedElapsed = android.os.SystemClock.elapsedRealtime();
             // Standby patience escalates with consecutive
             // saved-host failures; a rediscovered candidate
             // is demonstrably awake, so it stays on the
@@ -1167,9 +1184,13 @@ final class RemoteUiChunk {
                 @Override public void run() {
                     try {
                         if (gen != connectGen || shutdown) return;
+                        // Session identity: a legacy generic
+                        // identity is used as-is here, never
+                        // rotated on connect (E); migration
+                        // waits for an explicit pairing.
                         RemoteIdentityChunk identity =
                                 RemoteIdentityChunk.loadOrCreate(
-                                        ctx, CLIENT_NAME, secretGen);
+                                        ctx, secretGen);
                         // The saved record's pin is authoritative
                         // (A5): a stale per-host pin from another
                         // TV that once held this address must
@@ -1597,6 +1618,7 @@ final class RemoteUiChunk {
         // -- queued any-input (keys / text / Apps launch) --
 
         private void clearIntents() {
+            wakeSettleDone = false;
             inputQueue.clear();
             pendingPowerUntil = 0L;
             pendingEnterUntil = 0L;
@@ -1677,8 +1699,8 @@ final class RemoteUiChunk {
             }
         }
 
-        /** Replay queued input on ready: Power first as
-         *  WAKEUP so everything after it lands on an awake
+        /** Replay queued input on ready: WAKEUP first (H, any
+         *  queued input) so everything after it lands on an awake
          *  TV, then every other entry in press order (keys,
          *  text and launches preserved as pressed; a
          *  coalesced volume run replays its count). Expired
@@ -1693,15 +1715,12 @@ final class RemoteUiChunk {
                             System.currentTimeMillis());
             syncIntentMirrors();
             if (entries.isEmpty()) return;
-            boolean powerQueued = false;
-            for (RemoteInputQueueChunk.Entry e : entries) {
-                if (e.type == RemoteInputQueueChunk.TYPE_KEY
-                        && e.keyCode == KEY_POWER) {
-                    powerQueued = true;
-                    break;
-                }
-            }
-            if (powerQueued && !s.sendKey(KEY_WAKEUP, DIR_SHORT)) {
+            // H: WAKEUP first for ANY queued input, not only
+            // Power. A swipe/tap/keyboard press queued while
+            // the TV slept must land on an awake screen exactly
+            // like Power did; WAKEUP is not a toggle, so it is
+            // safe when Cast/WoL already woke the TV.
+            if (!s.sendKey(KEY_WAKEUP, DIR_SHORT)) {
                 // WAKEUP, not POWER toggle: Cast/WoL wake may
                 // already have turned the screen on, and a
                 // toggle would turn it straight back off. It
@@ -1709,6 +1728,40 @@ final class RemoteUiChunk {
                 // requeue everything, Power included.
                 inputQueue.requeueFront(entries);
                 syncIntentMirrors();
+                return;
+            }
+            // L first-try swipe: direction sent in the same
+            // instant as WAKEUP lands before the TV UI is
+            // awake and is lost (second swipe worked). Hold
+            // non-Power entries one short settle, then replay
+            // on the same live session.
+            boolean hasNonPower = false;
+            for (RemoteInputQueueChunk.Entry e : entries) {
+                if (!(e.type == RemoteInputQueueChunk.TYPE_KEY
+                        && e.keyCode == KEY_POWER)) {
+                    hasNonPower = true; break;
+                }
+            }
+            if (hasNonPower && !wakeSettleDone) {
+                wakeSettleDone = true;
+                java.util.List<RemoteInputQueueChunk.Entry> held =
+                        new java.util.ArrayList<>();
+                for (RemoteInputQueueChunk.Entry e : entries) {
+                    if (!(e.type
+                            == RemoteInputQueueChunk.TYPE_KEY
+                            && e.keyCode == KEY_POWER)) {
+                        held.add(e);
+                    }
+                }
+                inputQueue.requeueFront(held);
+                syncIntentMirrors();
+                final RemoteSessionChunk fs = s;
+                main.postDelayed(() -> {
+                    if (!shutdown && wantConnected && ready
+                            && session == fs) {
+                        deliverIntents(fs);
+                    }
+                }, 700L);
                 return;
             }
             for (int i = 0; i < entries.size(); i++) {
@@ -1902,6 +1955,25 @@ final class RemoteUiChunk {
          *  wakes — the user is standing there pressing. */
         private void wakeAndReconnect(RemoteStoreChunk.Tv tv) {
             wake(tv);
+            // H: an attempt stuck against a sleeping TV (long
+            // escalating TCP timeout) must not swallow the
+            // press: kickReconnect() no-ops while it is in
+            // flight, which left swipe at "Connecting" while
+            // Power's WAKEUP replay worked. After the wake
+            // stimulus, restart a stale attempt so reconnect
+            // is tried against the now-waking TV.
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (attemptInFlight && !ready
+                    && now - attemptStartedElapsed > 4_000L) {
+                attemptStartedElapsed = now;
+                main.post(() -> {
+                    if (!shutdown && wantConnected && !ready
+                            && currentTv != null) {
+                        attempt(currentTv, false);
+                    }
+                });
+                return;
+            }
             kickReconnect();
         }
 
@@ -2005,8 +2077,14 @@ final class RemoteUiChunk {
         /** Magic packet off-thread; honest "Waking…" only once
          *  a packet was actually sent. Reconnect runs either way. */
         private void wake(final RemoteStoreChunk.Tv tv) {
-            if (wakeInFlight) return;
+            long nowElapsed =
+                    android.os.SystemClock.elapsedRealtime();
+            if (wakeInFlight
+                    && nowElapsed - wakeStartedElapsed <= 4_000L) {
+                return;
+            }
             wakeInFlight = true;
+            wakeStartedElapsed = nowElapsed;
             // Never Cast-CONNECT-wake while a Cast session
             // is selecting/selected/active (7.5.2): the
             // stimulus is a second CASTV2 connection to the

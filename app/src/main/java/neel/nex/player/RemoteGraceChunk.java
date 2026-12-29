@@ -1,75 +1,31 @@
 package neel.nex.player;
 
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
-
-import androidx.core.content.ContextCompat;
 
 /**
- * TV Remote grace session: keeps ONE pad session (controller +
- * paired TV) alive briefly after RemoteActivity leaves the
- * screen, so returning is instant instead of a fresh TLS
- * connect. RemoteSessionService (connectedDevice foreground
- * service) is what keeps the process alive; this chunk is the
- * single holder/policy both the activity and the service use.
+ * TV Remote session holder (G: no grace foreground service).
  *
- * Lifecycle:
- *  - Pad opens (activity foreground): onPadOpened() retains the
- *    controller + TV and starts the FGS. Starting here, not in
- *    onStop, is deliberate: on Android 12+ an FGS start from
- *    onStop can throw ForegroundServiceStartNotAllowedException
- *    because the app is already counted background, while the
- *    pad-open start is unambiguously foreground. The service
- *    therefore also runs (low-importance notification) while
- *    the pad is on screen — that is the connected-device
- *    session it describes.
- *  - Activity stops with the pad open: armGrace() sets a
- *    12-minute deadline and the activity does NOT disconnect.
- *    The controller keeps its socket, its 3 s retry and its
- *    mDNS rediscovery for that window only.
- *  - Activity returns / is recreated / notification tapped:
- *    adopt() hands the same controller back (deadline
- *    cancelled); if it is still connecting/connected the
- *    activity must not call connect() again — Impl.connect()
- *    always tears the session down first.
- *  - Deadline passes, toggle turns off, the TV is unpaired, or
- *    the pad is closed: teardown/end disconnects (and, for
- *    expiry/invalid, shutdowns) the controller, unregisters
- *    the network callback and stops the service. Nothing
- *    network-facing outlives the window.
+ * Pad open = session active. Leaving the pad page pauses:
+ * the controller disconnects, no service runs, Android shows
+ * no "1 app is active" chip, and only the plain notification
+ * (RemoteNotifyChunk: Power / Play-Pause / Mute) remains.
+ * Returning adopts the retained controller and reconnects
+ * instantly from the saved pairing. Notification/list power
+ * taps wake + reconnect + act + pause via one-shot keys.
  *
- * Toggle-off: BottomNav calls RemoteUiChunk.shutdownActive()
- * then wipes the store, then flips the pref. This chunk never
- * edits that path; instead the retained controller stays
- * registered as active (even if the activity was destroyed),
- * and the service watches the pref + revalidates on a tick
- * (toggle on, controller not shut down, TV still paired), so
- * toggle-off stops the service promptly without new hooks in
- * BottomNav/Settings.
- *
- * Boot: RemoteBootReceiver only records a persisted
- * "prepared" flag. No TV wake, no FGS from boot — after a
- * reboot there is no live socket to protect, and a
- * notification for a session the user never opened would be
- * wrong. The flag is consumed on the next RemoteActivity
- * create; real preparation (network callback) happens then.
- *
- * Threading: holder state is main-thread only except the
- * network callback, which posts to main before touching it.
- * The TV host is never put in intents, notifications or logs;
- * only tv.label() (never the address) reaches the service.
+ * Toggle-off / unpair / profile start tear the holder down
+ * and cancel the notification (pref listener + checkAlive).
+ * Boot only records a prepared flag; nothing wakes the TV.
+ * The TV host never reaches intents, notifications or logs.
  */
 final class RemoteGraceChunk {
 
-    /** Grace window after the pad page leaves the screen. */
-    static final long GRACE_MS = 12L * 60L * 1000L;
 
     private static final String PREFS = "remote_grace";
     private static final String KEY_PREPARED = "prepared";
@@ -97,14 +53,22 @@ final class RemoteGraceChunk {
      *  instance's onStop/onDestroy from arming grace or
      *  nulling the listener of the instance that replaced it. */
     private static Object owner;
-    /** elapsedRealtime deadline; 0 = pad foreground, no expiry. */
-    private static long deadlineElapsed;
-    private static boolean serviceRunning;
-    private static int serviceGen;
-
-    private static ConnectivityManager.NetworkCallback netCallback;
+    private static boolean paused;
+    private static SharedPreferences prefWatch;
+    private static Context appContext;
     private static final Handler main =
             new Handler(Looper.getMainLooper());
+    private static final SharedPreferences.OnSharedPreferenceChangeListener prefListener =
+            (sp, key) -> {
+                if (PrefsKeysChunk.KEY_REMOTE_TAB.equals(key)) {
+                    main.post(() -> {
+                        Context app = appContext;
+                        if (app != null) checkAlive(app);
+                    });
+                }
+            };
+
+    private static ConnectivityManager.NetworkCallback netCallback;
 
     private RemoteGraceChunk() {}
 
@@ -126,9 +90,11 @@ final class RemoteGraceChunk {
         controller = c;
         tv = forTv;
         owner = activity;
-        deadlineElapsed = 0L;
+        paused = false;
+        appContext = ctx.getApplicationContext();
+        watchPrefs(appContext);
         ensureNetworkCallback(ctx);
-        startService(ctx);
+        RemoteNotifyChunk.show(ctx, forTv, true);
     }
 
     /** Pad closed by the user (Back/X/Disconnect/re-pair):
@@ -137,10 +103,7 @@ final class RemoteGraceChunk {
      *  already disconnected it. */
     static void onPadClosed(Context ctx) {
         clearHolder();
-        stopService(ctx);
-        // Network callback stays: the list page is still
-        // alive and Remote still enabled. It is released on
-        // activity destroy / non-grace stop / teardown.
+        RemoteNotifyChunk.cancel(ctx);
     }
 
     /** Saved TV proven at a new address: keep the holder's
@@ -162,7 +125,7 @@ final class RemoteGraceChunk {
         }
         RemoteUiChunk.Controller c = controller;
         clearHolder();
-        stopService(ctx);
+        RemoteNotifyChunk.cancel(ctx);
         if (c != null) {
             c.releaseAllKeys();
             c.disconnect();
@@ -185,9 +148,23 @@ final class RemoteGraceChunk {
             return false;
         }
         if (!stillValid(ctx)) return false;
-        if (!serviceRunning && !startService(ctx)) return false;
-        deadlineElapsed = SystemClock.elapsedRealtime() + GRACE_MS;
+        // G pause: disconnect now, retain controller + TV for
+        // instant reconnect on return. Notification remains.
+        paused = true;
+        owner = null;
+        controller.releaseAllKeys();
+        controller.disconnect();
+        RemoteNotifyChunk.show(ctx, tv, false);
+        releaseNetworkCallbackIfIdle(ctx);
         return true;
+    }
+
+    static boolean padForeground() {
+        return owner != null && !paused;
+    }
+
+    static RemoteUiChunk.Controller retainedController() {
+        return controller;
     }
 
     static boolean isOwner(Object activity) {
@@ -197,10 +174,10 @@ final class RemoteGraceChunk {
     /** Notification action key: goes through the retained
      *  controller, so while disconnected it queues + wakes
      *  exactly like a pad press (any-input rule). */
-    static boolean sendRetainedKey(int keyCode) {
-        RemoteUiChunk.Controller c = controller;
-        return c != null && tv != null
-                && c.sendKey(keyCode, RemoteUiChunk.DIR_SHORT);
+    static boolean sendRetainedKey(Context ctx, int keyCode) {
+        RemoteStoreChunk.Tv t = tv;
+        return t != null && RemoteNotifyChunk.sendOneShot(
+                ctx, t, keyCode, null);
     }
 
     static boolean holds(RemoteUiChunk.Controller c) {
@@ -230,7 +207,7 @@ final class RemoteGraceChunk {
      *  retained) — the destroy path uses this to tell a
      *  task-removal/swipe-away from an explicit finish. */
     static boolean graceArmed() {
-        return controller != null && deadlineElapsed > 0L;
+        return controller != null && paused;
     }
 
     /**
@@ -249,24 +226,19 @@ final class RemoteGraceChunk {
         if (controller == null || tv == null) return null;
         RemoteUiChunk.Controller c = controller;
         RemoteStoreChunk.Tv resumeTv = tv;
-        boolean expired = deadlineElapsed > 0L
-                && SystemClock.elapsedRealtime() >= deadlineElapsed;
-        // Resume validity ignores shutdown: an expired session
-        // is shut down by checkAlive() yet its TV may still be
-        // resumed fresh. Toggle-off fails here instead (tab
-        // off, paired list wiped), so it never resumes.
         if (!resumeValid(ctx)) {
             teardown(ctx);
             return null;
         }
-        if (expired || c.isShutdown()) {
+        if (c.isShutdown()) {
             teardown(ctx);
             return new Resume(null, resumeTv);
         }
         owner = activity;
-        deadlineElapsed = 0L;
+        paused = false;
+        appContext = ctx.getApplicationContext();
+        watchPrefs(appContext);
         ensureNetworkCallback(ctx);
-        if (!serviceRunning) startService(ctx);
         return new Resume(c, resumeTv);
     }
 
@@ -288,24 +260,24 @@ final class RemoteGraceChunk {
             releaseNetworkCallbackIfIdle(ctx);
             return false;
         }
-        boolean retain = isOwner(activity) && stillValid(ctx)
-                && (graceArmed() || !finishing);
+        boolean retain = stillValid(ctx)
+                && (paused || !finishing);
         if (retain) {
             owner = null;
             c.setListener(null);
-            // If destroyed straight from the foreground pad
-            // (rotation), onStop already armed the deadline;
-            // if it somehow did not, arm now so a retained
-            // session is never unbounded.
-            if (deadlineElapsed == 0L) {
-                deadlineElapsed = SystemClock.elapsedRealtime()
-                        + GRACE_MS;
+            if (!paused) {
+                // Rotation/system reclaim from foreground:
+                // pause like leaving, never unbounded live.
+                paused = true;
+                c.releaseAllKeys();
+                c.disconnect();
+                RemoteNotifyChunk.show(ctx, tv, false);
             }
             return true;
         }
         if (isOwner(activity) || owner == null) {
             clearHolder();
-            stopService(ctx);
+            RemoteNotifyChunk.cancel(ctx);
         }
         releaseNetworkCallbackIfIdle(ctx);
         return false;
@@ -325,9 +297,7 @@ final class RemoteGraceChunk {
      */
     static boolean checkAlive(Context ctx) {
         if (controller == null || tv == null) return false;
-        boolean expired = deadlineElapsed > 0L
-                && SystemClock.elapsedRealtime() >= deadlineElapsed;
-        if (expired || !stillValid(ctx)) {
+        if (!stillValid(ctx)) {
             teardown(ctx);
             return false;
         }
@@ -362,7 +332,7 @@ final class RemoteGraceChunk {
     private static void teardown(Context ctx) {
         RemoteUiChunk.Controller c = controller;
         clearHolder();
-        stopService(ctx);
+        RemoteNotifyChunk.cancel(ctx);
         releaseNetworkCallbackIfIdle(ctx);
         if (c != null) {
             RemoteUiChunk.unregisterActive(c);
@@ -376,48 +346,15 @@ final class RemoteGraceChunk {
         controller = null;
         tv = null;
         owner = null;
-        deadlineElapsed = 0L;
+        paused = false;
     }
 
-    // ---- service plumbing ----------------------------------------
-
-    private static boolean startService(Context ctx) {
-        try {
-            Intent i = new Intent(ctx, RemoteSessionService.class);
-            i.putExtra(RemoteSessionService.EXTRA_TV_LABEL,
-                    tv == null ? "" : tv.label());
-            i.putExtra(RemoteSessionService.EXTRA_GEN, ++serviceGen);
-            ContextCompat.startForegroundService(
-                    ctx.getApplicationContext(), i);
-            serviceRunning = true;
-            return true;
-        } catch (Exception e) {
-            // FGS start refused (background restriction, OEM
-            // policy): foreground pad still works; grace just
-            // will not apply and onStop disconnects as before.
-            serviceRunning = false;
-            NexLog.note("remote", "grace service start refused: "
-                    + e.getClass().getSimpleName());
-            return false;
-        }
-    }
-
-    private static void stopService(Context ctx) {
-        serviceRunning = false;
-        try {
-            ctx.getApplicationContext().stopService(
-                    new Intent(ctx, RemoteSessionService.class));
-        } catch (Exception ignored) {
-            // Already gone; the service tick also stopSelf()s
-            // when it sees an empty holder.
-        }
-    }
-
-    /** Service destroyed: only the current generation may
-     *  clear the running flag, so a late onDestroy from a
-     *  stopped instance cannot mask a fresh start. */
-    static void onServiceDestroyed(int gen) {
-        if (gen == serviceGen) serviceRunning = false;
+    private static void watchPrefs(Context app) {
+        if (prefWatch != null) return;
+        prefWatch = app.getSharedPreferences(
+                PrefsKeysChunk.NAME, Context.MODE_PRIVATE);
+        prefWatch.registerOnSharedPreferenceChangeListener(
+                prefListener);
     }
 
     // ---- network callback -----------------------------------------
@@ -485,7 +422,8 @@ final class RemoteGraceChunk {
             markPrepared(app, true);
             return;
         }
-        if (!c.isConnectingOrConnected() && stillValid(app)) {
+        if (padForeground() && !c.isConnectingOrConnected()
+                && stillValid(app)) {
             c.connect(wanted);
         }
     }
@@ -493,7 +431,7 @@ final class RemoteGraceChunk {
     /** Drop the callback once no session is retained (page
      *  gone for good, non-grace stop, teardown). */
     static void releaseNetworkCallbackIfIdle(Context ctx) {
-        if (controller != null || netCallback == null) return;
+        if ((controller != null && !paused) || netCallback == null) return;
         try {
             ConnectivityManager cm = (ConnectivityManager)
                     ctx.getApplicationContext().getSystemService(

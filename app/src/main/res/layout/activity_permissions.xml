@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 4.1: Permissions, exactly the design (docs/DESIGN_SPEC.md §4.2):
-     "STEP 1 OF 2", title, lead, four option cards (2dp accent border on
+     "STEP 1 OF 2", title, lead, five option cards (2dp accent border on
      the selected one), Continue and "Skip for now". The cards are
      driven by PermissionsActivity (a RadioGroup cannot hold cards). -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
@@ -28,6 +28,8 @@
             <include android:id="@+id/cardStandard" layout="@layout/item_perm_option"/>
             <include android:id="@+id/cardSmb" layout="@layout/item_perm_option"/>
             <include android:id="@+id/cardNone" layout="@layout/item_perm_option"/>
+            <!-- F: Remote Mode — TV remote only, no storage permission -->
+            <include android:id="@+id/cardRemote" layout="@layout/item_perm_option"/>
         </LinearLayout>
 
         <Button android:id="@+id/btnContinue" style="@style/NexButton.Primary"

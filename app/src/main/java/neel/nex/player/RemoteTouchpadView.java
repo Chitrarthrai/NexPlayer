@@ -112,13 +112,21 @@ final class RemoteTouchpadView extends View {
         return l != null && l.onKey(keyCode, direction);
     }
 
-    /** One stroke actually sent: arrow + its subtle tick,
-     *  only when the stroke was accepted. */
+    /** One stroke actually sent: arrow + its haptic, only
+     *  when the stroke was accepted. C (7.7.0): VIRTUAL_KEY,
+     *  the same stronger type as a tap on this pad — the old
+     *  CLOCK_TICK is the weakest constant and some OEMs drop
+     *  it entirely, so swipes felt dead while taps buzzed.
+     *  Every swipe path funnels here (one-finger, two-finger
+     *  centroid, direction change, held-displaced repeat), so
+     *  all of them match the tap now. No ignore-setting flag:
+     *  performHapticFeedback honours the system haptic
+     *  setting (and this view's) by default. */
     private void dispatchStroke(int keyCode) {
         strokeFired = true;
         if (fire(keyCode, RemoteUiChunk.DIR_SHORT)) {
             performHapticFeedback(
-                    HapticFeedbackConstants.CLOCK_TICK);
+                    HapticFeedbackConstants.VIRTUAL_KEY);
         }
     }
 

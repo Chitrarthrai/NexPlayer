@@ -39,6 +39,13 @@ public class OpenWithActivity extends Activity {
     }
 
     private void route(Intent in) {
+        // F Remote Mode has no media playback: refuse the
+        // hand-off honestly instead of opening a hidden player.
+        if (RemoteMode.isRemote(this)) {
+            Toast.makeText(this, R.string.remote_mode_blocked,
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         if (ProfileLock.on()) {
             Toast.makeText(this, R.string.profile_blocked, Toast.LENGTH_SHORT).show();
             return;

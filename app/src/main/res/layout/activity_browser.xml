@@ -44,6 +44,14 @@
             android:src="@drawable/ic_grid" android:contentDescription="@string/browser_grid_view"/>
         <ImageButton android:id="@+id/btnPin" style="@style/NexIconButton"
             android:src="@drawable/ic_star_outline" android:contentDescription="@string/browser_pin_home"/>
+        <!-- AC: Remote in the empty top-right area above the star;
+             INVISIBLE (not GONE) reserves its slot, so toggling
+             Remote never shifts the title or header icons. -->
+        <ImageButton android:id="@+id/btnRemote" style="@style/NexIconButton"
+            android:layout_gravity="center_vertical"
+            android:src="@drawable/ic_remote"
+            android:contentDescription="TV Remote"
+            android:visibility="invisible"/>
     </LinearLayout>
 
     <!-- 4.1: Copy/Move picker (design §4.13): storage tabs (segmented)

@@ -7,6 +7,8 @@ import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.graphics.Color;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
@@ -388,6 +390,15 @@ final class RemotePadChunk {
 
     // ---- device pill menu --------------------------------------
 
+    /** J: sheet content padding = its own base padding plus
+     *  the system-bar inset, applied INSIDE the sheet whose
+     *  background extends to the bottom edge — no grey strip
+     *  between sheet and gesture bar, last row still clear
+     *  of the gesture area. Pure, guard-tested. */
+    static int sheetPadding(int base, int inset) {
+        return base + Math.max(0, inset);
+    }
+
     private void showDeviceMenu() {
         final Dialog d = new Dialog(a, R.style.NexSheet);
         View root = LayoutInflater.from(d.getContext())
@@ -395,10 +406,56 @@ final class RemotePadChunk {
         d.setContentView(root);
         Window w = d.getWindow();
         if (w != null) {
+            // J seamless bottom: the sheet window itself goes
+            // edge-to-edge (transparent bars, no contrast
+            // scrim) so the sheet background — not a grey
+            // dim strip — reaches the bottom edge, exactly
+            // like the app UI behind it. The nav inset moves
+            // INSIDE as root padding (below), so rows keep
+            // their clearance above the gesture bar.
+            androidx.core.view.WindowCompat
+                    .setDecorFitsSystemWindows(w, false);
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                w.setNavigationBarContrastEnforced(false);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = w.getAttributes();
+                lp.layoutInDisplayCutoutMode = WindowManager
+                        .LayoutParams
+                        .LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                w.setAttributes(lp);
+            }
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.BOTTOM);
         }
+        // Inset padding inside the sheet (base captured once,
+        // insets added on top — idempotent, never accumulates).
+        final int baseL = root.getPaddingLeft();
+        final int baseT = root.getPaddingTop();
+        final int baseR = root.getPaddingRight();
+        final int baseB = root.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(root,
+                (v, insets) -> {
+                    Insets bars = insets
+                            .getInsetsIgnoringVisibility(
+                                    WindowInsetsCompat.Type
+                                            .systemBars());
+                    Insets cutout = insets.getInsets(
+                            WindowInsetsCompat.Type
+                                    .displayCutout());
+                    v.setPadding(
+                            sheetPadding(baseL, Math.max(
+                                    bars.left, cutout.left)),
+                            baseT,
+                            sheetPadding(baseR, Math.max(
+                                    bars.right, cutout.right)),
+                            sheetPadding(baseB, bars.bottom));
+                    return WindowInsetsCompat.CONSUMED;
+                });
+        ViewCompat.requestApplyInsets(root);
         ((TextView) root.findViewById(R.id.remoteMenuTitle))
                 .setText(tv == null ? "" : tv.label());
         root.findViewById(R.id.remoteMenuSwipeCheck).setVisibility(

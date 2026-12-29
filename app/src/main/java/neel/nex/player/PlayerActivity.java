@@ -46,8 +46,13 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         super.onResume();
         // 7.6: also a video left open in another app's task.
         if (!ProfileLock.allowsPlayer(playUri, vaultPlayback)) { finish(); return; }
+        // F: no media playback in Remote Mode (e.g. a stale
+        // Cast notification tap); data stays hidden, intact.
+        if (RemoteMode.isRemote(this)) { finish(); return; }
         CastHeader.refresh(this,
                 findViewById(R.id.btnCast), true);
+        RemoteHeaderChunk.refresh(this,
+                findViewById(R.id.btnRemote), true);
         if (moduleControls != null)
             moduleControls.refreshToolButtons(
                     (android.widget.LinearLayout) findViewById(R.id.btnLockTool).getParent(),
@@ -334,6 +339,8 @@ public class PlayerActivity extends PlayerLifecycleChunk {
                 findViewById(R.id.btnCast);
         if (btnCast != null) {
             CastHeader.attach(this, btnCast, true);
+            RemoteHeaderChunk.attach(this,
+                    findViewById(R.id.btnRemote), true);
             btnCast.setOnClickListener(v -> {
                 pokeControls();
                 if (vaultPlayback) return;

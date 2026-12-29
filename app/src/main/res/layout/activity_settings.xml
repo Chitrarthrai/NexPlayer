@@ -25,12 +25,31 @@
             <!-- 5.4.17: cast icon in the Settings header;
                  gone unless Cast installed+on (CastHeader). -->
             <ImageButton android:id="@+id/btnCast"
-                android:layout_width="40dp" android:layout_height="40dp"
+                android:layout_width="36dp" android:layout_height="44dp" android:paddingLeft="9dp" android:paddingRight="9dp" android:paddingTop="13dp" android:paddingBottom="13dp" android:scaleType="fitCenter"
                 android:background="@drawable/ripple_oval"
                 android:src="@drawable/ic_cast_normal"
                 app:tint="@null"
                 android:contentDescription="Cast to TV"
                 android:visibility="gone"/>
+            <!-- AC: Remote top-right corner; INVISIBLE reserves slot. -->
+            <ImageButton android:id="@+id/btnRemote"
+                android:layout_width="36dp" android:layout_height="44dp" android:paddingLeft="9dp" android:paddingRight="9dp" android:paddingTop="13dp" android:paddingBottom="13dp" android:scaleType="fitCenter"
+                android:layout_gravity="center_vertical"
+                android:background="@drawable/ripple_oval"
+                android:src="@drawable/ic_remote"
+                android:contentDescription="TV Remote"
+                android:visibility="invisible"/>
+        </LinearLayout>
+
+        <!-- F: App mode — switch to Remote Mode (warning + clean
+             restart in SettingsActivity / RemoteMode). -->
+        <TextView style="@style/NexText.GroupHead"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="4dp" android:layout_marginTop="14dp" android:layout_marginBottom="6dp"
+            android:text="@string/settings_group_app_mode"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@drawable/row_bg" android:clipToOutline="true">
+            <include android:id="@+id/rowRemoteMode" layout="@layout/item_setting_row"/>
         </LinearLayout>
 
         <TextView style="@style/NexText.GroupHead"
@@ -88,6 +107,9 @@
         <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
         <!-- TV Remote bottom-nav tab show/hide, default off -->
         <include android:id="@+id/rowRemoteTab" layout="@layout/item_setting_row"/>
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
+        <!-- Q: Remote notification toggle, Regular mode too -->
+        <include android:id="@+id/rowRemoteNotifRegular" layout="@layout/item_setting_row"/>
         </LinearLayout>
 
         <TextView style="@style/NexText.GroupHead"
