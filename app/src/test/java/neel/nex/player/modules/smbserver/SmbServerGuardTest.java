@@ -66,7 +66,7 @@ public class SmbServerGuardTest {
         // Per-module bridge bound to the id (5.1 also passes the
         // manifest permissions).
         assertTrue(loader.contains("new HostBridge(p.manifest.id"));
-        assertTrue(loader.contains("forceStop(loaded.manifest.id, \"delete\")"));
+        assertTrue(loader.contains("forceStop(id, \"delete\")"));
     }
 
     @Test public void manifestServiceOnlyNoNewPermissions() throws Exception {
@@ -83,7 +83,10 @@ public class SmbServerGuardTest {
                 "POST_NOTIFICATIONS", "REQUEST_INSTALL_PACKAGES",
                 "WRITE_EXTERNAL_STORAGE", "FOREGROUND_SERVICE\"",
                 "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-                "FOREGROUND_SERVICE_DATA_SYNC"};
+                "FOREGROUND_SERVICE_DATA_SYNC",
+                // 7.5.2 Remote grace FGS + boot prep:
+                "FOREGROUND_SERVICE_CONNECTED_DEVICE",
+                "RECEIVE_BOOT_COMPLETED"};
         for (String p : expected)
             assertTrue(p, manifest.contains("android.permission." + p));
         int count = manifest.split("uses-permission").length - 1;
@@ -121,6 +124,61 @@ public class SmbServerGuardTest {
         assertTrue(pack.contains("vault-signing-private.pem"));
         assertTrue(new File("../modules-src/smbserver/assets/icon.png").isFile());
         assertTrue(new File("../modules-src/smbserver/assets/banner.png").isFile());
+    }
+
+    @Test public void sessionTreeHandleCaps() {
+        SmbState state = new SmbState(new SmbConfig(
+                new File("."), "Share", "", null, true,
+                "127.0.0.1", 24, 0, "Test", new byte[16], 4, 0));
+        Object owner = new Object();
+        SmbState.Session first = null;
+        for (int i = 0; i < SmbState.MAX_SESSIONS_PER_CONNECTION; i++) {
+            SmbState.Session s = state.newSession(owner);
+            assertTrue(s != null);
+            if (first == null) first = s;
+        }
+        assertTrue(state.newSession(owner) == null);
+        // Another connection still gets sessions (global cap).
+        assertTrue(state.newSession(new Object()) != null);
+        for (int i = 0; i < SmbState.MAX_TREES_PER_SESSION; i++) {
+            assertTrue(state.newTree(first.id, false) != null);
+        }
+        assertTrue(state.newTree(first.id, false) == null);
+        SmbState.Tree tree = state.trees.values().iterator().next();
+        for (int i = 0; i < SmbState.MAX_HANDLES_PER_SESSION; i++) {
+            assertTrue(state.newHandle(first.id, tree.id) != null);
+        }
+        assertTrue(state.newHandle(first.id, tree.id) == null);
+        assertFalse(state.canAllocateHandle(first.id));
+    }
+
+    @Test public void compoundSegmentsValidatedAndCapped() {
+        byte[] one = new byte[64];
+        one[0] = (byte) 0xFE; one[1] = 'S'; one[2] = 'M'; one[3] = 'B';
+        assertEquals(1, SmbState.splitCompound(one).size());
+        // Non-8-aligned NextCommand: whole packet dropped.
+        byte[] bad = one.clone();
+        bad[20] = 65;
+        assertTrue(SmbState.splitCompound(bad).isEmpty());
+        // NextCommand past the packet: dropped.
+        byte[] past = one.clone();
+        past[20] = (byte) 128;
+        assertTrue(SmbState.splitCompound(past).isEmpty());
+        // Two valid segments.
+        byte[] two = new byte[128];
+        System.arraycopy(one, 0, two, 0, 64);
+        System.arraycopy(one, 0, two, 64, 64);
+        two[20] = 64;
+        assertEquals(2, SmbState.splitCompound(two).size());
+    }
+
+    @Test public void keystoreKeyGenerationLocked() throws Exception {
+        String settings = read("../modules-src/smbserver/java/neel/nex/player"
+                + "/modules/smbserver/SmbSettings.java");
+        assertTrue(settings.contains("KEY_LOCK"));
+        String server = read("../modules-src/smbserver/java/neel/nex/player"
+                + "/modules/smbserver/SmbServer.java");
+        assertTrue(server.contains("transientFailures"));
     }
 
     @Test public void hostVersionBumped() throws Exception {

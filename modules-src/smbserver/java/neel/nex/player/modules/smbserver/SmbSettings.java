@@ -29,6 +29,9 @@ final class SmbSettings {
     static final String DIR_NAME = "smbserver";
     private static final String FILE_NAME = "settings.properties";
     private static final String KEY_ALIAS = "nex_smbserver_settings";
+    /** D7: get-then-generate + wipe alias deletion are
+     *  atomic across settings instances. */
+    private static final Object KEY_LOCK = new Object();
 
     String folder = "";
     String shareName = "Share";
@@ -147,7 +150,11 @@ final class SmbSettings {
         try {
             KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
             ks.load(null);
-            if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS);
+            synchronized (KEY_LOCK) {
+
+                if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS);
+
+            }
         } catch (Exception ignored) {}
         folder = ""; username = ""; sealedPassword = ""; sealedNtHash = "";
         enabled = false;
@@ -204,6 +211,10 @@ final class SmbSettings {
     }
 
     private SecretKey key() throws Exception {
+        synchronized (KEY_LOCK) { return keyLocked(); }
+    }
+
+    private SecretKey keyLocked() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
         KeyStore.Entry entry = ks.getEntry(KEY_ALIAS, null);

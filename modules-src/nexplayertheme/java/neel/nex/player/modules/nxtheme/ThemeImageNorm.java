@@ -2,7 +2,10 @@ package neel.nex.player.modules.nxtheme;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 
 import neel.nex.player.modules.host.ModuleHost;
@@ -40,7 +43,16 @@ final class ThemeImageNorm {
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
-        if (data.length <= byteCap && bounds.outWidth <= dimCap
+        // EXIF: BitmapFactory ignores orientation, so a portrait
+        // phone photo kept byte-exact would show sideways as a
+        // wallpaper — and its GPS/camera metadata would be stored
+        // with the theme. Any EXIF presence forces decode +
+        // orient + re-encode, which strips the metadata.
+        int orientation = exifOrientation(data);
+        boolean hasExif = orientation != ExifInterface.ORIENTATION_UNDEFINED
+                || exifHasMetadata(data);
+        if (!hasExif && data.length <= byteCap
+                && bounds.outWidth <= dimCap
                 && bounds.outHeight <= dimCap
                 && Math.max(bounds.outWidth, bounds.outHeight) <= target * 2)
             return data;
@@ -62,6 +74,8 @@ final class ThemeImageNorm {
                 Bitmap scaled = Bitmap.createScaledBitmap(bmp, dw, dh, true);
                 if (scaled != bmp) { bmp.recycle(); bmp = scaled; }
             }
+            Bitmap oriented = applyOrientation(bmp, orientation);
+            if (oriented != bmp) { bmp.recycle(); bmp = oriented; }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             boolean ok = (wallpaper && !bmp.hasAlpha())
                     ? bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
@@ -84,5 +98,66 @@ final class ThemeImageNorm {
         } finally {
             bmp.recycle();
         }
+    }
+
+    static int exifOrientation(byte[] data) {
+        try {
+            ExifInterface exif = new ExifInterface(
+                    new ByteArrayInputStream(data));
+            return exif.getAttributeInt(ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_UNDEFINED);
+        } catch (Throwable t) {
+            return ExifInterface.ORIENTATION_UNDEFINED;
+        }
+    }
+
+    private static boolean exifHasMetadata(byte[] data) {
+        try {
+            ExifInterface exif = new ExifInterface(
+                    new ByteArrayInputStream(data));
+            String[] tags = {
+                    ExifInterface.TAG_GPS_LATITUDE,
+                    ExifInterface.TAG_GPS_LONGITUDE,
+                    ExifInterface.TAG_DATETIME,
+                    ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL,
+                    ExifInterface.TAG_SOFTWARE,
+                    ExifInterface.TAG_IMAGE_DESCRIPTION};
+            for (String tag : tags)
+                if (exif.getAttribute(tag) != null) return true;
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    /** Pure orientation plan: {rotationDegrees, flipHorizontal}.
+     *  Mirrors the EXIF spec for orientations 1-8. */
+    static int[] orientationPlan(int orientation) {
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
+                return new int[]{0, 1};
+            case ExifInterface.ORIENTATION_ROTATE_180:
+                return new int[]{180, 0};
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL:
+                return new int[]{180, 1};
+            case ExifInterface.ORIENTATION_TRANSPOSE:
+                return new int[]{90, 1};
+            case ExifInterface.ORIENTATION_ROTATE_90:
+                return new int[]{90, 0};
+            case ExifInterface.ORIENTATION_TRANSVERSE:
+                return new int[]{270, 1};
+            case ExifInterface.ORIENTATION_ROTATE_270:
+                return new int[]{270, 0};
+            default:
+                return new int[]{0, 0};
+        }
+    }
+
+    private static Bitmap applyOrientation(Bitmap bmp, int orientation) {
+        int[] plan = orientationPlan(orientation);
+        if (plan[0] == 0 && plan[1] == 0) return bmp;
+        Matrix m = new Matrix();
+        if (plan[1] == 1) m.postScale(-1, 1);
+        if (plan[0] != 0) m.postRotate(plan[0]);
+        return Bitmap.createBitmap(bmp, 0, 0,
+                bmp.getWidth(), bmp.getHeight(), m, true);
     }
 }

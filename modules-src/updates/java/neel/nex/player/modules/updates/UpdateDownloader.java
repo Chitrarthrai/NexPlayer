@@ -26,6 +26,10 @@ final class UpdateDownloader {
         volatile File result;
     }
     static final State STATE = new State();
+    /** Bumped by clear()/wipe: a download from an older
+     *  generation must not rename its .part back into place
+     *  after the files were cleared under it (D10). */
+    private static volatile int generation;
 
     static boolean hopAllowed(String url) {
         return url != null && url.regionMatches(true, 0, "https://", 0, 8);
@@ -51,12 +55,23 @@ final class UpdateDownloader {
         return f.isFile() && sizeOk(f.length(), size) ? f : null;
     }
 
-    /** Delete the downloaded update unless a download is running. */
-    static void clearIfIdle(Context c) {
-        if (!STATE.running) clear(c);
+    /** Delete the downloaded update unless a download is running.
+     *  Synchronized with start(): check-and-clear is atomic. */
+    static synchronized void clearIfIdle(Context c) {
+        if (!STATE.running) clearLocked(c);
     }
 
-    static void clear(Context c) {
+    /** Clear even while running (module removal / bad file):
+     *  the generation bump stops the in-flight download from
+     *  resurrecting the file when it finishes. */
+    static synchronized void clear(Context c) {
+        generation++;
+        STATE.result = null;
+        STATE.error = null;
+        clearLocked(c);
+    }
+
+    private static void clearLocked(Context c) {
         File[] old = dir(c).listFiles();
         if (old != null) for (File o : old) { try { o.delete(); } catch (Exception ignored) {} }
     }
@@ -69,12 +84,13 @@ final class UpdateDownloader {
         STATE.error = null;
         STATE.result = null;
         final Context app = c.getApplicationContext();
+        final int gen = generation;
         Thread t = new Thread(() -> {
             File part = null;
             try {
                 File d = dir(app);
                 if (!d.mkdirs() && !d.isDirectory()) throw new java.io.IOException("no folder");
-                clear(app);
+                synchronized (UpdateDownloader.class) { clearLocked(app); }
                 String safe = UpdateCheck.safeFileName(name);
                 part = new File(d, safe + ".part");
                 long limit = cap(size);
@@ -91,11 +107,17 @@ final class UpdateDownloader {
                 }
                 if (!sizeOk(got, size)) throw new java.io.IOException("incomplete download");
                 File done = new File(d, safe);
-                if (!part.renameTo(done)) throw new java.io.IOException("could not save");
-                part = null;
-                STATE.result = done;
+                synchronized (UpdateDownloader.class) {
+                    if (gen != generation)
+                        throw new java.io.IOException("download cleared");
+                    if (!part.renameTo(done))
+                        throw new java.io.IOException("could not save");
+                    part = null;
+                    STATE.result = done;
+                }
             } catch (Exception | Error e) {
-                STATE.error = "Download failed. Check the connection and try again.";
+                if (gen == generation)
+                    STATE.error = "Download failed. Check the connection and try again.";
             } finally {
                 if (part != null) { try { part.delete(); } catch (Exception ignored) {} }
                 STATE.running = false;

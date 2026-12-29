@@ -22,6 +22,12 @@ import neel.nex.player.modules.host.ModuleHost;
 final class UpdatesScreen {
     private UpdatesScreen() {}
 
+    /** One manual check at a time, across rotation: the result
+     *  is saved even if the screen that started it is gone, and
+     *  a recreated screen cannot start a rival check. */
+    private static final java.util.concurrent.atomic.AtomicBoolean
+            CHECKING = new java.util.concurrent.atomic.AtomicBoolean();
+
     /** Clears a bottom nav (~64dp) plus breathing room. */
     private static final int BOTTOM_CLEARANCE_DP = 136;
 
@@ -81,25 +87,41 @@ final class UpdatesScreen {
             ver.addView(when);
         }
         final TextView check = UpdatesUi.soft(a, p, "Check now");
+        if (CHECKING.get()) {
+            check.setEnabled(false);
+            check.setText("Checking\u2026");
+        }
         check.setOnClickListener(v -> {
+            if (!CHECKING.compareAndSet(false, true)) return;
             check.setEnabled(false);
             check.setText("Checking\u2026");
             new Thread(() -> {
-                UpdateCheck.Result r = UpdateCheck.fetch(installed);
+                UpdateCheck.Result r = null;
+                try {
+                    r = UpdateCheck.fetch(installed);
+                } finally {
+                    CHECKING.set(false);
+                }
+                final UpdateCheck.Result result = r;
                 a.runOnUiThread(() -> {
-                    if (a.isFinishing()) return;
+                    // Save the result even after rotation (the
+                    // recreated screen reads it from prefs); only
+                    // the repaint needs a live screen.
                     String msg;
-                    if (!r.ok) {
+                    UpdateCheck.Result r2 = result;
+                    if (r2 == null || !r2.ok) {
                         msg = "Could not reach GitHub. Check the connection and try again.";
                     } else {
                         s.setCheckDay(new java.text.SimpleDateFormat("yyyy-MM-dd",
                                 java.util.Locale.US).format(new java.util.Date()));
-                        boolean newer = UpdateCheck.compareVersions(r.tag, installed) > 0;
-                        if (newer) s.saveRelease(r); else s.clearRelease();
+                        boolean newer = UpdateCheck.compareVersions(r2.tag, installed) > 0;
+                        if (newer) s.saveRelease(r2); else s.clearRelease();
                         if (host != null) host.setAttention(a, newer);
                         msg = newer ? null : "You have the latest version.";
                     }
-                    fill(a, host, holder, msg);
+                    if (!a.isFinishing() && !a.isDestroyed()
+                            && holder.isAttachedToWindow())
+                        fill(a, host, holder, msg);
                 });
             }, "nex-update-check").start();
         });
@@ -228,7 +250,8 @@ final class UpdatesScreen {
                              final TextView label, final TextView pct, final Runnable refresh) {
         holder.postDelayed(new Runnable() {
             @Override public void run() {
-                if (!holder.isAttachedToWindow() || a.isFinishing()) return;
+                if (!holder.isAttachedToWindow() || a.isFinishing()
+                        || a.isDestroyed()) return;
                 if (!UpdateDownloader.STATE.running) { refresh.run(); return; }
                 showProgress(bar, label, pct);
                 holder.postDelayed(this, 400);

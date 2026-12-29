@@ -109,7 +109,7 @@ final class SmbConnection implements Runnable {
                 && packet[1] == 'S' && packet[2] == 'M' && packet[3] == 'B') {
             return multiProtocolNegotiate(packet);
         }
-        List<byte[]> segments = splitCompound(packet);
+        List<byte[]> segments = SmbState.splitCompound(packet);
         if (segments.isEmpty()) return null;
         Smb2.W out = new Smb2.W();
         long relatedFileId = -1;
@@ -152,25 +152,6 @@ final class SmbConnection implements Runnable {
         out.put32(lastSegmentStart + 20, nextOffset);
     }
 
-    private List<byte[]> splitCompound(byte[] packet) {
-        List<byte[]> out = new ArrayList<>();
-        int pos = 0;
-        while (pos + Smb2.HEADER <= packet.length) {
-            if (!isSmb2(packet, pos)) break;
-            int next = Smb2.u32(packet, pos + 20);
-            int end = next > 0 ? Math.min(packet.length, pos + next)
-                    : packet.length;
-            out.add(Arrays.copyOfRange(packet, pos, end));
-            if (next <= 0) break;
-            pos += next;
-        }
-        return out;
-    }
-
-    private boolean isSmb2(byte[] b, int o) {
-        return o + 4 <= b.length && (b[o] & 0xFF) == 0xFE
-                && b[o + 1] == 'S' && b[o + 2] == 'M' && b[o + 3] == 'B';
-    }
 
     private static final class SegmentResult {
         byte[] bytes;
@@ -414,7 +395,12 @@ final class SmbConnection implements Runnable {
         }
         int type = Ntlm.messageType(token);
         if (type == 1) {
-            SmbState.Session session = state.newSession();
+            SmbState.Session session = state.newSession(this);
+            if (session == null) {
+                out.resp = SmbOps.error(
+                        Smb2.ST_INSUFFICIENT_RESOURCES);
+                return out;
+            }
             session.type1 = token;
             session.challenge = Ntlm.randomBytes(8);
             session.type2 = Ntlm.buildChallenge(cfg.serverName,
@@ -472,7 +458,12 @@ final class SmbConnection implements Runnable {
 
     private SessionResult guestSession(SessionResult out) {
         SmbState.noteEvent("Auth OK: guest from " + remoteIp);
-        SmbState.Session session = state.newSession();
+        SmbState.Session session = state.newSession(this);
+        if (session == null) {
+            out.resp = SmbOps.error(
+                    Smb2.ST_INSUFFICIENT_RESOURCES);
+            return out;
+        }
         session.guest = true;
         session.authenticated = true;
         session.user = "guest";

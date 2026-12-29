@@ -61,6 +61,7 @@ final class Smb2 {
     static final int ST_USER_SESSION_DELETED = 0xC0000203;
     static final int ST_NETWORK_NAME_DELETED = 0xC00000C9;
     static final int ST_NOT_IMPLEMENTED = 0xC0000002;
+    static final int ST_INSUFFICIENT_RESOURCES = 0xC000009A;
 
     // File attributes
     static final int ATTR_READONLY = 0x01, ATTR_HIDDEN = 0x02,

@@ -68,9 +68,14 @@ public final class VaultModule implements NexModule {
 
     @Override public String removalPrompt(Activity activity) {
         int count;
-        try { count = new VaultStore(activity).entries().size(); }
-        catch (Exception e) { count = -1; }
-        if (count == 0) return "The vault is empty. The module will be removed.";
+        boolean empty;
+        try {
+            VaultStore store = new VaultStore(activity);
+            count = store.entries().size();
+            empty = store.isEmpty();
+        } catch (Exception e) { count = -1; empty = false; }
+        if (count == 0 && empty)
+            return "The vault is empty. The module will be removed.";
         return "All " + (count > 0 ? count + " " : "")
                 + "vaulted file(s) will be restored to their original "
                 + "places first, then the module is deleted. "
@@ -161,29 +166,43 @@ public final class VaultModule implements NexModule {
      *  real progress, originals removed only after index commit. */
     public static void hide(Activity activity, File root, boolean isDirectory,
                             String displayName, Runnable onDone) {
-        ProgressDialog pd = progressDialog(activity, "Private Vault", "Encrypting…");
+        ProgressDialog pd = progressDialog(activity, "Private Vault", "Encrypting\u2026");
         new Thread(() -> {
-            List<File> files = new ArrayList<>();
-            collectLocal(root, files);
             String msg;
-            if (files.isEmpty()) {
-                msg = "No files to hide";
-            } else {
-                List<String> rels = new ArrayList<>();
-                for (File f : files) {
-                    rels.add(isDirectory
-                            ? displayName + "/" + root.toPath().relativize(f.toPath())
-                            : f.getName());
+            try {
+                List<File> files = new ArrayList<>();
+                int[] skipped = {0};
+                collectLocal(root, files, 0, skipped);
+                if (files.isEmpty()) {
+                    msg = "No files to hide";
+                } else {
+                    List<String> rels = new ArrayList<>();
+                    for (File f : files) {
+                        rels.add(isDirectory
+                                ? displayName + "/" + root.toPath().relativize(f.toPath())
+                                : f.getName());
+                    }
+                    VaultStore.Result r = new VaultStore(activity)
+                            .hideBatch(files, rels, progress(activity, pd, "Encrypting"));
+                    if (isDirectory && r.failed == 0 && skipped[0] == 0)
+                        deleteEmptyDirs(root, 0);
+                    msg = r.ok + " file(s) hidden in vault"
+                            + (r.failed > 0 ? "; stopped: " + r.firstError : "")
+                            + (skipped[0] > 0
+                                    ? "; " + skipped[0]
+                                            + " item(s) skipped (links or unreadable)"
+                                    : "");
                 }
-                VaultStore.Result r = new VaultStore(activity)
-                        .hideBatch(files, rels, progress(activity, pd, "Encrypting"));
-                if (isDirectory && r.failed == 0) deleteEmptyDirs(root);
-                msg = r.ok + " file(s) hidden in vault"
-                        + (r.failed > 0 ? "; stopped: " + r.firstError : "");
+            } catch (Throwable t) {
+                // D4: the dialog is non-cancelable — it must come
+                // down even on Error (deep tree, OOM), never strand
+                // the activity until force-stop.
+                msg = "Hide failed: " + t;
             }
+            final String doneMsg = msg;
             activity.runOnUiThread(() -> {
-                pd.dismiss();
-                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                try { pd.dismiss(); } catch (Exception ignored) {}
+                Toast.makeText(activity, doneMsg, Toast.LENGTH_LONG).show();
                 if (onDone != null) onDone.run();
             });
         }, "nex-vault-hide").start();
@@ -226,19 +245,32 @@ public final class VaultModule implements NexModule {
             return false;
         }
     }
-    private static void collectLocal(File f, List<File> out) {
-        if (isLink(f)) return; // never hide through a link
+    /** D4 caps, mirroring FolderTree: a symlink cycle is never
+     *  followed (links are skipped, counted, and left in place)
+     *  and depth/count are bounded so a huge tree cannot stack-
+     *  overflow or build an unbounded list. */
+    static final int MAX_HIDE_DEPTH = 64;
+    static final int MAX_HIDE_FILES = 100000;
+
+    private static void collectLocal(File f, List<File> out,
+                                     int depth, int[] skipped) {
+        if (depth > MAX_HIDE_DEPTH || out.size() >= MAX_HIDE_FILES) {
+            skipped[0]++;
+            return;
+        }
+        if (isLink(f)) { skipped[0]++; return; }
         if (f.isFile()) { out.add(f); return; }
         File[] kids = f.listFiles();
-        if (kids == null) return;
+        if (kids == null) { skipped[0]++; return; }
         Arrays.sort(kids, (x, y) -> x.getName().compareToIgnoreCase(y.getName()));
-        for (File k : kids) collectLocal(k, out);
+        for (File k : kids) collectLocal(k, out, depth + 1, skipped);
     }
-    private static void deleteEmptyDirs(File f) {
+    private static void deleteEmptyDirs(File f, int depth) {
+        if (depth > MAX_HIDE_DEPTH) return;
         if (isLink(f)) { f.delete(); return; }
         File[] kids = f.listFiles();
         if (kids != null) for (File k : kids)
-            if (k.isDirectory() || isLink(k)) deleteEmptyDirs(k);
+            if (k.isDirectory() || isLink(k)) deleteEmptyDirs(k, depth + 1);
         f.delete();
     }
 }

@@ -30,6 +30,9 @@ final class SmbFileOps {
         SmbState.noteEvent("Tree connect: " + path + " from "
                 + req.remoteIp + (ipc ? " (share enumeration)" : ""));
         SmbState.Tree tree = req.state.newTree(req.session.id, ipc);
+        if (tree == null) {
+            return SmbOps.error(Smb2.ST_INSUFFICIENT_RESOURCES);
+        }
         req.tree = tree;
         Smb2.W w = new Smb2.W(16);
         w.u16(16);
@@ -93,6 +96,11 @@ final class SmbFileOps {
         if (!res.parentExists)
             return SmbOps.error(Smb2.ST_OBJECT_PATH_NOT_FOUND);
         File f = res.file;
+        // Handle cap before any create/truncate side effect
+        // (D8): a refused CREATE leaves nothing behind.
+        if (!req.state.canAllocateHandle(req.session.id)) {
+            return SmbOps.error(Smb2.ST_INSUFFICIENT_RESOURCES);
+        }
         int action;
         boolean wantDir = (options & 0x00000001) != 0;
         boolean wantFile = (options & 0x00000040) != 0;
@@ -132,6 +140,9 @@ final class SmbFileOps {
         }
 
         SmbState.Handle h = req.state.newHandle(req.session.id, req.tree.id);
+        if (h == null) {
+            return SmbOps.error(Smb2.ST_INSUFFICIENT_RESOURCES);
+        }
         h.file = f;
         h.relPath = rel;
         h.directory = f.isDirectory();
@@ -180,6 +191,9 @@ final class SmbFileOps {
         }
         SmbState.noteEvent("Pipe open: \\" + pipe + " from " + req.remoteIp);
         SmbState.Handle h = req.state.newHandle(req.session.id, req.tree.id);
+        if (h == null) {
+            return SmbOps.error(Smb2.ST_INSUFFICIENT_RESOURCES);
+        }
         h.pipe = true;
         h.relPath = pipe;
         h.grantedAccess = Smb2.ACC_ALL;
@@ -401,6 +415,24 @@ final class SmbFileOps {
         if (h == null) return SmbOps.error(Smb2.ST_INVALID_HANDLE);
         String key = h.file == null ? "" : h.file.getAbsolutePath();
         synchronized (req.state.locks) {
+            // Pre-count lock entries (D8): refuse the whole
+            // request before mutating, never half-apply.
+            int adding = 0;
+            for (int i = 0; i < count; i++) {
+                int o = 24 + i * 24;
+                if (o + 24 > b.length) break;
+                if ((Smb2.u32(b, o + 16) & 0x4) == 0) adding++;
+            }
+            int mine = 0;
+            for (SmbState.LockRange l : req.state.locks) {
+                if (l.handleId == h.id) mine++;
+            }
+            if (mine + adding > SmbState.MAX_LOCKS_PER_HANDLE
+                    || req.state.locks.size() + adding
+                            > SmbState.MAX_LOCKS_GLOBAL) {
+                return SmbOps.error(
+                        Smb2.ST_INSUFFICIENT_RESOURCES);
+            }
             for (int i = 0; i < count; i++) {
                 int o = 24 + i * 24;
                 if (o + 24 > b.length) break;

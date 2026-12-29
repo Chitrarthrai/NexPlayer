@@ -17,6 +17,15 @@ final class UpdateState {
         void put(String k, String v);
         void putLong(String k, long v);
         void remove(String... k);
+        /** One editor batch: all values land together (D10).
+         *  Default loops; the prefs store overrides atomically. */
+        default void putAll(java.util.Map<String, String> strings,
+                    java.util.Map<String, Long> longs) {
+            for (java.util.Map.Entry<String, String> e : strings.entrySet())
+                put(e.getKey(), e.getValue());
+            for (java.util.Map.Entry<String, Long> e : longs.entrySet())
+                putLong(e.getKey(), e.getValue());
+        }
     }
 
     static Store prefs(Context c) {
@@ -35,6 +44,19 @@ final class UpdateState {
             @Override public void remove(String... ks) {
                 SharedPreferences.Editor e = sp.edit();
                 for (String k : ks) e.remove(k);
+                e.apply();
+            }
+            @Override public void putAll(java.util.Map<String, String> strings,
+                    java.util.Map<String, Long> longs) {
+                SharedPreferences.Editor e = sp.edit();
+                for (java.util.Map.Entry<String, String> en
+                        : strings.entrySet())
+                    e.putString(en.getKey(),
+                            en.getValue() == null ? "" : en.getValue());
+                for (java.util.Map.Entry<String, Long> en
+                        : longs.entrySet())
+                    e.putLong(en.getKey(),
+                            en.getValue() == null ? 0L : en.getValue());
                 e.apply();
             }
         };
@@ -59,12 +81,18 @@ final class UpdateState {
     void setCheckDay(String day) { s.put(DAY, day); }
 
     void saveRelease(UpdateCheck.Result r) {
-        s.put(TAG, r.tag);
-        s.put(URL, r.releaseUrl);
-        s.put(LOG, r.changelog);
-        s.put(APK_NAME, r.apkName);
-        s.put(APK_URL, UpdateCheck.assetUrlAllowed(r.apkUrl) ? r.apkUrl : "");
-        s.putLong(APK_SIZE, r.apkSize);
+        // D10: one batch, so a kill mid-save cannot mix the tag
+        // of one release with the URL/size of another.
+        java.util.Map<String, String> strings = new java.util.LinkedHashMap<>();
+        strings.put(TAG, r.tag);
+        strings.put(URL, r.releaseUrl);
+        strings.put(LOG, r.changelog);
+        strings.put(APK_NAME, r.apkName);
+        strings.put(APK_URL,
+                UpdateCheck.assetUrlAllowed(r.apkUrl) ? r.apkUrl : "");
+        java.util.Map<String, Long> longs = new java.util.LinkedHashMap<>();
+        longs.put(APK_SIZE, r.apkSize);
+        s.putAll(strings, longs);
     }
 
     void clearRelease() { s.remove(TAG, URL, LOG, APK_NAME, APK_URL, APK_SIZE); }

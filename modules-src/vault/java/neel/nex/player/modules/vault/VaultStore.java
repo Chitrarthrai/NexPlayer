@@ -54,6 +54,27 @@ final class VaultStore {
     private final Context ctx;
     private final File dir, indexFile;
     private List<Entry> entries;
+    /** Raw index elements that failed validation. They are
+     *  re-emitted verbatim on every save and their blobs are
+     *  never orphan-deleted: one poisoned entry must not take
+     *  the rest of the vault (or its own blob) down with it. */
+    private List<Object> preserved;
+
+    /** D1: instances are created freely (item menu, screen,
+     *  removal), so the lock and the in-flight registry are
+     *  static. The lock guards only index load/commit and
+     *  orphan cleanup — encrypt/decrypt run outside it, with
+     *  the entry id claimed in IN_FLIGHT so cleanup and rival
+     *  operations leave the blob alone. Every commit reloads
+     *  the index fresh under the lock, so no instance ever
+     *  overwrites another instance's commit from a stale list. */
+    private static final Object LOCK = new Object();
+    private static final java.util.Set<String> IN_FLIGHT =
+            new java.util.HashSet<>();
+    /** Set while restore-all (module removal) runs: new hides
+     *  refuse/roll back instead of committing into a vault
+     *  whose module is being deleted. */
+    private static boolean removing;
 
     VaultStore(Context c) {
         ctx = c.getApplicationContext();
@@ -61,12 +82,61 @@ final class VaultStore {
         indexFile = new File(dir, "index.sealed");
     }
 
-    synchronized List<Entry> entries() throws Exception {
-        if (entries == null) load();
-        return new ArrayList<>(entries);
+    List<Entry> entries() throws Exception {
+        synchronized (LOCK) {
+            loadLocked();
+            return new ArrayList<>(entries);
+        }
     }
-    synchronized boolean isEmpty() {
-        try { return entries().isEmpty(); } catch (Exception e) { return false; }
+    boolean isEmpty() {
+        synchronized (LOCK) {
+            try {
+                loadLocked();
+                return entries.isEmpty() && preserved.isEmpty()
+                        && IN_FLIGHT.isEmpty();
+            } catch (Exception e) { return false; }
+        }
+    }
+    /** Claim an existing entry for restore/delete. */
+    private void claimExisting(String id) throws Exception {
+        synchronized (LOCK) {
+            if (removing) throw new IOException("vault is being removed");
+            loadLocked();
+            boolean known = false;
+            for (Entry e : entries) if (e.id.equals(id)) known = true;
+            if (!known) throw new IOException("vault entry no longer exists");
+            if (!IN_FLIGHT.add(id))
+                throw new IOException("vault entry is busy");
+        }
+    }
+    /** Claim a brand-new entry id for hide/import. */
+    private void claimNew(String id) throws Exception {
+        synchronized (LOCK) {
+            if (removing) throw new IOException("vault is being removed");
+            loadLocked(); // a poisoned index fails here, before encrypt
+            if (!IN_FLIGHT.add(id))
+                throw new IOException("vault entry is busy");
+        }
+    }
+    private void release(String id) {
+        synchronized (LOCK) { IN_FLIGHT.remove(id); }
+    }
+    private void commitAdd(List<Entry> add) throws Exception {
+        synchronized (LOCK) {
+            if (removing) throw new IOException("vault is being removed");
+            loadLocked();
+            entries.addAll(add);
+            try { saveIndexLocked(); }
+            catch (Exception ex) { entries.removeAll(add); throw ex; }
+        }
+    }
+    private void commitRemove(java.util.Collection<String> ids)
+            throws Exception {
+        synchronized (LOCK) {
+            loadLocked();
+            entries.removeIf(x -> ids.contains(x.id));
+            saveIndexLocked();
+        }
     }
     /** Entry ids are filenames: only the UUID shape this app
      *  generates may ever reach a path. A crafted index entry with
@@ -81,184 +151,317 @@ final class VaultStore {
         return new File(dir, e.id + ".bin");
     }
 
-    private void load() throws Exception {
-        entries = new ArrayList<>();
-        if (!indexFile.isFile()) { cleanupOrphans(); return; }
-        byte[] sealed = readAll(indexFile);
-        String json = new String(VaultCrypto.openBytes(sealed, VaultCrypto.AAD_INDEX),
-                StandardCharsets.UTF_8);
-        JSONArray arr = new JSONArray(json);
-        if (arr.length() > MAX_ENTRIES) throw new IOException("vault index too large");
-        boolean dropped = false;
-        java.util.Set<String> seenIds = new java.util.HashSet<>();
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.getJSONObject(i);
-            Entry e = new Entry();
-            e.id = o.getString("id"); e.name = o.getString("name");
-            if (!validId(e.id)) { dropped = true; continue; }
-            if (!seenIds.add(e.id)) { dropped = true; continue; }
-            if (e.name.length() > MAX_FIELD) { dropped = true; continue; }
-            e.relPath = sanitizeRel(o.optString("rel", e.name));
-            e.originalPath = o.optString("orig", "");
-            if (e.relPath.length() > MAX_FIELD
-                    || e.originalPath.length() > MAX_FIELD) {
-                dropped = true; continue;
+    /** Reload from disk. Caller holds LOCK. On any failure the
+     *  cached state is cleared (never left as an empty list a
+     *  later save would commit over the real index). */
+    private void loadLocked() throws Exception {
+        try {
+            if (!indexFile.isFile()) {
+                entries = new ArrayList<>();
+                preserved = new ArrayList<>();
+                cleanupOrphansLocked();
+                return;
             }
-            e.size = o.optLong("size"); e.added = o.optLong("added");
-            if (e.size < 0) { dropped = true; continue; }
-            if (blob(e).isFile()) entries.add(e);
-            else dropped = true;
+            byte[] sealed = readAll(indexFile);
+            String json = new String(VaultCrypto.openBytes(sealed,
+                    VaultCrypto.AAD_INDEX), StandardCharsets.UTF_8);
+            ParsedIndex parsed = parseIndex(json,
+                    id -> new File(dir, id + ".bin").isFile());
+            entries = parsed.entries;
+            preserved = parsed.preserved;
+            cleanupOrphansLocked();
+        } catch (Exception ex) {
+            entries = null;
+            preserved = null;
+            throw ex;
         }
-        // A dropped entry may be real (cap/craft): its blob
-        // must never be orphan-deleted on this load.
-        if (!dropped) cleanupOrphans();
     }
 
-    private void cleanupOrphans() {
+    static final class ParsedIndex {
+        final List<Entry> entries = new ArrayList<>();
+        final List<Object> preserved = new ArrayList<>();
+    }
+
+    /** Parse the decrypted index. A malformed ELEMENT is kept
+     *  raw in preserved (re-emitted on save, blob protected);
+     *  only an entry whose blob is genuinely gone is dropped.
+     *  A malformed top level throws — the caller must not save
+     *  over it. */
+    static ParsedIndex parseIndex(String json,
+            java.util.function.Predicate<String> blobExists)
+            throws Exception {
+        JSONArray arr = new JSONArray(json);
+        if (arr.length() > MAX_ENTRIES)
+            throw new IOException("vault index too large");
+        ParsedIndex out = new ParsedIndex();
+        java.util.Set<String> seenIds = new java.util.HashSet<>();
+        for (int i = 0; i < arr.length(); i++) {
+            Object raw = arr.opt(i);
+            Entry e = parseEntry(raw);
+            if (e == null || !seenIds.add(e.id)) {
+                out.preserved.add(raw);
+                continue;
+            }
+            if (blobExists.test(e.id)) out.entries.add(e);
+            // else: blob gone, nothing left to protect — drop.
+        }
+        return out;
+    }
+
+    private static Entry parseEntry(Object raw) {
+        if (!(raw instanceof JSONObject)) return null;
+        JSONObject o = (JSONObject) raw;
+        Object id = o.opt("id"), name = o.opt("name");
+        if (!(id instanceof String) || !validId((String) id)) return null;
+        if (!(name instanceof String) || ((String) name).isEmpty()
+                || ((String) name).length() > MAX_FIELD) return null;
+        Object rel = o.opt("rel"), orig = o.opt("orig");
+        Object size = o.opt("size"), added = o.opt("added");
+        if (rel != null && !(rel instanceof String)) return null;
+        if (orig != null && !(orig instanceof String)) return null;
+        if (size != null && !(size instanceof Number)) return null;
+        if (added != null && !(added instanceof Number)) return null;
+        Entry e = new Entry();
+        e.id = (String) id;
+        e.name = (String) name;
+        e.relPath = sanitizeRel(rel == null ? e.name : (String) rel);
+        e.originalPath = orig == null ? "" : (String) orig;
+        if (e.relPath.length() > MAX_FIELD
+                || e.originalPath.length() > MAX_FIELD) return null;
+        e.size = size == null ? 0 : ((Number) size).longValue();
+        e.added = added == null ? 0 : ((Number) added).longValue();
+        if (e.size < 0) return null;
+        return e;
+    }
+
+    /** Caller holds LOCK and has loaded. */
+    private void cleanupOrphansLocked() {
         File[] fs = dir.listFiles();
         if (fs == null) return;
         for (File f : fs) {
             String n = f.getName();
-            if (n.endsWith(".tmp")) { f.delete(); continue; }
-            if (n.endsWith(".bin") && entries != null) {
+            if (n.endsWith(".tmp")) {
+                String id = n.substring(0, n.length() - 4);
+                if (!IN_FLIGHT.contains(id)) f.delete();
+                continue;
+            }
+            if (n.endsWith(".bin")) {
+                // Preserved raw entries may own unknown blobs.
+                if (preserved != null && !preserved.isEmpty()) continue;
+                String id = n.substring(0, n.length() - 4);
+                if (IN_FLIGHT.contains(id)) continue;
                 boolean known = false;
-                for (Entry e : entries) if (n.equals(e.id + ".bin")) { known = true; break; }
+                if (entries != null) for (Entry e : entries)
+                    if (n.equals(e.id + ".bin")) { known = true; break; }
                 if (!known) f.delete();
             }
         }
     }
 
-    private void saveIndex() throws Exception {
-        // Write-side caps mirror load(): never commit an
-        // index the next load would refuse (bricked vault).
-        if (entries.size() > MAX_ENTRIES)
+    static String serializeIndex(List<Entry> entries,
+            List<Object> preserved) throws Exception {
+        if (entries.size() + preserved.size() > MAX_ENTRIES)
             throw new IOException("vault index too large");
-        for (Entry e : entries)
-            if (!validId(e.id) || e.name.length() > MAX_FIELD
+        JSONArray arr = new JSONArray();
+        for (Entry e : entries) {
+            if (!validId(e.id) || e.name == null
+                    || e.name.length() > MAX_FIELD
+                    || e.relPath == null
                     || e.relPath.length() > MAX_FIELD
+                    || e.originalPath == null
                     || e.originalPath.length() > MAX_FIELD
                     || e.size < 0)
                 throw new IOException("vault entry too large");
-        if (!dir.exists() && !dir.mkdirs()) throw new IOException("vault dir");
-        JSONArray arr = new JSONArray();
-        for (Entry e : entries) {
             JSONObject o = new JSONObject();
-            o.put("id", e.id); o.put("name", e.name); o.put("rel", e.relPath);
-            o.put("orig", e.originalPath); o.put("size", e.size); o.put("added", e.added);
+            o.put("id", e.id); o.put("name", e.name);
+            o.put("rel", e.relPath); o.put("orig", e.originalPath);
+            o.put("size", e.size); o.put("added", e.added);
             arr.put(o);
         }
-        byte[] plain = arr.toString().getBytes(StandardCharsets.UTF_8);
-        if (plain.length > MAX_INDEX_BYTES - 1024)
+        for (Object raw : preserved) arr.put(raw);
+        String json = arr.toString();
+        if (json.getBytes(StandardCharsets.UTF_8).length
+                > MAX_INDEX_BYTES - 1024)
             throw new IOException("vault index too large");
+        return json;
+    }
+
+    /** Caller holds LOCK and has loaded. Write-side caps mirror
+     *  load(): never commit an index the next load would refuse. */
+    private void saveIndexLocked() throws Exception {
+        byte[] plain = serializeIndex(entries, preserved)
+                .getBytes(StandardCharsets.UTF_8);
+        if (!dir.exists() && !dir.mkdirs()) throw new IOException("vault dir");
         byte[] sealed = VaultCrypto.sealBytes(plain,
                 VaultCrypto.AAD_INDEX);
         File tmp = new File(dir, "index.tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(sealed); out.getFD().sync();
         }
-        if (!tmp.renameTo(indexFile)) { tmp.delete(); throw new IOException("index commit"); }
+        if (!tmp.renameTo(indexFile)) {
+            tmp.delete();
+            throw new IOException("index commit");
+        }
+        syncDir(dir);
+    }
+
+    private static void syncDir(File d) {
+        try {
+            java.io.FileDescriptor fd = android.system.Os.open(
+                    d.getAbsolutePath(),
+                    android.system.OsConstants.O_RDONLY, 0);
+            try { android.system.Os.fsync(fd); }
+            finally { android.system.Os.close(fd); }
+        } catch (Exception ignored) { /* best effort */ }
     }
 
     /** Hide one local file. relPath = virtual vault path. */
-    synchronized Entry hideFile(File src, String relPath, ModuleHost.Progress progress) throws Exception {
+    Entry hideFile(File src, String relPath, ModuleHost.Progress progress) throws Exception {
         if (src == null || !src.isFile()) throw new IOException("not a file");
-        if (entries == null) load();
         Entry e = new Entry();
         e.id = UUID.randomUUID().toString();
         e.name = src.getName();
         e.relPath = sanitizeRel(relPath == null || relPath.isEmpty() ? e.name : relPath);
         e.originalPath = src.getAbsolutePath();
         e.size = src.length(); e.added = System.currentTimeMillis();
-        File tmp = new File(dir, e.id + ".tmp");
-        if (!dir.exists() && !dir.mkdirs()) throw new IOException("vault dir");
-        try (InputStream in = new java.io.BufferedInputStream(
-                     new FileInputStream(src), 8 * 1024 * 1024);
-             FileOutputStream out = new FileOutputStream(tmp)) {
-            preallocate(out, VaultCrypto.blobSize(e.size));
-            VaultCrypto.encrypt(in, out, e.size, e.id, progress);
-            out.getFD().sync();
-        } catch (Exception ex) { tmp.delete(); throw ex; }
-        if (!tmp.renameTo(blob(e))) { tmp.delete(); throw new IOException("blob commit"); }
-        entries.add(e);
-        try { saveIndex(); }
-        catch (Exception ex) { entries.remove(e); blob(e).delete(); throw ex; }
-        if (!src.delete()) {
-            entries.remove(e);
-            try { saveIndex(); } catch (Exception ignored) {}
-            blob(e).delete();
-            throw new IOException("could not remove original; hide rolled back");
-        }
-        return e;
+        claimNew(e.id);
+        try {
+            File tmp = new File(dir, e.id + ".tmp");
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("vault dir");
+            try (InputStream in = new java.io.BufferedInputStream(
+                         new FileInputStream(src), 8 * 1024 * 1024);
+                 FileOutputStream out = new FileOutputStream(tmp)) {
+                preallocate(out, VaultCrypto.blobSize(e.size));
+                VaultCrypto.encrypt(in, out, e.size, e.id, progress);
+                out.getFD().sync();
+            } catch (Exception ex) { tmp.delete(); throw ex; }
+            if (!tmp.renameTo(blob(e))) { tmp.delete(); throw new IOException("blob commit"); }
+            try { commitAdd(java.util.Collections.singletonList(e)); }
+            catch (Exception ex) { blob(e).delete(); throw ex; }
+            if (!src.delete()) {
+                try {
+                    commitRemove(java.util.Collections.singleton(e.id));
+                } catch (Exception ignored) {}
+                blob(e).delete();
+                throw new IOException("could not remove original; hide rolled back");
+            }
+            return e;
+        } finally { release(e.id); }
     }
 
     /** Import from a stream (file picker): original path unknown,
      *  restore falls back to Downloads/NexPlayer Vault Restored. */
-    synchronized Entry importStream(InputStream in, String name, long size, ModuleHost.Progress progress) throws Exception {
-        if (entries == null) load();
+    Entry importStream(InputStream in, String name, long size, ModuleHost.Progress progress) throws Exception {
         Entry e = new Entry();
         e.id = UUID.randomUUID().toString();
         e.name = safeName(name);
         e.relPath = e.name; e.originalPath = "";
         e.size = size; e.added = System.currentTimeMillis();
-        File tmp = new File(dir, e.id + ".tmp");
-        if (!dir.exists() && !dir.mkdirs()) throw new IOException("vault dir");
-        try (FileOutputStream out = new FileOutputStream(tmp)) {
-            preallocate(out, VaultCrypto.blobSize(size));
-            VaultCrypto.encrypt(in, out, size, e.id, progress);
-            out.getFD().sync();
-        } catch (Exception ex) { tmp.delete(); throw ex; }
-        if (!tmp.renameTo(blob(e))) { tmp.delete(); throw new IOException("blob commit"); }
-        entries.add(e);
-        try { saveIndex(); }
-        catch (Exception ex) { entries.remove(e); blob(e).delete(); throw ex; }
-        return e;
+        claimNew(e.id);
+        try {
+            File tmp = new File(dir, e.id + ".tmp");
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("vault dir");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                preallocate(out, VaultCrypto.blobSize(size));
+                VaultCrypto.encrypt(in, out, size, e.id, progress);
+                out.getFD().sync();
+            } catch (Exception ex) { tmp.delete(); throw ex; }
+            if (!tmp.renameTo(blob(e))) { tmp.delete(); throw new IOException("blob commit"); }
+            try { commitAdd(java.util.Collections.singletonList(e)); }
+            catch (Exception ex) { blob(e).delete(); throw ex; }
+            return e;
+        } finally { release(e.id); }
     }
 
     /** Restore to original path (conflict-safe). Keeps vault copy
      *  until decrypted file is fully written and renamed. */
-    synchronized File restore(Entry e, ModuleHost.Progress progress) throws Exception {
-        if (entries == null) load();
-        File target = restoreFileOnly(e, progress);
-        entries.removeIf(x -> x.id.equals(e.id));
-        saveIndex();
-        blob(e).delete();
-        return target;
+    File restore(Entry e, ModuleHost.Progress progress) throws Exception {
+        claimExisting(e.id);
+        try {
+            File target = restoreFileOnly(e, progress);
+            commitRemove(java.util.Collections.singleton(e.id));
+            blob(e).delete();
+            return target;
+        } finally { release(e.id); }
     }
 
     /** Restore everything (module removal): decrypt+rename each,
      *  ONE index commit for all successes at the end. Failures
-     *  stay in the vault; restored files are never re-hidden. */
-    synchronized Result restoreAll(ModuleHost.Progress progress) {
+     *  stay in the vault; restored files are never re-hidden.
+     *  Preserved (unreadable) entries and entries busy in
+     *  another operation count as failures, so the module is
+     *  kept rather than stranding their blobs. */
+    Result restoreAll(ModuleHost.Progress progress) {
         Result r = new Result();
-        List<Entry> all;
-        try { all = entries(); } catch (Exception ex) {
-            r.failed = 1; r.firstError = String.valueOf(ex.getMessage()); return r;
-        }
-        long total = 0;
-        for (Entry e : all) total += e.size;
-        final long totalBytes = total;
-        final long[] base = {0};
-        List<Entry> done = new ArrayList<>();
-        for (Entry e : all) {
+        List<Entry> all = new ArrayList<>();
+        synchronized (LOCK) {
+            if (removing) {
+                r.failed = 1;
+                r.firstError = "vault removal already running";
+                return r;
+            }
+            removing = true;
             try {
-                restoreFileOnly(e, progress == null ? null
-                        : (d, t, mbps) -> progress.onProgress(base[0] + d, totalBytes, mbps));
-                done.add(e); r.ok++;
+                loadLocked();
+                if (!preserved.isEmpty()) {
+                    r.failed += preserved.size();
+                    r.firstError = preserved.size()
+                            + " unreadable vault entr"
+                            + (preserved.size() == 1 ? "y" : "ies")
+                            + " kept in the vault";
+                }
+                for (Entry e : entries) {
+                    if (IN_FLIGHT.add(e.id)) all.add(e);
+                    else {
+                        r.failed++;
+                        if (r.firstError.isEmpty())
+                            r.firstError = e.name + ": busy";
+                    }
+                }
             } catch (Exception ex) {
-                r.failed++;
-                if (r.firstError.isEmpty()) r.firstError = e.name + ": " + ex.getMessage();
+                removing = false;
+                r.failed = Math.max(1, r.failed);
+                if (r.firstError.isEmpty())
+                    r.firstError = String.valueOf(ex.getMessage());
+                return r;
             }
-            base[0] += e.size;
         }
-        if (!done.isEmpty()) {
-            entries.removeAll(done);
-            try { saveIndex(); } catch (Exception ignored) {
-                // Files are restored; stale index entries point at
-                // blobs deleted below and are dropped on next load.
+        try {
+            long total = 0;
+            for (Entry e : all) total += e.size;
+            final long totalBytes = total;
+            final long[] base = {0};
+            List<Entry> done = new ArrayList<>();
+            for (Entry e : all) {
+                try {
+                    restoreFileOnly(e, progress == null ? null
+                            : (d, t, mbps) -> progress.onProgress(
+                                    base[0] + d, totalBytes, mbps));
+                    done.add(e); r.ok++;
+                } catch (Exception ex) {
+                    r.failed++;
+                    if (r.firstError.isEmpty())
+                        r.firstError = e.name + ": " + ex.getMessage();
+                }
+                base[0] += e.size;
             }
-            for (Entry e : done) blob(e).delete();
+            if (!done.isEmpty()) {
+                java.util.Set<String> doneIds = new java.util.HashSet<>();
+                for (Entry e : done) doneIds.add(e.id);
+                try { commitRemove(doneIds); }
+                catch (Exception ignored) {
+                    // Files are restored; stale index entries point
+                    // at blobs deleted below and drop on next load.
+                }
+                for (Entry e : done) blob(e).delete();
+            }
+            return r;
+        } finally {
+            synchronized (LOCK) {
+                for (Entry e : all) IN_FLIGHT.remove(e.id);
+                removing = false;
+            }
         }
-        return r;
     }
 
     /** Decrypt+rename one entry without index/blob cleanup. */
@@ -289,70 +492,84 @@ final class VaultStore {
     /** Batch hide (folder): encrypt every file first, ONE index
      *  commit, only then delete originals. Any encrypt failure
      *  rolls back all new blobs, originals untouched. */
-    synchronized Result hideBatch(List<File> srcs, List<String> relPaths,
+    Result hideBatch(List<File> srcs, List<String> relPaths,
                                   ModuleHost.Progress progress) {
         Result r = new Result();
-        try { if (entries == null) load(); }
-        catch (Exception ex) { r.failed = srcs.size(); r.firstError = ex.getMessage(); return r; }
-        long total = 0;
-        for (File f : srcs) total += f.length();
-        final long totalBytes = total;
-        final long[] base = {0};
         List<Entry> made = new ArrayList<>();
         List<File> madeSrcs = new ArrayList<>();
-        for (int i = 0; i < srcs.size(); i++) {
-            File src = srcs.get(i);
-            Entry e = new Entry();
-            e.id = UUID.randomUUID().toString();
-            e.name = src.getName();
-            e.relPath = sanitizeRel(relPaths.get(i));
-            e.originalPath = src.getAbsolutePath();
-            e.size = src.length(); e.added = System.currentTimeMillis();
-            File tmp = new File(dir, e.id + ".tmp");
-            try {
-                if (!dir.exists() && !dir.mkdirs()) throw new IOException("vault dir");
-                try (InputStream in = new java.io.BufferedInputStream(
-                             new FileInputStream(src), 8 * 1024 * 1024);
-                     FileOutputStream out = new FileOutputStream(tmp)) {
-                    preallocate(out, VaultCrypto.blobSize(e.size));
-                    VaultCrypto.encrypt(in, out, e.size, e.id, progress == null ? null
-                            : (d, t, mbps) -> progress.onProgress(base[0] + d, totalBytes, mbps));
-                    out.getFD().sync();
-                }
-                if (!tmp.renameTo(blob(e))) throw new IOException("blob commit");
-                made.add(e); madeSrcs.add(src);
-            } catch (Exception ex) {
-                tmp.delete();
-                r.failed++;
-                if (r.firstError.isEmpty()) r.firstError = src.getName() + ": " + ex.getMessage();
-                break; // stop batch; commit what succeeded below
-            }
-            base[0] += e.size;
-        }
-        if (!made.isEmpty()) {
-            entries.addAll(made);
-            try { saveIndex(); }
-            catch (Exception ex) {
-                entries.removeAll(made);
-                for (Entry e : made) blob(e).delete();
-                r.failed += made.size();
-                if (r.firstError.isEmpty()) r.firstError = "index commit: " + ex.getMessage();
-                return r;
-            }
-            for (int i = 0; i < made.size(); i++) {
-                if (madeSrcs.get(i).delete()) r.ok++;
-                else {
-                    // Original could not be removed: roll this one back.
-                    entries.remove(made.get(i));
-                    blob(made.get(i)).delete();
+        List<String> claimed = new ArrayList<>();
+        try {
+            long total = 0;
+            for (File f : srcs) total += f.length();
+            final long totalBytes = total;
+            final long[] base = {0};
+            for (int i = 0; i < srcs.size(); i++) {
+                File src = srcs.get(i);
+                Entry e = new Entry();
+                e.id = UUID.randomUUID().toString();
+                e.name = src.getName();
+                e.relPath = sanitizeRel(relPaths.get(i));
+                e.originalPath = src.getAbsolutePath();
+                e.size = src.length(); e.added = System.currentTimeMillis();
+                File tmp = new File(dir, e.id + ".tmp");
+                try {
+                    claimNew(e.id);
+                    claimed.add(e.id);
+                    if (!dir.exists() && !dir.mkdirs())
+                        throw new IOException("vault dir");
+                    try (InputStream in = new java.io.BufferedInputStream(
+                                 new FileInputStream(src), 8 * 1024 * 1024);
+                         FileOutputStream out = new FileOutputStream(tmp)) {
+                        preallocate(out, VaultCrypto.blobSize(e.size));
+                        VaultCrypto.encrypt(in, out, e.size, e.id,
+                                progress == null ? null
+                                : (d, t, mbps) -> progress.onProgress(
+                                        base[0] + d, totalBytes, mbps));
+                        out.getFD().sync();
+                    }
+                    if (!tmp.renameTo(blob(e)))
+                        throw new IOException("blob commit");
+                    made.add(e); madeSrcs.add(src);
+                } catch (Exception ex) {
+                    tmp.delete();
                     r.failed++;
                     if (r.firstError.isEmpty())
-                        r.firstError = made.get(i).name + ": could not remove original";
+                        r.firstError = src.getName() + ": " + ex.getMessage();
+                    break; // stop batch; commit what succeeded below
+                }
+                base[0] += e.size;
+            }
+            if (!made.isEmpty()) {
+                try { commitAdd(made); }
+                catch (Exception ex) {
+                    for (Entry e : made) blob(e).delete();
+                    r.failed += made.size();
+                    if (r.firstError.isEmpty())
+                        r.firstError = "index commit: " + ex.getMessage();
+                    return r;
+                }
+                java.util.Set<String> rollback = new java.util.HashSet<>();
+                for (int i = 0; i < made.size(); i++) {
+                    if (madeSrcs.get(i).delete()) r.ok++;
+                    else {
+                        rollback.add(made.get(i).id);
+                        r.failed++;
+                        if (r.firstError.isEmpty())
+                            r.firstError = made.get(i).name
+                                    + ": could not remove original";
+                    }
+                }
+                if (!rollback.isEmpty()) {
+                    try { commitRemove(rollback); }
+                    catch (Exception ignored) {}
+                    for (Entry e : made)
+                        if (rollback.contains(e.id)) blob(e).delete();
                 }
             }
-            if (r.failed > 0) { try { saveIndex(); } catch (Exception ignored) {} }
+            return r;
+        } finally {
+            synchronized (LOCK) { IN_FLIGHT.removeAll(claimed); }
         }
-        return r;
     }
 
     private static void preallocate(FileOutputStream out, long size) {
@@ -360,11 +577,12 @@ final class VaultStore {
         catch (Exception ignored) { /* best effort, f2fs metadata */ }
     }
 
-    synchronized void deleteForever(Entry e) throws Exception {
-        if (entries == null) load();
-        entries.removeIf(x -> x.id.equals(e.id));
-        saveIndex();
-        blob(e).delete();
+    void deleteForever(Entry e) throws Exception {
+        claimExisting(e.id);
+        try {
+            commitRemove(java.util.Collections.singleton(e.id));
+            blob(e).delete();
+        } finally { release(e.id); }
     }
 
     private File destinationFor(Entry e) {
@@ -447,9 +665,11 @@ final class VaultStore {
             int off = 0;
             while (off < b.length) {
                 int r = in.read(b, off, b.length - off);
-                if (r < 0) break;
+                if (r < 0) throw new IOException("vault index truncated");
                 off += r;
             }
+            if (in.read() != -1)
+                throw new IOException("vault index changed while reading");
             return b;
         }
     }

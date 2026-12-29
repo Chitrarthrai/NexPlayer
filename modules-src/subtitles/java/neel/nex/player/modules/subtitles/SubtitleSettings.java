@@ -22,6 +22,9 @@ import javax.crypto.spec.GCMParameterSpec;
 final class SubtitleSettings implements OpenSubtitlesClient.Secrets {
     private static final String PREFS = "nexplayer_subtitles";
     private static final String KEY_ALIAS = "nexplayer-subtitles-key";
+    /** D7: get-then-generate + wipe alias deletion are
+     *  atomic across settings instances. */
+    private static final Object KEY_LOCK = new Object();
     private static final String DIR_NAME = "subtitles";
     private static final String K_API = "api_key_sealed", K_USER = "username",
             K_PASS = "password_sealed", K_TOKEN = "token_sealed", K_LANG = "language";
@@ -87,7 +90,11 @@ final class SubtitleSettings implements OpenSubtitlesClient.Secrets {
         try {
             KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
             ks.load(null);
-            if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS);
+            synchronized (KEY_LOCK) {
+
+                if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS);
+
+            }
         } catch (Exception ignored) {}
     }
 
@@ -142,6 +149,10 @@ final class SubtitleSettings implements OpenSubtitlesClient.Secrets {
     }
 
     private SecretKey key() throws Exception {
+        synchronized (KEY_LOCK) { return keyLocked(); }
+    }
+
+    private SecretKey keyLocked() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
         KeyStore.Entry entry = ks.getEntry(KEY_ALIAS, null);

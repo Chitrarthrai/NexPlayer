@@ -69,12 +69,27 @@ final class SmbServer {
     }
 
     private void acceptLoop() {
+        int transientFailures = 0;
         while (running) {
             Socket socket;
             try {
                 socket = listener.accept();
+                transientFailures = 0;
             } catch (Exception e) {
-                break; // listener closed by stop()
+                if (!running || listener == null
+                        || listener.isClosed()) {
+                    break; // listener closed by stop()
+                }
+                // Transient accept error (D8 residual): back
+                // off briefly and keep serving; only a run
+                // of failures ends the loop.
+                if (++transientFailures > 20) break;
+                try { Thread.sleep(250L); }
+                catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                continue;
             }
             String remote = socket.getInetAddress() == null ? ""
                     : socket.getInetAddress().getHostAddress();

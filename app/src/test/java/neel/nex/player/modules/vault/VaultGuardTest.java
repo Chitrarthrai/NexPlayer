@@ -273,6 +273,47 @@ public class VaultGuardTest {
         assertTrue(entry.contains("onRemove"));
     }
 
+    /** Index poison: one malformed element must not lose the
+     *  valid entries, must be preserved verbatim across a save,
+     *  and a malformed top level must throw (never be saved
+     *  over). Missing-blob entries drop; duplicates preserve. */
+    @Test public void indexPoisonPreservedNotFatal() throws Exception {
+        String good = "{\"id\":\"" + TEST_ID + "\",\"name\":\"a.mkv\","
+                + "\"rel\":\"a.mkv\",\"orig\":\"/sdcard/a.mkv\","
+                + "\"size\":10,\"added\":1}";
+        String dup = "{\"id\":\"" + TEST_ID + "\",\"name\":\"b.mkv\"}";
+        String badId = "{\"id\":\"../../etc/passwd\",\"name\":\"x\"}";
+        String noName = "{\"id\":\"" + OTHER_ID + "\"}";
+        String json = "[" + good + "," + dup + "," + badId + ","
+                + noName + ",42]";
+        VaultStore.ParsedIndex parsed =
+                VaultStore.parseIndex(json, id -> true);
+        assertEquals(1, parsed.entries.size());
+        assertEquals("a.mkv", parsed.entries.get(0).name);
+        assertEquals(4, parsed.preserved.size());
+        // Save round-trips the preserved raw elements.
+        String saved = VaultStore.serializeIndex(
+                parsed.entries, parsed.preserved);
+        VaultStore.ParsedIndex again =
+                VaultStore.parseIndex(saved, id -> true);
+        assertEquals(1, again.entries.size());
+        assertEquals(4, again.preserved.size());
+        // Blob genuinely gone: entry drops, nothing preserved.
+        VaultStore.ParsedIndex gone =
+                VaultStore.parseIndex("[" + good + "]", id -> false);
+        assertEquals(0, gone.entries.size());
+        assertEquals(0, gone.preserved.size());
+        // Malformed top level throws instead of yielding empty.
+        try {
+            VaultStore.parseIndex("{not json", id -> true);
+            fail("corrupt index parsed as empty");
+        } catch (Exception expected) {}
+        try {
+            VaultStore.parseIndex("{\"a\":1}", id -> true);
+            fail("non-array index parsed");
+        } catch (Exception expected) {}
+    }
+
     private static String read(String path) throws Exception {
         return new String(Files.readAllBytes(new File(path).toPath()),
                 StandardCharsets.UTF_8);

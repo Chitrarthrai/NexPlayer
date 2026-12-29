@@ -99,8 +99,10 @@ final class SmbInfoOps {
         File[] kids = dir.listFiles();
         if (kids == null) return out;
         Arrays.sort(kids, (a, b2) -> a.getName().compareToIgnoreCase(b2.getName()));
-        for (File k : kids)
+        for (File k : kids) {
+            if (out.size() >= SmbState.MAX_SCAN_ENTRIES) break;
             if (SmbPaths.wildcardMatch(pattern, k.getName())) out.add(k);
+        }
         return out;
     }
 
