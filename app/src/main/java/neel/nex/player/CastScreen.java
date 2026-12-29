@@ -1,6 +1,8 @@
 package neel.nex.player;
 
 import android.app.Activity;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -9,6 +11,9 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import neel.nex.player.modules.host.ModuleHost;
@@ -34,12 +39,17 @@ final class CastScreen {
         ModuleHost.Palette palette;
         String paletteKey = "";
         TextView status;
+        android.widget.ImageView tileIcon;
         LinearLayout devices;
         String devicesKey = "\0";
         TextView searchLabel;
         LinearLayout nowPlaying;
         TextView npTitle, npState, npPos, npDur, playPause;
         TextView diag;
+        LinearLayout lastErrorBox;
+        TextView lastErrorText;
+        String lastErrorShown; // null = section hidden
+        long lastErrorStamp = -1; // mtime^length cache key
         SeekBar npSeek;
         boolean npDragging;
         ScrollView scroll;
@@ -88,7 +98,9 @@ final class CastScreen {
         LinearLayout header = new LinearLayout(a);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(CastUi.tile(a, host, p, 48));
+        View tile = CastUi.tile(a, host, p, 48);
+        r.tileIcon = tile.findViewWithTag("cast-tile-icon");
+        header.addView(tile);
         LinearLayout headerTexts = new LinearLayout(a);
         headerTexts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams htp = CastUi.weight();
@@ -188,6 +200,42 @@ final class CastScreen {
         glp.topMargin = CastUi.dp(a, 26);
         guide.setLayoutParams(glp);
         col.addView(guide);
+
+        // Persistent last error (filesDir/cast-last-error.txt,
+        // written by the engine side): selectable text + an
+        // explicit Copy button. Hidden entirely while the
+        // file is absent/empty — updateLastError() owns it.
+        r.lastErrorBox = new LinearLayout(a);
+        r.lastErrorBox.setOrientation(LinearLayout.VERTICAL);
+        r.lastErrorBox.addView(CastUi.section(a, p, "Last error"));
+        r.lastErrorText = CastUi.text(a, "", 12, p.text, false);
+        r.lastErrorText.setTypeface(
+                android.graphics.Typeface.MONOSPACE);
+        r.lastErrorText.setTextIsSelectable(true);
+        r.lastErrorBox.addView(r.lastErrorText, CastUi.full());
+        TextView copyError = CastUi.soft(a, p, "Copy last error");
+        LinearLayout.LayoutParams copyLp = CastUi.full();
+        copyLp.topMargin = CastUi.dp(a, 12);
+        copyError.setLayoutParams(copyLp);
+        copyError.setOnClickListener(v -> {
+            String text = r.lastErrorShown;
+            if (text == null || text.isEmpty()) return;
+            ClipboardManager clipboard = (ClipboardManager)
+                    a.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) return;
+            // Same sensitive/redacted clip as diagnostics:
+            // an error can carry an SMB URI, never hand the
+            // clipboard a credential in clear.
+            clipboard.setPrimaryClip(SecUtil.sensitiveClip(
+                    "Cast last error", text));
+            android.widget.Toast.makeText(a,
+                    "Last error copied",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        });
+        r.lastErrorBox.addView(copyError);
+        r.lastErrorBox.setVisibility(View.GONE);
+        col.addView(r.lastErrorBox, CastUi.full());
+
         col.addView(CastUi.section(a, p, "Diagnostics"));
         r.diag = CastUi.text(a, "", 12, p.secondary, false);
         r.diag.setTypeface(android.graphics.Typeface.MONOSPACE);
@@ -253,7 +301,10 @@ final class CastScreen {
                     r.scroll.getScrollY());
             return;
         }
+        CastIconChunk.apply(r.tileIcon, mod.hasSession(),
+                p.accentSoft);
         r.status.setText(mod.status);
+        updateLastError(r);
         if (r.diag != null) r.diag.setText(mod.log.text());
         updateDevices(r, mod);
         r.searchLabel.setText(mod.searching() && !mod.hasSession()
@@ -283,6 +334,61 @@ final class CastScreen {
                     mod.playerState());
             r.playPause.setEnabled(ppEnabled);
             r.playPause.setAlpha(ppEnabled ? 1f : 0.45f);
+        }
+    }
+
+    /** Show/hide the persistent last error. Defensive: the
+     *  file is written by another part of the app and may
+     *  not exist yet, be empty, or be mid-write — any of
+     *  those hides (or keeps) the section, never crashes.
+     *  Re-reads only when mtime/length change, and only
+     *  setText on a real change, so a live text selection
+     *  survives state ticks. */
+    private static void updateLastError(Refs r) {
+        if (r.lastErrorBox == null || r.activity == null) return;
+        String text = null;
+        try {
+            File f = new File(r.activity.getFilesDir(),
+                    "cast-last-error.txt");
+            long stamp = f.isFile()
+                    ? f.lastModified() * 31 + f.length() : -1;
+            if (stamp == r.lastErrorStamp) return;
+            r.lastErrorStamp = stamp;
+            if (stamp >= 0) text = readCapped(f);
+        } catch (Throwable ignored) {
+            text = null;
+        }
+        if (text != null) text = text.trim();
+        if (text == null || text.isEmpty()) {
+            r.lastErrorShown = null;
+            r.lastErrorBox.setVisibility(View.GONE);
+            return;
+        }
+        if (!text.equals(r.lastErrorShown)) {
+            r.lastErrorShown = text;
+            r.lastErrorText.setText(text);
+        }
+        r.lastErrorBox.setVisibility(View.VISIBLE);
+    }
+
+    /** First 64 KB as UTF-8; errors are small, the cap only
+     *  guards a runaway file from janking the page. */
+    private static String readCapped(File f) {
+        int cap = 64 * 1024;
+        byte[] buf = new byte[cap];
+        int n = 0;
+        try (FileInputStream in = new FileInputStream(f)) {
+            int read;
+            while (n < cap
+                    && (read = in.read(buf, n, cap - n)) > 0)
+                n += read;
+            String s = new String(buf, 0, n,
+                    StandardCharsets.UTF_8);
+            if (f.length() > cap)
+                s += "\n\u2026 (truncated)";
+            return s;
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 

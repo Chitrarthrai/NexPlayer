@@ -48,6 +48,14 @@ public class ProfileLockGuardTest {
         assertTrue(s.indexOf("        stopPlayback();\n        active = r;") > 0);
     }
 
+    /** The tile, notification keys and kept session of the TV Remote. */
+    @Test public void remoteStopsWithAProfile() throws Exception {
+        has("BottomNav", "return !ProfileLock.on() && new Prefs(ctx).remoteTabShown();");
+        has("RemoteTileService", "!BottomNav.remoteTabShown(this)");
+        has("RemoteGraceChunk", "if (!BottomNav.remoteTabShown(ctx)) return false;");
+        has("ProfileLock", "        active = r;\n        stopRemote(a);");
+    }
+
     /** What a guest plays, casts or fails to open leaves the owner's data alone. */
     @Test public void profilesLeaveNoTrace() throws Exception {
         String lock = src("ProfileLock");

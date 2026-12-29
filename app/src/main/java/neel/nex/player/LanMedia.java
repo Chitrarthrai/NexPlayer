@@ -2,6 +2,7 @@ package neel.nex.player;
 
 import android.content.Context;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -255,6 +256,11 @@ final class LanMedia {
     private static int listsInFlight;
     private static MediaDiscoverer discoverer;
     private static MediaList servers;
+    /** Held while the UPnP discoverer runs: SSDP answers are
+     *  multicast, and many Wi-Fi chips filter multicast to
+     *  the app without this lock (Cast discovery already
+     *  holds one; DLNA discovery did not). */
+    private static WifiManager.MulticastLock multicastLock;
     private static final Map<Handle, Owner> HANDLES = new LinkedHashMap<>();
 
     private static final class Owner {
@@ -296,12 +302,20 @@ final class LanMedia {
         Handle h = new Handle();
         if (l == null || lib(c) == null) return h;
         HANDLES.put(h, new Owner(moduleId, l));
+        boolean createdHere = false;
         try {
             if (discoverer == null) {
+                createdHere = true;
+                acquireMulticastLock(c);
                 discoverer = new MediaDiscoverer(lib, "upnp");
                 servers = discoverer.getMediaList();
                 servers.setEventListener(LanMedia::onServerEvent, null); // main-thread handler
-                discoverer.start();
+                if (!discoverer.start()) {
+                    // A dead discoverer must not stay registered:
+                    // drop it (and the lock) so the next join
+                    // retries instead of finding nothing forever.
+                    stopDiscoverer();
+                }
             } else if (servers != null) {
                 int replay = Math.min(servers.getCount(), MAX_DISCOVERED_SERVERS);
                 for (int i = 0; i < replay; i++) {
@@ -320,6 +334,10 @@ final class LanMedia {
             }
         } catch (Throwable t) {
             Log.w(TAG, "lan discovery failed", t);
+            // A half-created discoverer (and its lock) must not
+            // stay registered; an existing one serving other
+            // owners is left alone.
+            if (createdHere) stopDiscoverer();
         }
         return h;
     }
@@ -381,16 +399,40 @@ final class LanMedia {
     }
 
     private static void stopDiscoverer() {
-        if (discoverer == null) return;
         try {
             if (servers != null) { servers.setEventListener(null, null); servers.release(); }
-            discoverer.stop();
-            discoverer.release();
+            if (discoverer != null) {
+                discoverer.stop();
+                discoverer.release();
+            }
         } catch (Throwable t) {
             Log.w(TAG, "lan discovery stop failed", t);
         }
         servers = null;
         discoverer = null;
+        releaseMulticastLock();
+    }
+
+    private static void acquireMulticastLock(Context c) {
+        try {
+            if (multicastLock == null) {
+                WifiManager wifi = (WifiManager) c.getApplicationContext()
+                        .getSystemService(Context.WIFI_SERVICE);
+                if (wifi == null) return;
+                multicastLock = wifi.createMulticastLock("nexplayer-dlna");
+                multicastLock.setReferenceCounted(false);
+            }
+            if (!multicastLock.isHeld()) multicastLock.acquire();
+        } catch (Throwable ignored) {
+            // Discovery may still work; never block on the lock.
+        }
+    }
+
+    private static void releaseMulticastLock() {
+        try {
+            if (multicastLock != null && multicastLock.isHeld())
+                multicastLock.release();
+        } catch (Throwable ignored) {}
     }
 
     /** Lists a UPnP folder off the main thread; the callback runs on the
@@ -456,8 +498,15 @@ final class LanMedia {
             // media.release(), holding the UPnP session).
             if (!media.parseAsync(IMedia.Parse.ParseNetwork, (int) LIST_TIMEOUT_MS)) return null;
             boolean finished = done.await(LIST_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-            if (!finished && out.isEmpty()) return null;
-            return new ArrayList<>(out);
+            // Watchdog expiry is a partial listing. The module
+            // callback has no truncated channel (exactly one of
+            // entries/error), so a partial folder must read as
+            // an error the user can retry — never as a complete
+            // folder they may act on.
+            if (!finished) return null;
+            synchronized (out) {
+                return new ArrayList<>(out);
+            }
         } catch (Throwable e) {
             Log.w(TAG, "lan list failed", e);
             return null;

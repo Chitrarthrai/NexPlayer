@@ -15,6 +15,13 @@ public class UpdatesCoreTest {
         @Override public void put(String k, String v) { m.put(k, v); }
         @Override public void putLong(String k, long v) { m.put(k, v); }
         @Override public void remove(String... ks) { for (String k : ks) m.remove(k); }
+        int putAllCalls;
+        @Override public void putAll(Map<String, String> strings,
+                Map<String, Long> longs) {
+            putAllCalls++;
+            m.putAll(strings);
+            m.putAll(longs);
+        }
     }
 
     private static UpdateCheck.Result result(boolean ok, String tag) {
@@ -151,5 +158,16 @@ public class UpdatesCoreTest {
         assertFalse(UpdateDownloader.sizeOk(4, 5));
         assertTrue(UpdateDownloader.sizeOk(7, 0));
         assertFalse(UpdateDownloader.sizeOk(0, 0));
+    }
+
+    /** D10: a release save is ONE batch, never six separate
+     *  edits a kill could split across two releases. */
+    @Test public void saveReleaseIsOneBatch() {
+        MapStore store = new MapStore();
+        UpdateState s = new UpdateState(store);
+        s.saveRelease(result(true, "v9.0.0"));
+        assertEquals(1, store.putAllCalls);
+        assertEquals("v9.0.0", s.tag());
+        assertEquals(1234, s.apkSize());
     }
 }

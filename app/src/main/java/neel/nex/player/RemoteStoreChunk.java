@@ -119,6 +119,13 @@ final class RemoteStoreChunk {
         }
     }
 
+    /** Post-wipe write block (A26): set by wipeAll under
+     *  SECRET_LOCK, cleared on re-enable. In-process only —
+     *  no in-flight work survives process death either. */
+    private static volatile boolean writesBlocked;
+
+    static void noteEnabled() { writesBlocked = false; }
+
     private RemoteStoreChunk() {}
 
     private static SharedPreferences prefs(Context ctx) {
@@ -155,7 +162,10 @@ final class RemoteStoreChunk {
     static boolean save(Context ctx, Tv tv, long gen) {
         if (tv == null || !validRecord(tv.host, tv.pin)) return false;
         synchronized (RemoteIdentityChunk.SECRET_LOCK) {
-            if (gen != RemoteIdentityChunk.generation()) return false;
+            if (writesBlocked
+                    || gen != RemoteIdentityChunk.generation()) {
+                return false;
+            }
             return saveLocked(ctx, tv);
         }
     }
@@ -167,22 +177,37 @@ final class RemoteStoreChunk {
             tv = new Tv(clean, tv.host, tv.pin, tv.mac);
         }
         List<Tv> all = list(ctx);
-        boolean replaced = false;
-        for (int i = 0; i < all.size(); i++) {
-            if (all.get(i).host.equals(tv.host)) {
-                // A re-pair refreshes name + pin; it must not
-                // silently drop a MAC the user typed by hand.
-                Tv keep = tv.mac.isEmpty() && !all.get(i).mac.isEmpty()
-                        ? new Tv(tv.name, tv.host, tv.pin, all.get(i).mac)
-                        : tv;
-                all.set(i, keep);
-                replaced = true;
-                break;
+        // Identity is host OR pin (A30): the same TV at a new
+        // address replaces its old row (keeping position),
+        // and a different TV taking a saved address replaces
+        // that row — never two rows for one TV, never a
+        // duplicate host.
+        int at = -1;
+        String inheritedMac = "";
+        for (int i = all.size() - 1; i >= 0; i--) {
+            Tv old = all.get(i);
+            boolean sameHost = old.host.equals(tv.host);
+            boolean samePin = !tv.pin.isEmpty()
+                    && old.pin.equalsIgnoreCase(tv.pin);
+            if (sameHost || samePin) {
+                // Hand-typed MAC is kept only for the same
+                // TV (same pin): a different TV at this
+                // address must not inherit the wake target.
+                if (samePin && inheritedMac.isEmpty()) {
+                    inheritedMac = old.mac;
+                }
+                at = i;
+                all.remove(i);
             }
         }
-        if (!replaced) {
+        Tv keep = tv.mac.isEmpty() && !inheritedMac.isEmpty()
+                ? new Tv(tv.name, tv.host, tv.pin, inheritedMac)
+                : tv;
+        if (at >= 0) {
+            all.add(Math.min(at, all.size()), keep);
+        } else {
             if (all.size() >= MAX_TVS) return false;
-            all.add(tv);
+            all.add(keep);
         }
         return write(ctx, all);
     }
@@ -200,6 +225,7 @@ final class RemoteStoreChunk {
             return false;
         }
         synchronized (RemoteIdentityChunk.SECRET_LOCK) {
+            if (writesBlocked) return false;
             List<Tv> all = list(ctx);
             for (int i = 0; i < all.size(); i++) {
                 Tv tv = all.get(i);
@@ -222,6 +248,7 @@ final class RemoteStoreChunk {
         if (host == null) return false;
         boolean ok = true;
         synchronized (RemoteIdentityChunk.SECRET_LOCK) {
+            if (writesBlocked) return false;
             List<Tv> all = list(ctx);
             boolean changed = false;
             for (int i = all.size() - 1; i >= 0; i--) {
@@ -234,7 +261,9 @@ final class RemoteStoreChunk {
                 ok = write(ctx, all) || write(ctx, all);
             }
         }
-        RemoteIdentityChunk.forgetPin(ctx, host);
+        // Pin forgotten only once the record write landed
+        // (A30): a failed remove keeps a working pairing.
+        if (ok) RemoteIdentityChunk.forgetPin(ctx, host);
         return ok;
     }
 
@@ -258,8 +287,14 @@ final class RemoteStoreChunk {
     }
 
     static void setMode(Context ctx, int mode) {
-        prefs(ctx).edit().putInt(KEY_MODE,
-                mode == MODE_SWIPE ? MODE_SWIPE : MODE_DPAD).apply();
+        synchronized (RemoteIdentityChunk.SECRET_LOCK) {
+            // A mode write racing toggle-off must not
+            // resurrect a remote_ key after the wipe (A26).
+            if (writesBlocked) return;
+            prefs(ctx).edit().putInt(KEY_MODE,
+                    mode == MODE_SWIPE ? MODE_SWIPE : MODE_DPAD)
+                    .apply();
+        }
     }
 
     /**
@@ -276,8 +311,15 @@ final class RemoteStoreChunk {
      *  generation bump inside the identity wipe blocks stale
      *  writers either way (VAPT L10). */
     static boolean wipeAll(Context ctx) {
+        synchronized (RemoteIdentityChunk.SECRET_LOCK) {
+            // Block first (A26): every store write either
+            // landed before this or refuses after it.
+            writesBlocked = true;
+        }
         boolean first = prefs(ctx).edit()
-                .remove(KEY_TVS).remove(KEY_MODE).commit();
+                .remove(KEY_TVS).remove(KEY_MODE).commit()
+                || prefs(ctx).edit()
+                        .remove(KEY_TVS).remove(KEY_MODE).commit();
         boolean swept = RemoteIdentityChunk.wipeAll(ctx);
         return first && swept;
     }
@@ -310,8 +352,19 @@ final class RemoteStoreChunk {
             // constructor canonicalises), never as a wake target.
             String mac = p.length > 3 ? unesc(p[3]) : "";
             if (!validRecord(host, pin)) continue;
+            // Duplicate host/pin rows (tampered/legacy store):
+            // first wins (A30).
+            boolean dup = false;
+            for (Tv kept : out) {
+                if (kept.host.equals(host)
+                        || kept.pin.equalsIgnoreCase(pin)) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (dup) continue;
             if (out.size() >= MAX_TVS) break;
-            out.add(new Tv(unesc(p[0]), host, pin, mac));
+            out.add(new Tv(sanitizeName(unesc(p[0])), host, pin, mac));
         }
         return out;
     }

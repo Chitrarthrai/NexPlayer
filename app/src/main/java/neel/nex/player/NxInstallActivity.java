@@ -100,16 +100,28 @@ public class NxInstallActivity extends ThemedActivity {
                 NxPackage.Parsed p = ModuleLoader.inspect(data);
                 NxPackage.Parsed old =
                         ModuleLoader.existing(this, p.manifest.id);
+                boolean corrupt = ModuleLoader.existingCorrupt(
+                        this, p.manifest.id);
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     bytes = data;
                     parsed = p;
                     boolean official = ModuleLoader.isOfficial(p.fingerprint);
                     verdict.setText(ModuleConsent.verdict(official));
-                    info.setText(ModuleConsent.body(p, old, official));
-                    installBtn.setEnabled(true);
+                    info.setText(ModuleConsent.body(p, old, official,
+                            corrupt));
+                    // D13: rotation during an install re-inspects;
+                    // Install stays disabled until that install ends.
+                    installBtn.setEnabled(!ModuleLoader.installInFlight());
+                    if (ModuleLoader.installInFlight())
+                        info.setText(info.getText()
+                                + "\n\nInstalling\u2026");
                 });
-            } catch (Exception e) {
-                runOnUiThread(() -> info.setText("Module refused: " + e.getMessage()));
+            } catch (Throwable e) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed())
+                        info.setText("Module refused: " + e.getMessage());
+                });
             }
         }, "nex-nx-open").start();
     }
@@ -148,23 +160,33 @@ public class NxInstallActivity extends ThemedActivity {
 
     private void install() {
         if (bytes == null || parsed == null) return;
+        if (!ModuleLoader.tryBeginInstall()) {
+            info.setText("Another module install is already running.");
+            return;
+        }
         installBtn.setEnabled(false);
+        final byte[] data = bytes;
+        final NxPackage.Parsed p = parsed;
         new Thread(() -> {
             try {
-                boolean live = ModuleLoader.install(this, bytes);
+                boolean live = ModuleLoader.install(this, data);
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     Toast.makeText(this, live
-                            ? parsed.manifest.name + " installed"
-                            : parsed.manifest.name
+                            ? p.manifest.name + " installed"
+                            : p.manifest.name
                                     + " updated — restart NexPlayer to load it",
                             Toast.LENGTH_LONG).show();
                     openModules();
                 });
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     installBtn.setEnabled(true);
                     info.setText("Install failed: " + e.getMessage());
                 });
+            } finally {
+                ModuleLoader.endInstall();
             }
         }, "nex-nx-install").start();
     }

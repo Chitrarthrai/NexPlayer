@@ -88,9 +88,20 @@ final class RemoteListChunk {
     private final Map<String, String> found = new LinkedHashMap<>();
 
     private AlertDialog pairDialog;
+    // A17: every dialog this chunk shows, dismissed by
+    // closeAll() so none leaks past the activity.
+    private final java.util.Set<Dialog> openDialogs =
+            new java.util.HashSet<>();
+    // A25: last store snapshot (loaded off-main); click
+    // paths read this instead of decrypting on main.
+    private volatile java.util.List<RemoteStoreChunk.Tv>
+            savedCache = new java.util.ArrayList<>();
+    private int refreshGen;
     private String pairingName;
     private String pairingHost;
     private boolean codeReady;
+    private boolean pairSubmitting;
+    private boolean pairRetryArmed;
     private long pairingSecretGen;
     // Debounced Add-sheet rebuilds (VAPT M4).
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -113,9 +124,37 @@ final class RemoteListChunk {
                 });
     }
 
-    /** Rebuilds the saved-TV rows from the store. */
+    /** Track a dialog for closeAll() (A17). */
+    private <T extends Dialog> T track(T d) {
+        openDialogs.add(d);
+        d.setOnDismissListener(dialog -> openDialogs.remove(d));
+        return d;
+    }
+
+    /** Rebuilds the saved-TV rows. The sealed-store decrypt
+     *  runs off-main (A25); rows post back generation-guarded
+     *  so a stale load never overwrites a newer refresh. */
     void refresh() {
-        List<RemoteStoreChunk.Tv> tvs = RemoteStoreChunk.list(a);
+        final int gen = ++refreshGen;
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                final java.util.List<RemoteStoreChunk.Tv> tvs =
+                        RemoteStoreChunk.list(a);
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        if (gen != refreshGen) return;
+                        savedCache = tvs;
+                        rebuildRows(tvs);
+                    }
+                });
+            }
+        }, "nexplayer-remote-list");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void rebuildRows(
+            java.util.List<RemoteStoreChunk.Tv> tvs) {
         list.removeAllViews();
         empty.setVisibility(tvs.isEmpty() ? View.VISIBLE : View.GONE);
         for (final RemoteStoreChunk.Tv tv : tvs) {
@@ -154,16 +193,18 @@ final class RemoteListChunk {
     /** Long-press menu for a saved TV (existing dialog style,
      *  no new layout): Wake-on-LAN MAC entry or Remove. */
     private void showTvMenu(final RemoteStoreChunk.Tv tv) {
-        new AlertDialog.Builder(a)
+        track(new AlertDialog.Builder(a)
                 .setTitle(displayName(tv.name, tv.host))
                 .setItems(new CharSequence[]{
                         a.getString(R.string.remote_tv_menu_mac),
+                        a.getString(R.string.remote_pair_again_menu),
                         a.getString(R.string.remote_forget)},
                         (d, which) -> {
                             if (which == 0) showMacEntry(tv);
+                            else if (which == 1) beginRepair(tv);
                             else confirmForget(tv);
                         })
-                .show();
+                .create()).show();
     }
 
     /**
@@ -196,6 +237,7 @@ final class RemoteListChunk {
                 .setNegativeButton(R.string.remote_cancel, null)
                 .setPositiveButton(android.R.string.ok, null)
                 .create();
+        track(d);
         d.show();
         d.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
@@ -223,18 +265,25 @@ final class RemoteListChunk {
     }
 
     private void confirmForget(final RemoteStoreChunk.Tv tv) {
-        new AlertDialog.Builder(a)
+        track(new AlertDialog.Builder(a)
                 .setTitle(a.getString(R.string.remote_forget_title,
                         displayName(tv.name, tv.host)))
                 .setMessage(R.string.remote_forget_note)
                 .setNegativeButton(R.string.remote_cancel, null)
                 .setPositiveButton(R.string.remote_forget,
                         (d, w) -> {
-                            RemoteStoreChunk.remove(a, tv.host);
+                            boolean removed = RemoteStoreChunk
+                                    .remove(a, tv.host);
+                            if (!removed) {
+                                Toast.makeText(a,
+                                        R.string.remote_save_failed,
+                                        Toast.LENGTH_SHORT).show();
+                                return;
+                            }
                             host.onTvRemoved(tv.host);
                             refresh();
                         })
-                .show();
+                .create()).show();
     }
 
     // ---- Add-TV sheet / discovery ------------------------------
@@ -265,7 +314,9 @@ final class RemoteListChunk {
                         showManualIp();
                     }
                 });
+        openDialogs.add(d);
         d.setOnDismissListener(dialog -> {
+            openDialogs.remove(d);
             host.controller().stopDiscovery();
             main.removeCallbacks(rebuildFoundRunnable);
             rebuildQueued = false;
@@ -285,6 +336,12 @@ final class RemoteListChunk {
             return;
         }
         found.put(hostAddr, RemoteStoreChunk.sanitizeName(name));
+        if (addStatus != null) {
+            addStatus.setText(R.string.remote_searching);
+        }
+        if (addSpinner != null) {
+            addSpinner.setVisibility(View.VISIBLE);
+        }
         queueRebuildFound();
     }
 
@@ -349,7 +406,8 @@ final class RemoteListChunk {
     }
 
     private RemoteStoreChunk.Tv savedFor(String hostAddr) {
-        for (RemoteStoreChunk.Tv tv : RemoteStoreChunk.list(a)) {
+        // Cache only (A25): no sealed decrypt on the click.
+        for (RemoteStoreChunk.Tv tv : savedCache) {
             if (tv.host.equals(hostAddr)) return tv;
         }
         return null;
@@ -364,10 +422,16 @@ final class RemoteListChunk {
     private void showManualIp() {
         View root = LayoutInflater.from(a)
                 .inflate(R.layout.dialog_remote_manual_ip, null);
-        final AlertDialog d = new AlertDialog.Builder(a).setView(root).create();
+        final AlertDialog d = track(
+                new AlertDialog.Builder(a).setView(root).create());
         styleDialogWindow(d);
         final EditText input = root.findViewById(R.id.remoteManualIpInput);
         input.setSaveEnabled(false);
+        // Digits and dots only (typing + paste); the layout's
+        // textUri inputType is what lets every dot through —
+        // numberDecimal refused the 2nd/3rd dot (A20).
+        input.setKeyListener(android.text.method.DigitsKeyListener
+                .getInstance("0123456789."));
         final TextView error = root.findViewById(R.id.remoteManualIpError);
         root.findViewById(R.id.remoteManualIpCancel).setOnClickListener(
                 v -> d.dismiss());
@@ -407,6 +471,16 @@ final class RemoteListChunk {
 
     // ---- pairing dialog ----------------------------------------
 
+    /** Re-pair a saved TV in place (pin mismatch / user
+     *  request): bypasses the saved-host shortcut that would
+     *  otherwise just reopen the dead pad. Success replaces
+     *  name+pin by host and keeps the saved MAC. */
+    void beginRepair(RemoteStoreChunk.Tv tv) {
+        if (tv == null) return;
+        dismissAddSheet();
+        showPairing(displayName(tv.name, tv.host), tv.host);
+    }
+
     private void showPairing(String name, String hostAddr) {
         pairingName = displayName(name, hostAddr);
         pairingHost = hostAddr;
@@ -417,6 +491,7 @@ final class RemoteListChunk {
         final AlertDialog d = new AlertDialog.Builder(a).setView(root).create();
         styleDialogWindow(d);
         pairDialog = d;
+        openDialogs.add(d);
         ((TextView) root.findViewById(R.id.remotePairNote)).setText(
                 a.getString(R.string.remote_pair_note, pairingName));
         final View waiting = root.findViewById(R.id.remotePairWaiting);
@@ -437,7 +512,11 @@ final class RemoteListChunk {
         confirm.setAlpha(0.4f);
         confirm.setEnabled(false);
 
-        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+        // Strip-then-cap (A31): a pasted "AB CD EF" must not
+        // lose characters to the length filter before the
+        // watcher strips separators. The watcher caps the
+        // cleaned code at 6.
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
         input.addTextChangedListener(new TextWatcher() {
             private boolean rewriting;
             @Override public void beforeTextChanged(CharSequence s,
@@ -448,13 +527,15 @@ final class RemoteListChunk {
                 if (rewriting) return;
                 String clean = s.toString().toUpperCase(Locale.ROOT)
                         .replaceAll("[^0-9A-F]", "");
+                if (clean.length() > 6) clean = clean.substring(0, 6);
                 if (!clean.equals(s.toString())) {
                     rewriting = true;
                     s.replace(0, s.length(), clean);
                     rewriting = false;
                 }
                 paintBoxes(boxes, clean);
-                boolean full = codeReady && clean.length() == 6;
+                boolean full = codeReady && !pairSubmitting
+                        && clean.length() == 6;
                 confirm.setEnabled(full);
                 confirm.setAlpha(full ? 1f : 0.4f);
             }
@@ -475,6 +556,21 @@ final class RemoteListChunk {
             d.dismiss();
         });
         confirm.setOnClickListener(v -> {
+            if (pairRetryArmed) {
+                // User-tapped retry (A18): only now does the
+                // TV show a fresh code.
+                pairRetryArmed = false;
+                error.setVisibility(View.GONE);
+                waiting.setVisibility(View.VISIBLE);
+                codeArea.setVisibility(View.GONE);
+                confirm.setEnabled(false);
+                confirm.setAlpha(0.4f);
+                beginPairing(waiting, codeArea, error, input,
+                        confirm, boxes);
+                return;
+            }
+            if (pairSubmitting || !codeReady) return;
+            pairSubmitting = true;
             confirm.setEnabled(false);
             confirm.setAlpha(0.4f);
             error.setVisibility(View.GONE);
@@ -488,9 +584,12 @@ final class RemoteListChunk {
             // until its 120s code-entry timeout. Cancelling
             // after success is a no-op (already closed).
             host.controller().cancelPairing();
+            openDialogs.remove(d);
             input.setText("");
             paintBoxes(boxes, "");
             codeReady = false;
+            pairSubmitting = false;
+            pairRetryArmed = false;
             pairingHost = null;
             if (pairDialog == d) pairDialog = null;
         });
@@ -503,8 +602,8 @@ final class RemoteListChunk {
                               final TextView error, final EditText input,
                               final TextView confirm,
                               final TextView[] boxes) {
-        final boolean[] codeWasShown = {false};
-        final boolean[] retried = {false};
+        pairSubmitting = false;
+        pairRetryArmed = false;
         host.controller().beginPairing(pairingName, pairingHost,
                 new RemoteUiChunk.PairCallback() {
                     @Override public void onCodeShown() {
@@ -512,7 +611,6 @@ final class RemoteListChunk {
                             return;
                         }
                         codeReady = true;
-                        codeWasShown[0] = true;
                         waiting.setVisibility(View.GONE);
                         codeArea.setVisibility(View.VISIBLE);
                         boolean full = input.getText().length() == 6;
@@ -522,6 +620,13 @@ final class RemoteListChunk {
                     }
 
                     @Override public void onPaired(String pinHex) {
+                        pairSubmitting = false;
+                        if (pairDialog == null
+                                || !pairDialog.isShowing()) {
+                            // Backed out already (A17): save
+                            // and toast nothing.
+                            return;
+                        }
                         RemoteStoreChunk.Tv tv = new RemoteStoreChunk.Tv(
                                 pairingName, pairingHost, pinHex);
                         boolean saved = RemoteStoreChunk.save(
@@ -539,6 +644,7 @@ final class RemoteListChunk {
                     }
 
                     @Override public void onCodeRejected(String message) {
+                        pairSubmitting = false;
                         if (pairDialog == null || !pairDialog.isShowing()) {
                             return;
                         }
@@ -552,33 +658,25 @@ final class RemoteListChunk {
                     }
 
                     @Override public void onPairFailed(String message) {
+                        pairSubmitting = false;
                         if (pairDialog == null || !pairDialog.isShowing()) {
                             return;
                         }
-                        // One-shot handshake: the TV shows a fresh
-                        // code on the retry, so restart pairing and
-                        // keep the error in front of the user.
+                        // No auto-restart (A18): the error
+                        // stays and Pair becomes the
+                        // user-tapped retry — a fresh TV code
+                        // appears only then, never behind the
+                        // user's back.
                         codeReady = false;
-                        confirm.setEnabled(false);
-                        confirm.setAlpha(0.4f);
+                        pairRetryArmed = true;
                         input.setText("");
                         paintBoxes(boxes, "");
                         waiting.setVisibility(View.GONE);
                         codeArea.setVisibility(View.VISIBLE);
                         error.setText(message);
                         error.setVisibility(View.VISIBLE);
-                        // Only a wrong-code failure retries (fresh
-                        // code on the TV). A handshake that never
-                        // reached the code must not loop against an
-                        // unreachable TV; Cancel is the way out.
-                        // One automatic retry only: a wedged
-                        // background queue must not spin a
-                        // begin/fail loop on the main thread.
-                        if (codeWasShown[0] && !retried[0]) {
-                            retried[0] = true;
-                            beginPairing(waiting, codeArea, error, input,
-                                    confirm, boxes);
-                        }
+                        confirm.setEnabled(true);
+                        confirm.setAlpha(1f);
                     }
                 });
     }
@@ -623,8 +721,13 @@ final class RemoteListChunk {
 
     /** Activity leaving: no sheet/dialog/discovery outlives it. */
     void closeAll() {
+        refreshGen++;
         host.controller().cancelPairing();
         host.controller().stopDiscovery();
+        for (Dialog d : new java.util.ArrayList<>(openDialogs)) {
+            d.dismiss();
+        }
+        openDialogs.clear();
         main.removeCallbacks(rebuildFoundRunnable);
         rebuildQueued = false;
         found.clear();

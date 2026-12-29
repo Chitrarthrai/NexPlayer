@@ -513,4 +513,63 @@ public class NxPackageTest {
                 .replace("\"versionCode\":1", "\"versionCode\":-2"), kp),
                 "negative versionCode must be refused");
     }
+
+    @Test public void assetImageDimensionsCapped() throws Exception {
+        // PNG IHDR 30000x30000 in a tiny file: refused (D2).
+        byte[] png = pngHeader(30000, 30000);
+        assertEquals(30000, NxPackage.imageDimensions(png)[0]);
+        try {
+            NxPackage.checkAssetShape(png, "assets/icon.png");
+            fail("huge-dimension asset accepted");
+        } catch (java.io.IOException expected) {}
+        // Normal icon passes shape + dimension checks.
+        NxPackage.checkAssetShape(pngHeader(96, 96), "assets/icon.png");
+        // JPEG SOF0 dimensions.
+        byte[] jpg = new byte[]{(byte) 0xFF, (byte) 0xD8,
+                (byte) 0xFF, (byte) 0xC0, 0, 11, 8, 0x10, 0x00,
+                0x10, 0x00, 1, 1, 0x11, 0,
+                (byte) 0xFF, (byte) 0xD9};
+        int[] dim = NxPackage.imageDimensions(jpg);
+        assertEquals(4096, dim[0]);
+        assertEquals(4096, dim[1]);
+        try {
+            NxPackage.checkAssetShape(jpg, "assets/wallpaper.jpg");
+            fail("huge JPEG asset accepted");
+        } catch (java.io.IOException expected) {}
+        // GIF + WebP VP8X headers.
+        byte[] gif = {'G', 'I', 'F', '8', '9', 'a', 0x40, 0x01, 0x40, 0x01};
+        assertEquals(320, NxPackage.imageDimensions(gif)[0]);
+        byte[] webp = new byte[30];
+        System.arraycopy("RIFF".getBytes(StandardCharsets.US_ASCII),
+                0, webp, 0, 4);
+        System.arraycopy("WEBPVP8X".getBytes(StandardCharsets.US_ASCII),
+                0, webp, 8, 8);
+        webp[24] = (byte) 0xFF; webp[25] = 0x03; // width-1 = 1023
+        webp[27] = (byte) 0xFF; webp[28] = 0x01; // height-1 = 511
+        assertEquals(1024, NxPackage.imageDimensions(webp)[0]);
+        assertEquals(512, NxPackage.imageDimensions(webp)[1]);
+    }
+
+    private static byte[] pngHeader(int w, int h) {
+        // Signature + IHDR + IEND, chunk-walk valid.
+        java.io.ByteArrayOutputStream out =
+                new java.io.ByteArrayOutputStream();
+        byte[] sig = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+        out.write(sig, 0, sig.length);
+        writeBe32(out, 13);
+        out.write('I'); out.write('H'); out.write('D'); out.write('R');
+        writeBe32(out, w); writeBe32(out, h);
+        out.write(new byte[]{8, 6, 0, 0, 0}, 0, 5);
+        writeBe32(out, 0); // CRC (not checked by shape walk)
+        writeBe32(out, 0);
+        out.write('I'); out.write('E'); out.write('N'); out.write('D');
+        writeBe32(out, 0);
+        return out.toByteArray();
+    }
+
+    private static void writeBe32(java.io.ByteArrayOutputStream out,
+                                  int v) {
+        out.write((v >> 24) & 0xFF); out.write((v >> 16) & 0xFF);
+        out.write((v >> 8) & 0xFF); out.write(v & 0xFF);
+    }
 }

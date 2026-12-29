@@ -25,7 +25,8 @@
     android:paddingStart="12dp" android:paddingEnd="12dp"
     android:paddingTop="6dp" android:paddingBottom="6dp">
     <neel.nex.player.JellyNavView android:id="@+id/jellyNav"
-        android:layout_width="match_parent" android:layout_height="56dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="56dp"
         android:background="@android:color/transparent"
         android:elevation="0dp"
         android:orientation="horizontal">
@@ -40,7 +41,7 @@
             <TextView android:id="@+id/navHomeLabel"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="2dp" android:textSize="11sp"
-                android:maxLines="1"
+                android:maxLines="1" android:ellipsize="end"
                 android:fontFamily="sans-serif-medium" android:textColor="?attr/nexText2"
                 android:importantForAccessibility="no"
                 android:text="@string/nav_home"/>
@@ -56,7 +57,7 @@
             <TextView android:id="@+id/navRemoteLabel"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="1dp" android:textSize="11sp"
-                android:maxLines="1"
+                android:maxLines="1" android:ellipsize="end"
                 android:fontFamily="sans-serif-medium" android:textColor="?attr/nexText2"
                 android:importantForAccessibility="no"
                 android:text="@string/nav_remote"/>
@@ -72,23 +73,25 @@
             <TextView android:id="@+id/navVideosLabel"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="2dp" android:textSize="11sp"
-                android:maxLines="1"
+                android:maxLines="1" android:ellipsize="end"
                 android:fontFamily="sans-serif-medium" android:textColor="?attr/nexText2"
                 android:importantForAccessibility="no"
                 android:text="@string/nav_videos"/>
         </LinearLayout>
+        <!-- Network cell removed from the pill (7.5.2): weight 0
+             permanently, kept only so logical tab ids / child
+             indexes stay stable; Local Network opens from Home. -->
         <LinearLayout android:id="@+id/navNetwork"
-            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0"
             android:orientation="vertical" android:gravity="center"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true" android:focusable="true"
-            android:importantForAccessibility="yes">
+            android:clickable="false" android:focusable="false"
+            android:importantForAccessibility="noHideDescendants">
             <ImageView android:id="@+id/navNetworkIcon" android:layout_width="24dp" android:layout_height="24dp"
                 android:src="@drawable/ic_server" app:tint="?attr/nexText2" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/navNetworkLabel"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="2dp" android:textSize="11sp"
-                android:maxLines="1"
+                android:maxLines="1" android:ellipsize="end"
                 android:fontFamily="sans-serif-medium" android:textColor="?attr/nexText2"
                 android:importantForAccessibility="no"
                 android:text="@string/nav_network"/>
@@ -109,7 +112,7 @@
             <TextView android:id="@+id/navModulesLabel"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="2dp" android:textSize="11sp"
-                android:maxLines="1"
+                android:maxLines="1" android:ellipsize="end"
                 android:fontFamily="sans-serif-medium" android:textColor="?attr/nexText2"
                 android:importantForAccessibility="no"
                 android:text="@string/nav_modules"/>
@@ -125,7 +128,7 @@
             <TextView android:id="@+id/navSettingsLabel"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="2dp" android:textSize="11sp"
-                android:maxLines="1"
+                android:maxLines="1" android:ellipsize="end"
                 android:fontFamily="sans-serif-medium" android:textColor="?attr/nexText2"
                 android:importantForAccessibility="no"
                 android:text="@string/nav_settings"/>

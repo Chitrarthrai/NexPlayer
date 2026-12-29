@@ -209,6 +209,22 @@ final class RemoteIdentityChunk {
         PinMismatchException(String message) { super(message); }
     }
 
+    /** TV cert is not RSA (e.g. EC): pairing proof needs RSA
+     *  moduli, so this TV can never pair — say so distinctly
+     *  instead of a generic failure (A31). */
+    static final class NonRsaCertException extends CertificateException {
+        NonRsaCertException(String message) { super(message); }
+    }
+
+    /** TV cert outside its validity window: almost always a
+     *  wrong clock on phone or TV, not a pairing-code problem
+     *  (A31). Distinct type so the UI can say "check clocks". */
+    static final class CertValidityException extends CertificateException {
+        CertValidityException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
     // One daemon scheduler enforcing overall handshake/message
     // deadlines: closing the socket at the deadline is the only
     // bound a byte-trickling peer cannot stretch (per-read
@@ -244,6 +260,17 @@ final class RemoteIdentityChunk {
         return DEADLINES.scheduleAtFixedRate(r, periodMs, periodMs,
                 TimeUnit.MILLISECONDS);
     }
+
+    // In-process identity cache (7.5.3): pairing and every
+    // session in this process must present the SAME cert.
+    // Without it, a sealed store whose reveal/decode starts
+    // failing mints a different identity per loadOrCreate
+    // call — pairing cert != session cert, endless reconnect.
+    // Generation-keyed: wipeAll bumps the generation and
+    // clears the cache, so a wiped identity never resurrects
+    // from memory. Guarded by SECRET_LOCK.
+    private static RemoteIdentityChunk cachedIdentity;
+    private static long cachedGeneration = -1L;
 
     private final PrivateKey key;
     private final X509Certificate cert;
@@ -291,12 +318,20 @@ final class RemoteIdentityChunk {
             throws IOException, GeneralSecurityException {
         synchronized (SECRET_LOCK) {
             checkGeneration(gen);
+            if (cachedIdentity != null
+                    && cachedGeneration == gen) {
+                return cachedIdentity;
+            }
             SharedPreferences sp = prefs(ctx);
             String stored = sp.getString(KEY_IDENTITY, null);
             if (stored != null && SecretStore.isSealed(stored)) {
                 String plain = SecretStore.reveal(stored);
                 RemoteIdentityChunk loaded = decode(plain);
-                if (loaded != null) return loaded;
+                if (loaded != null) {
+                    cachedIdentity = loaded;
+                    cachedGeneration = gen;
+                    return loaded;
+                }
                 // Sealed value no longer decrypts/parses (Keystore
                 // key wiped): the TV would reject this identity
                 // anyway, so replace it; the user pairs again.
@@ -312,7 +347,45 @@ final class RemoteIdentityChunk {
             if (!sp.edit().putString(KEY_IDENTITY, sealed).commit()) {
                 throw new IOException("Could not store the remote identity");
             }
+            // Stability proof (7.5.3): what was just sealed
+            // must reveal/decode back to the same key+cert.
+            // A store that cannot do that would mint a
+            // different identity per call. Fail closed:
+            // drop the unstable value, cache nothing, throw
+            // a redacted generic error (no key material).
+            RemoteIdentityChunk back = decode(SecretStore.reveal(
+                    sp.getString(KEY_IDENTITY, null)));
+            if (!sameIdentity(back, fresh)) {
+                sp.edit().remove(KEY_IDENTITY).commit();
+                throw new IOException(
+                        "remote identity is not stable in storage");
+            }
+            cachedIdentity = fresh;
+            cachedGeneration = gen;
             return fresh;
+        }
+    }
+
+    /** Same key+cert, constant-shape compare; key byte
+     *  copies are zeroed. Pure apart from cert encoding. */
+    static boolean sameIdentity(RemoteIdentityChunk a,
+                                RemoteIdentityChunk b) {
+        if (a == null || b == null) return false;
+        if (a == b) return true;
+        byte[] ak = null, bk = null;
+        try {
+            ak = a.key.getEncoded();
+            bk = b.key.getEncoded();
+            return ak != null && bk != null
+                    && MessageDigest.isEqual(ak, bk)
+                    && MessageDigest.isEqual(
+                            a.cert.getEncoded(),
+                            b.cert.getEncoded());
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (ak != null) Arrays.fill(ak, (byte) 0);
+            if (bk != null) Arrays.fill(bk, (byte) 0);
         }
     }
 
@@ -415,13 +488,18 @@ final class RemoteIdentityChunk {
         if (stored == null) {
             // Legacy key carried the IP in its name: honour it
             // once, migrate it to the hashed key, remove it.
-            String legacy = sp.getString(KEY_PIN_PREFIX + host, null);
-            if (legacy != null && SecretStore.isSealed(legacy)) {
-                synchronized (SECRET_LOCK) {
+            // Re-read inside SECRET_LOCK (A26): a wipe between
+            // the outer read and the migration write must not
+            // resurrect a pin the wipe just swept.
+            synchronized (SECRET_LOCK) {
+                String legacy =
+                        sp.getString(KEY_PIN_PREFIX + host, null);
+                if (legacy != null
+                        && SecretStore.isSealed(legacy)) {
                     sp.edit().putString(pinKey(host), legacy)
                             .remove(KEY_PIN_PREFIX + host).commit();
+                    stored = legacy;
                 }
-                stored = legacy;
             }
         }
         if (stored == null || !SecretStore.isSealed(stored)) return null;
@@ -454,6 +532,8 @@ final class RemoteIdentityChunk {
     static boolean wipeAll(Context ctx) {
         synchronized (SECRET_LOCK) {
             SECRET_GENERATION.incrementAndGet();
+            cachedIdentity = null;
+            cachedGeneration = -1L;
             SharedPreferences sp = prefs(ctx);
             for (int attempt = 0; attempt < 2; attempt++) {
                 SharedPreferences.Editor edit = sp.edit();
@@ -503,11 +583,24 @@ final class RemoteIdentityChunk {
     SSLSocket connectPinned(String host, int port, byte[] pinSha256,
                             int timeoutMs, ConnectHandle handle)
             throws IOException {
+        return connectPinned(host, port, pinSha256, timeoutMs,
+                timeoutMs, handle);
+    }
+
+    /** Split-budget variant (A3): TCP connect and the TLS
+     *  handshake get separate deadlines, so a standby TV can
+     *  handshake slowly without a dead address holding the
+     *  reconnect loop for the whole handshake budget. */
+    SSLSocket connectPinned(String host, int port, byte[] pinSha256,
+                            int tcpTimeoutMs, int handshakeTimeoutMs,
+                            ConnectHandle handle)
+            throws IOException {
         if (pinSha256 == null || pinSha256.length != 32) {
             throw new IllegalArgumentException(
                     "a 32-byte paired TV pin is required; pair first");
         }
-        return connect(host, port, pinSha256.clone(), timeoutMs, handle);
+        return connect(host, port, pinSha256.clone(), tcpTimeoutMs,
+                handshakeTimeoutMs, handle);
     }
 
     /**
@@ -524,18 +617,19 @@ final class RemoteIdentityChunk {
 
     SSLSocket connectPairing(String host, int port, int timeoutMs,
                              ConnectHandle handle) throws IOException {
-        return connect(host, port, null, timeoutMs, handle);
+        return connect(host, port, null, timeoutMs, timeoutMs, handle);
     }
 
     /**
-     * TCP connect + TLS handshake under ONE overall deadline
-     * (timeoutMs total, enforced by a watchdog that closes the
+     * TCP connect + TLS handshake, each under its own overall
+     * deadline (enforced by a watchdog that closes the
      * socket — a peer trickling one byte per SoTimeout cannot
      * stretch it, VAPT M1) and cancellable at any point via
      * {@code handle}. TLS floor is 1.2 (VAPT L3).
      */
     private SSLSocket connect(String host, int port, byte[] pinSha256,
-                              int timeoutMs, ConnectHandle handle)
+                              int tcpTimeoutMs, int handshakeTimeoutMs,
+                              ConnectHandle handle)
             throws IOException {
         requirePrivateHost(host);
         if (handle == null) handle = new ConnectHandle();
@@ -543,22 +637,36 @@ final class RemoteIdentityChunk {
             throw new IOException("connection cancelled");
         }
         Socket raw = new Socket();
-        ScheduledFuture<?> deadline = closeAtDeadline(handle, timeoutMs);
+        // Phase tag for diagnostics: which stage a standby
+        // attempt died in (tcp vs handshake) names the fix.
+        final String[] phase = {"tcp"};
+        final long[] phaseDeadlineAt = {System.nanoTime()
+                + TimeUnit.MILLISECONDS.toNanos(tcpTimeoutMs)};
+        ScheduledFuture<?> deadline = closeAtDeadline(handle, tcpTimeoutMs);
         try {
             handle.attach(raw);
             SSLContext ctx = SSLContext.getInstance("TLS");
             ctx.init(new javax.net.ssl.KeyManager[]{new FixedKeyManager(key, cert)},
                     new TrustManager[]{new PinningTrust(pinSha256)}, null);
-            long deadlineAt = System.nanoTime()
-                    + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            long tcpDeadlineAt = System.nanoTime()
+                    + TimeUnit.MILLISECONDS.toNanos(tcpTimeoutMs);
             raw.connect(new InetSocketAddress(host, port),
-                    remainingMs(deadlineAt));
+                    remainingMs(tcpDeadlineAt));
             raw.setTcpNoDelay(true);
             SSLSocket s = (SSLSocket) ctx.getSocketFactory()
                     .createSocket(raw, host, port, true);
             handle.attach(s);
             applyTlsFloor(s);
-            s.setSoTimeout(remainingMs(deadlineAt));
+            // TCP done: re-arm the watchdog for the handshake
+            // phase alone, so the handshake budget is measured
+            // from here, not eaten by the connect.
+            deadline.cancel(false);
+            deadline = closeAtDeadline(handle, handshakeTimeoutMs);
+            phase[0] = "handshake";
+            long handshakeDeadlineAt = System.nanoTime()
+                    + TimeUnit.MILLISECONDS.toNanos(handshakeTimeoutMs);
+            phaseDeadlineAt[0] = handshakeDeadlineAt;
+            s.setSoTimeout(remainingMs(handshakeDeadlineAt));
             s.startHandshake();
             if (handle.isCancelled()) {
                 throw new IOException("connection cancelled");
@@ -571,6 +679,18 @@ final class RemoteIdentityChunk {
         } catch (IOException | RuntimeException e) {
             // Handshake/connect failure must not leak the socket.
             closeQuietly(raw);
+            // Deadline watchdog closes the socket, so a stage
+            // timeout surfaces as a plain SocketException;
+            // re-tag it with the phase that ran out.
+            if (e instanceof java.net.SocketException
+                    && !handle.isCancelled()
+                    && System.nanoTime() >= phaseDeadlineAt[0]) {
+                java.net.SocketTimeoutException tagged =
+                        new java.net.SocketTimeoutException(
+                                phase[0] + "-timeout");
+                tagged.initCause(e);
+                throw tagged;
+            }
             throw e;
         } finally {
             deadline.cancel(false);
@@ -674,9 +794,12 @@ final class RemoteIdentityChunk {
 
         private static void checkPairingCert(X509Certificate cert)
                 throws CertificateException {
-            if (!(cert.getPublicKey() instanceof RSAPublicKey)
-                    || ((RSAPublicKey) cert.getPublicKey())
-                            .getModulus().bitLength() < 2048) {
+            if (!(cert.getPublicKey() instanceof RSAPublicKey)) {
+                throw new NonRsaCertException(
+                        "The TV's certificate is not RSA");
+            }
+            if (((RSAPublicKey) cert.getPublicKey())
+                    .getModulus().bitLength() < 2048) {
                 throw new CertificateException(
                         "The TV's certificate key is too weak");
             }
@@ -689,7 +812,7 @@ final class RemoteIdentityChunk {
                 cert.checkValidity();
             } catch (CertificateExpiredException
                     | CertificateNotYetValidException e) {
-                throw new CertificateException(
+                throw new CertValidityException(
                         "The TV's certificate is not currently valid", e);
             }
         }

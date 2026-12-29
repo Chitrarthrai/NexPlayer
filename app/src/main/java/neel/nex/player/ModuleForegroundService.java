@@ -278,8 +278,16 @@ public class ModuleForegroundService extends Service {
         }
         handler.removeCallbacks(poll);
         releaseLocks();
+        // Prune every posted notification (D11): removed
+        // slots' notify() copies must not linger stale.
+        for (Integer id : new java.util.ArrayList<>(shownNotifIds)) {
+            try { notifications.cancel(id); }
+            catch (Exception ignored) {}
+        }
+        shownNotifIds.clear();
         try { stopForeground(true); } catch (Exception ignored) {}
         foreground = false;
+        foregroundNotifId = 0;
         stopSelf();
     }
 
@@ -361,7 +369,21 @@ public class ModuleForegroundService extends Service {
                     }
                     foreground = true;
                     foregroundNotifId = s.notifId;
-                } catch (Exception ignored) {}
+                } catch (Exception e) {
+                    // FGS deadline failure (D11): do not linger
+                    // as a background service holding locks.
+                    // Slots stay registered so a later start()
+                    // retries cleanly; module work is not
+                    // killed from the proxy.
+                    handler.removeCallbacks(poll);
+                    releaseLocks();
+                    try { stopForeground(true); }
+                    catch (Exception ignored) {}
+                    foreground = false;
+                    foregroundNotifId = 0;
+                    stopSelf();
+                    return;
+                }
             } else {
                 notifications.notify(s.notifId, n);
             }

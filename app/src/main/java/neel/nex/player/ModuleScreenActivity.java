@@ -39,9 +39,25 @@ public class ModuleScreenActivity extends ThemedActivity {
         // 5.4.13: Cast is host code; its .nx only enables.
         // The host renders the Cast page (status/guide/
         // diagnostics) instead of calling into the module.
-        View screen = CastHostState.isEnabler(loaded)
-                ? CastHostState.createScreen(this, loaded)
-                : loaded.module.createScreen(this);
+        View screen;
+        try {
+            screen = CastHostState.isEnabler(loaded)
+                    ? CastHostState.createScreen(this, loaded)
+                    : loaded.module.createScreen(this);
+        } catch (Throwable t) {
+            // D3: a broken module screen must not crash the host;
+            // the module stays deletable from its detail page.
+            Toast.makeText(this, "Module failed to open",
+                    Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        if (screen == null) {
+            Toast.makeText(this, "Module failed to open",
+                    Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         container.addView(screen, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -72,16 +88,20 @@ public class ModuleScreenActivity extends ThemedActivity {
         super.onResume();
         consumedBacks = 0;
         // No re-attach: the bar stays hidden inside the module.
-        if (loaded != null && CastHostState.isEnabler(loaded))
-            CastHostState.screenResume();
-        else if (loaded != null) loaded.module.onScreenResume();
+        try {
+            if (loaded != null && CastHostState.isEnabler(loaded))
+                CastHostState.screenResume();
+            else if (loaded != null) loaded.module.onScreenResume();
+        } catch (Throwable ignored) {}
     }
 
     @Override protected void onPause() {
         super.onPause();
-        if (loaded != null && CastHostState.isEnabler(loaded))
-            CastHostState.screenPause();
-        else if (loaded != null) loaded.module.onScreenPause();
+        try {
+            if (loaded != null && CastHostState.isEnabler(loaded))
+                CastHostState.screenPause();
+            else if (loaded != null) loaded.module.onScreenPause();
+        } catch (Throwable ignored) {}
     }
 
     @Override public void onBackPressed() {
@@ -92,8 +112,12 @@ public class ModuleScreenActivity extends ThemedActivity {
         // Vault folders) never accumulates to the escape.
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastConsumedBackMs > 1500) consumedBacks = 0;
-        if (loaded != null && consumedBacks < 5
-                && loaded.module.onBackPressed()) {
+        boolean consumed = false;
+        try {
+            consumed = loaded != null && consumedBacks < 5
+                    && loaded.module.onBackPressed();
+        } catch (Throwable ignored) {}
+        if (consumed) {
             consumedBacks++;
             lastConsumedBackMs = now;
             return;
@@ -112,6 +136,9 @@ public class ModuleScreenActivity extends ThemedActivity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (loaded != null) loaded.module.onActivityResult(req, res, data);
+        try {
+            if (loaded != null)
+                loaded.module.onActivityResult(req, res, data);
+        } catch (Throwable ignored) {}
     }
 }

@@ -19,10 +19,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * RemoteSessionChunk / RemoteIdentityChunk). The pages never
  * touch sockets, NSD or pins directly; every control routes
  * through {@link Controller}, so nothing on screen can pretend
- * to work while disconnected — sendKey returns false and the
- * page shows its not-connected state (a press while down also
- * kicks a reconnect, the press itself is dropped, matching the
- * source remote).
+ * to work while disconnected — a press while down is queued
+ * (bounded, expiring; RemoteInputQueueChunk), wakes the TV
+ * and kicks a reconnect, then replays in press order on
+ * ready, Power first as WAKEUP. sendKey/sendText/launchApp
+ * return false only when the press was neither sent nor
+ * queued (no wanted TV, invalid input, or a full queue).
  *
  * Threading: every Listener/PairCallback call runs on the main
  * thread. Blocking protocol work (identity creation, pairing
@@ -56,6 +58,7 @@ final class RemoteUiChunk {
     static final int KEY_VOLUME_UP = RemoteSessionChunk.KEY_VOLUME_UP;
     static final int KEY_VOLUME_DOWN = RemoteSessionChunk.KEY_VOLUME_DOWN;
     static final int KEY_POWER = RemoteSessionChunk.KEY_POWER;
+    static final int KEY_WAKEUP = 224;
     static final int KEY_DEL = RemoteSessionChunk.KEY_DEL;
     static final int KEY_ENTER = RemoteSessionChunk.KEY_ENTER;
     static final int KEY_MUTE = RemoteSessionChunk.KEY_VOLUME_MUTE;
@@ -80,6 +83,11 @@ final class RemoteUiChunk {
         /** Saved TV proven at a new address (pin matched); the
          *  store already holds the new host. */
         default void onTvAddressChanged(RemoteStoreChunk.Tv tv) {}
+        /** The saved pin no longer matches the TV (cert rotated
+         *  or address taken over) and retrying cannot fix it:
+         *  the page routes straight into re-pairing this TV
+         *  instead of leaving a dead status line (A8). */
+        default void onPairAgainNeeded(RemoteStoreChunk.Tv tv) {}
     }
 
     interface PairCallback {
@@ -106,18 +114,201 @@ final class RemoteUiChunk {
         void connect(RemoteStoreChunk.Tv tv);
         void disconnect();
         boolean isConnected();
-        /** @return false if not connected (press dropped). */
+        /** Sent live when ready; while disconnected /
+         *  connecting / pre-ready / stale the press queues
+         *  for replay on ready and wakes + reconnects
+         *  (START_LONG queues as a short press, END_LONG is
+         *  a no-op success and never queues or wakes).
+         *  @return false if neither sent nor queued. */
         boolean sendKey(int keyCode, int direction);
+        /** Same queue/wake/replay rule as sendKey. */
         boolean sendText(String text);
-        /** Launch an app on the TV by package (app-link). */
+        /** Launch an app on the TV by package (app-link);
+         *  same queue/wake/replay rule as sendKey. */
         boolean launchApp(String pkg);
+        /** User opened Apps/keyboard: wake + reconnect now
+         *  (no fake frame queued) so the TV is ready by the
+         *  time they pick/type. No-op when already ready. */
+        default void wakeHint() {}
         /** END_LONG for every held key (stuck-key guard). */
         void releaseAllKeys();
         /** Disconnect + stop discovery + cancel pairing. Final. */
         void shutdown();
+        /** Toggle-off shut this controller down (A7). */
+        default boolean isShutdown() { return false; }
+        /** Attempt in flight or ready (A12 resume check). */
+        default boolean isConnectingOrConnected() {
+            return isConnected();
+        }
     }
 
     private RemoteUiChunk() {}
+
+    /** Queued-intent expiry check. Pure, guard-tested. */
+    static boolean intentFresh(long until, long now) {
+        return until > now;
+    }
+
+    /** Failure class for logs/UI (A8/A18/A31): class names
+     *  only, never host/pin/payload. The class string is the
+     *  ONLY thing that may reach a persistent log, so every
+     *  branch returns a fixed token — exception messages are
+     *  matched, never copied. Pure, guard-tested. */
+    static String classifyFailure(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof RemoteIdentityChunk
+                    .PinMismatchException) return "pin-mismatch";
+            if (t instanceof RemoteIdentityChunk
+                    .NonRsaCertException) return "non-rsa-cert";
+            if (t instanceof RemoteIdentityChunk
+                    .CertValidityException) return "cert-validity";
+            String n = t.getClass().getSimpleName();
+            String msg = t.getMessage();
+            String m = msg == null ? ""
+                    : msg.toLowerCase(java.util.Locale.US);
+            // Local cancellation first: our own close/cancel
+            // surfacing as SocketException("Socket closed")
+            // or a tagged probe/pairing abort must never be
+            // counted as the TV rejecting us.
+            if (m.contains("connection cancelled")
+                    || m.contains("session closed")
+                    || m.contains("pairing closed")
+                    || m.contains("socket closed")
+                    || m.contains("the remote was reset")
+                    || m.contains("pair-probe-cancelled")) {
+                return "cancelled";
+            }
+            if (m.contains("pair-probe-timeout")) {
+                return "pair-probe-timeout";
+            }
+            if (m.contains("tcp-timeout")) return "tcp-timeout";
+            if (m.contains("handshake-timeout")) {
+                return "handshake-timeout";
+            }
+            if (n.contains("SocketTimeout")) return "timeout";
+            // Connection reset / abort / broken pipe: the TV
+            // (or its TLS stack) tore the connection down —
+            // pre-ready, that is an identity/session
+            // rejection shape, not standby. Checked before
+            // ConnectException so a reset wrapped in one is
+            // not misread as refused. (7.5.3: this and
+            // SSLProtocolException were the classifier holes
+            // that kept the re-pair loop retrying forever.)
+            if (m.contains("connection reset")
+                    || m.contains("connection abort")
+                    || m.contains("broken pipe")
+                    || m.contains("recvfrom failed")) {
+                return "connection-reset";
+            }
+            if (n.contains("ConnectException")) {
+                return "connect-refused";
+            }
+            if (n.contains("UnknownHost")) return "unknown-host";
+            if (n.contains("EOF")) return "eof";
+            if (n.contains("SSLHandshake")) {
+                return "ssl-handshake";
+            }
+            if (n.contains("SSLProtocol")) return "ssl-protocol";
+            if (n.contains("SSLPeerUnverified")) {
+                return "certificate";
+            }
+            if (n.contains("Certificate")) return "certificate";
+            // Local key problem: re-pairing cannot fix it and
+            // the TV never refused us — never a strike.
+            if (n.contains("SSLKey")) return "ssl-key";
+            if (n.contains("SSLException")
+                    || n.contains("SSL")) return "ssl";
+            if (m.contains("handshake_failure")
+                    || m.contains("bad_certificate")
+                    || m.contains("certificate_unknown")
+                    || m.contains("unsupported_certificate")
+                    || m.contains("access_denied")) {
+                return "ssl-handshake";
+            }
+            if (m.contains("protocol_version")
+                    || m.contains("illegal_parameter")
+                    || m.contains("decode_error")) {
+                return "ssl-protocol";
+            }
+        }
+        return e == null ? "none"
+                : e.getClass().getSimpleName();
+    }
+
+    /** Pre-ready failure class that means the TV reached us
+     *  and refused the identity/session, as opposed to
+     *  standby-shaped timeout/refused which must keep
+     *  retrying for wake. "ready-deadline" is synthetic:
+     *  configure seen, remote_start withheld past the
+     *  post-configure deadline. Pure, guard-tested. */
+    static boolean isIdentityRejection(String cls) {
+        return "certificate".equals(cls)
+                || "ssl-handshake".equals(cls)
+                || "ssl-protocol".equals(cls)
+                || "ssl".equals(cls)
+                || "eof".equals(cls)
+                || "connection-reset".equals(cls)
+                || "ready-deadline".equals(cls);
+    }
+
+    /** Standby-shaped failure: the TV may simply be asleep.
+     *  These never strike; they DECAY one prior strike, so
+     *  a rejection, a sleep, a rejection cannot accumulate
+     *  into a false terminal re-pair route. Pure. */
+    static boolean isStandbyDecay(String cls) {
+        return "tcp-timeout".equals(cls)
+                || "handshake-timeout".equals(cls)
+                || "timeout".equals(cls)
+                || "connect-refused".equals(cls)
+                || "configure-timeout".equals(cls);
+    }
+
+    /** 3-strike terminal gate for pre-ready identity
+     *  rejections (7.5.3). Pure state machine, main-thread
+     *  confined by the controller; unit-tested directly.
+     *  Candidate (rediscovered-address) attempts and
+     *  post-ready deaths never strike and never decay —
+     *  only the saved TV's own pre-ready outcome counts. */
+    static final class RejectionGate {
+        static final int MAX_REJECTIONS = 3;
+        private int strikes;
+
+        int strikes() { return strikes; }
+        void reset() { strikes = 0; }
+
+        /** @return true when this outcome is terminal
+         *  (3rd consecutive rejection; gate self-resets so
+         *  a later manual reconnect starts clean). */
+        boolean note(String cls, boolean candidate,
+                     boolean preReady) {
+            if (candidate || !preReady) return false;
+            if (isIdentityRejection(cls)) {
+                strikes++;
+                if (strikes >= MAX_REJECTIONS) {
+                    strikes = 0;
+                    return true;
+                }
+                return false;
+            }
+            if (isStandbyDecay(cls) && strikes > 0) {
+                strikes--;
+            }
+            return false;
+        }
+    }
+
+    /** Pairing failure string resource by class (A18/A31):
+     *  wrong code, unreachable, EC cert and clock problems
+     *  are different user actions, not one generic line. */
+    static int pairFailureMessage(Throwable e, boolean codeShown) {
+        String cls = classifyFailure(e);
+        if ("non-rsa-cert".equals(cls)) return R.string.remote_pair_ec;
+        if ("cert-validity".equals(cls)) {
+            return R.string.remote_pair_clock;
+        }
+        if (!codeShown) return R.string.remote_pair_unreachable;
+        return R.string.remote_pair_failed;
+    }
 
     static Controller create(Context ctx) {
         return new Impl(ctx.getApplicationContext());
@@ -146,6 +337,52 @@ final class RemoteUiChunk {
 
     private static final class Impl implements Controller {
         private static final long RETRY_MS = 3_000L;
+        /** TLS up but no remote_start within this = wedged
+         *  attempt (A1): close, clear in-flight, retry and let
+         *  rediscovery run. Generous vs a healthy TV (start
+         *  follows configure in well under a second), short
+         *  vs forever. */
+        static final long READY_DEADLINE_MS = 20_000L;
+        /** Post-configure ready deadline (7.5.3): once
+         *  remote_configure proves a live protocol peer,
+         *  remote_start follows in well under a second on a
+         *  healthy TV. Withholding it past this is counted
+         *  as an identity/session rejection strike; the
+         *  pre-configure READY_DEADLINE_MS above stays
+         *  standby-shaped (decay, never a strike), so a
+         *  long-sleep TV that TLS-pings without configuring
+         *  is never forced into re-pair. */
+        static final long CONFIGURED_READY_DEADLINE_MS = 10_000L;
+        /** Pairing-close grace before the probe session
+         *  (TV pairing-commit settle), and the shorter
+         *  probe-close grace before savePin/onPaired. Both
+         *  cancellable waits, never bare sleeps. */
+        static final long PAIR_CLOSE_GRACE_MS = 1_000L;
+        static final long PROBE_CLOSE_GRACE_MS = 300L;
+        /** Probe bounds: TV just paired (awake), so TCP and
+         *  handshake budgets are short; ready must land
+         *  within the overall cap. */
+        static final int PROBE_TCP_TIMEOUT_MS = 6_000;
+        static final int PROBE_HANDSHAKE_TIMEOUT_MS = 8_000;
+        static final long PROBE_OVERALL_MS = 20_000L;
+        /** Queued input (any key / text / Apps launch pressed
+         *  while down) lives this long, then expires instead
+         *  of landing stale. */
+        static final long INTENT_TTL_MS = 60_000L;
+        /** Queued Power lives longer: waking a standby TV
+         *  can take the escalating TCP attempts (6+12+20s
+         *  plus retry gaps) before ready, and the press
+         *  must still land then. Page leave/disconnect
+         *  clears it, so it cannot land stale elsewhere. */
+        static final long POWER_INTENT_TTL_MS = 75_000L;
+        /** Wrong pairing codes per pairing session before the
+         *  session is cancelled (the local proof check must
+         *  not be an unlimited guessing oracle). */
+        static final int MAX_PAIR_CODE_ATTEMPTS = 5;
+        private static final int MAX_PENDING_CANDIDATES = 4;
+        /** Saved-host failures before rediscovery stops
+         *  requiring the service name to match (pin decides). */
+        private static final int NAME_GATE_FAILURES = 3;
         private static final String CLIENT_NAME = "NexPlayer";
 
         private final Context ctx;
@@ -166,10 +403,52 @@ final class RemoteUiChunk {
                     }
                 }, new ThreadPoolExecutor.AbortPolicy());
 
+        // Sealed-store writes (promotion/heal) off main (A25):
+        // their own thread so a commit never queues behind a
+        // pairing handshake or blocks the UI.
+        private final ExecutorService storeBg =
+                new ThreadPoolExecutor(
+                        1, 1, 0L, TimeUnit.MILLISECONDS,
+                        new ArrayBlockingQueue<Runnable>(8),
+                        new ThreadFactory() {
+                            @Override public Thread newThread(
+                                    Runnable r) {
+                                Thread t = new Thread(r,
+                                        "nexplayer-tv-remote-store");
+                                t.setDaemon(true);
+                                return t;
+                            }
+                        }, new ThreadPoolExecutor.AbortPolicy());
+
+        // Pairing executor (A11): the up-to-120s code wait
+        // must not block reconnect attempts on bg.
+        private final ExecutorService pairBg =
+                new ThreadPoolExecutor(
+                        1, 1, 0L, TimeUnit.MILLISECONDS,
+                        new ArrayBlockingQueue<Runnable>(4),
+                        new ThreadFactory() {
+                            @Override public Thread newThread(
+                                    Runnable r) {
+                                Thread t = new Thread(r,
+                                        "nexplayer-tv-remote-pair");
+                                t.setDaemon(true);
+                                return t;
+                            }
+                        }, new ThreadPoolExecutor.AbortPolicy());
+
         /** @return false if the bounded queue refused the task. */
         private boolean executeBg(Runnable r) {
             try {
                 bg.execute(r);
+                return true;
+            } catch (RejectedExecutionException e) {
+                return false;
+            }
+        }
+
+        private boolean executePair(Runnable r) {
+            try {
+                pairBg.execute(r);
                 return true;
             } catch (RejectedExecutionException e) {
                 return false;
@@ -184,6 +463,14 @@ final class RemoteUiChunk {
         private volatile RemotePairingChunk pairing;
         private volatile PairCallback pairCallback;
         private volatile String pairingHost;
+        // Post-pair probe (7.5.3): published before connect
+        // so cancelPairing()/shutdown can abort it at once
+        // (close session + count down its latch) instead of
+        // stranding the pairing thread until its timeout.
+        private volatile RemoteSessionChunk probeSession;
+        private volatile java.util.concurrent.CountDownLatch
+                probeLatch;
+        private final Object pairGraceLock = new Object();
         // Pairing generation (VAPT L2): bumped on every begin
         // and cancel, so a task that had not started yet when
         // cancel landed can see it is stale before it opens a
@@ -195,11 +482,36 @@ final class RemoteUiChunk {
         private volatile RemoteStoreChunk.Tv currentTv;
         private volatile boolean wantConnected;
         private volatile boolean ready;
-        private int connectGen; // main-thread only
+        private volatile int connectGen; // bumped on main, read on bg
         private boolean attemptInFlight; // main-thread only
         private boolean discoveryForAdd; // main-thread only
         private boolean wakeInFlight; // main-thread only
-        private RemoteStoreChunk.Tv pendingCandidate; // main only
+        // Any-input queue for presses while down (bounded,
+        // per-entry expiry, volume coalescing): the source of
+        // truth for replay on ready. Cleared on disconnect /
+        // shutdown / TV change, never on a mere reconnect
+        // failure, so a press survives the retry loop within
+        // its TTL.
+        private final RemoteInputQueueChunk inputQueue =
+                new RemoteInputQueueChunk();
+        // Latest queued Power / Enter / Launch expiry, mirrored
+        // from inputQueue by syncIntentMirrors() after every
+        // mutation (scheduleRetry's fast path reads Power).
+        // Expiry timestamps; 0/null = none queued.
+        private long pendingPowerUntil;
+        private long pendingEnterUntil;
+        private long pendingLaunchUntil;
+        private String pendingLaunchPkg;
+        private int pairCodeAttempts; // main-thread only
+        private int consecutiveFailures; // main-thread only
+        // Pre-ready identity-rejection strikes (7.5.3);
+        // main-thread only, reset on ready / disconnect /
+        // host-or-pin change / terminal.
+        private final RejectionGate rejections =
+                new RejectionGate();
+        private Runnable readyDeadline; // main-thread only
+        private final java.util.ArrayDeque<RemoteStoreChunk.Tv>
+                pendingCandidates = new java.util.ArrayDeque<>();
         private final java.util.Map<String, String> foundByHost =
                 new java.util.HashMap<>(); // main-thread only
         private final java.util.Map<String, Long> candidateTriedAt =
@@ -243,6 +555,9 @@ final class RemoteUiChunk {
                 }
             }
             syncDiscovery();
+            // Replay bypass (A4): hosts found before this call
+            // were never evaluated as rediscovery candidates.
+            evaluateKnownCandidates();
         }
 
         @Override public void stopDiscovery() {
@@ -276,6 +591,10 @@ final class RemoteUiChunk {
             }
         }
 
+        private final Runnable restartDiscovery = new Runnable() {
+            @Override public void run() { syncDiscovery(); }
+        };
+
         private final RemoteDiscoveryChunk.Callback discoveryCallback =
                 new RemoteDiscoveryChunk.Callback() {
             @Override public void onTvFound(String name, String host) {
@@ -297,10 +616,18 @@ final class RemoteUiChunk {
                 if (l != null) l.onTvLost(name, host);
             }
             @Override public void onDiscoveryFailed(int errorCode) {
-                if (!discoveryForAdd) return;
-                Listener l = listener;
-                if (l != null) l.onDiscoveryFailed(
-                        ctx.getString(R.string.remote_discovery_unavailable));
+                if (discoveryForAdd) {
+                    Listener l = listener;
+                    if (l != null) l.onDiscoveryFailed(ctx.getString(
+                            R.string.remote_discovery_unavailable));
+                }
+                // Rediscovery must not stay silently dead while
+                // the connection is down (A19): retry the start
+                // shortly, as long as it is still wanted.
+                if (!shutdown && wantConnected && !ready) {
+                    main.removeCallbacks(restartDiscovery);
+                    main.postDelayed(restartDiscovery, 5_000L);
+                }
             }
         };
 
@@ -324,14 +651,27 @@ final class RemoteUiChunk {
                     && (name.equals(currentTv.name)
                     || currentTv.name.isEmpty()
                     || "Android TV".equals(currentTv.name));
-            if (!nameMatches) return;
+            // After repeated saved-host failures the name gate
+            // relaxes (renamed TV / DHCP move): the pinned
+            // handshake still decides identity, and the
+            // per-host minute throttle bounds neighbour churn.
+            if (!nameMatches
+                    && consecutiveFailures < NAME_GATE_FAILURES) {
+                return;
+            }
             Long tried = candidateTriedAt.get(host);
             if (tried != null
                     && System.currentTimeMillis() - tried < 60_000L) {
                 return;
             }
-            pendingCandidate = new RemoteStoreChunk.Tv(currentTv.name,
-                    host, currentTv.pin, currentTv.mac);
+            for (RemoteStoreChunk.Tv q : pendingCandidates) {
+                if (q.host.equals(host)) return; // already queued
+            }
+            if (pendingCandidates.size() >= MAX_PENDING_CANDIDATES) {
+                pendingCandidates.pollFirst(); // oldest gives way
+            }
+            pendingCandidates.addLast(new RemoteStoreChunk.Tv(
+                    currentTv.name, host, currentTv.pin, currentTv.mac));
             if (!attemptInFlight) {
                 main.removeCallbacks(retry);
                 attempt(takePendingCandidate(), true);
@@ -339,9 +679,27 @@ final class RemoteUiChunk {
             // Else the retry after this attempt fails takes it.
         }
 
+        /** Re-evaluate every already-found host as a candidate
+         *  (A4 replay bypass): discovery dedupe means a known
+         *  host may never produce another onTvFound. Main only. */
+        private void evaluateKnownCandidates() {
+            if (shutdown || !wantConnected || ready
+                    || currentTv == null) {
+                return;
+            }
+            boolean wasInFlight = attemptInFlight;
+            for (java.util.Map.Entry<String, String> e
+                    : new java.util.HashMap<>(foundByHost).entrySet()) {
+                maybeRediscover(e.getValue(), e.getKey());
+                // Stop once evaluation itself started an
+                // attempt; if one was already running, still
+                // queue every candidate behind it.
+                if (!wasInFlight && attemptInFlight) return;
+            }
+        }
+
         private RemoteStoreChunk.Tv takePendingCandidate() {
-            RemoteStoreChunk.Tv c = pendingCandidate;
-            pendingCandidate = null;
+            RemoteStoreChunk.Tv c = pendingCandidates.pollFirst();
             if (c != null) {
                 long now = System.currentTimeMillis();
                 // Prune stale entries and cap the map: candidate
@@ -372,14 +730,27 @@ final class RemoteUiChunk {
         @Override public void beginPairing(final String name,
                                            final String host,
                                            final PairCallback cb) {
-            if (shutdown) return;
+            if (shutdown) {
+                // Never strand the dialog (A18): every begin
+                // resolves its callback exactly once.
+                if (cb != null) {
+                    main.post(new Runnable() {
+                        @Override public void run() {
+                            cb.onPairFailed(ctx.getString(
+                                    R.string.remote_pair_failed));
+                        }
+                    });
+                }
+                return;
+            }
             cancelPairing();
+            pairCodeAttempts = 0;
             final int gen = pairGen.incrementAndGet();
             final long secretGen = RemoteIdentityChunk.generation();
             pairSecretGen = secretGen;
             pairCallback = cb;
             pairingHost = host;
-            boolean queued = executeBg(new Runnable() {
+            boolean queued = executePair(new Runnable() {
                 @Override public void run() {
                     RemotePairingChunk p = null;
                     try {
@@ -412,6 +783,9 @@ final class RemoteUiChunk {
                         });
                     } catch (final Exception e) {
                         if (p != null) p.close();
+                        NexLog.note("remote",
+                                "pair begin failed: "
+                                        + classifyFailure(e));
                         main.post(new Runnable() {
                             @Override public void run() {
                                 if (gen == pairGen.get()
@@ -419,7 +793,8 @@ final class RemoteUiChunk {
                                     pairCallback = null;
                                     pairing = null;
                                     cb.onPairFailed(ctx.getString(
-                                            R.string.remote_pair_failed));
+                                            pairFailureMessage(
+                                                    e, false)));
                                 }
                             }
                         });
@@ -441,18 +816,40 @@ final class RemoteUiChunk {
         @Override public void submitPairingCode(final String code) {
             final RemotePairingChunk p = pairing;
             final PairCallback cb = pairCallback;
-            if (p == null || cb == null) return;
+            if (p == null || cb == null) {
+                if (cb != null) {
+                    pairCallback = null;
+                    main.post(new Runnable() {
+                        @Override public void run() {
+                            cb.onPairFailed(ctx.getString(
+                                    R.string.remote_pair_failed));
+                        }
+                    });
+                }
+                return;
+            }
+            if (pairCodeAttempts >= MAX_PAIR_CODE_ATTEMPTS) {
+                cancelPairing();
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        cb.onPairFailed(ctx.getString(
+                                R.string.remote_pair_failed));
+                    }
+                });
+                return;
+            }
             final String host = pairingHost;
             final int gen = pairGen.get();
             final long secretGen = pairSecretGen;
-            boolean queued = executeBg(new Runnable() {
+            boolean queued = executePair(new Runnable() {
                 @Override public void run() {
+                    byte[] pin = null;
                     try {
                         if (gen != pairGen.get() || shutdown) {
                             p.close();
                             return;
                         }
-                        byte[] pin = p.finish(code);
+                        pin = p.finish(code);
                         // Generation-checked (VAPT M1): a wipe or
                         // cancel during finish() wins over the
                         // pin write, every time.
@@ -460,11 +857,39 @@ final class RemoteUiChunk {
                             p.close();
                             return;
                         }
+                        // Verify before declaring paired
+                        // (7.5.3): the pairing ack alone does
+                        // not prove the TV accepts this
+                        // identity on the command port (remove
+                        // keeps the same cert; a duplicate-cert
+                        // re-pair may ack without committing).
+                        // Sync-close the pairing socket, grace
+                        // for the TV commit, then ONE pinned
+                        // probe session with the exact pairing
+                        // identity must reach ready before
+                        // savePin/onPaired. Failure saves
+                        // nothing and reports pair-failed here,
+                        // instead of an endless Connecting
+                        // loop on the pad.
+                        p.closeSync();
+                        if (!awaitPairGrace(gen,
+                                PAIR_CLOSE_GRACE_MS)) {
+                            return; // cancelled: save nothing
+                        }
+                        probePairedSession(p.identity(), host,
+                                pin, gen);
+                        if (gen != pairGen.get() || shutdown) {
+                            return;
+                        }
+                        if (!awaitPairGrace(gen,
+                                PROBE_CLOSE_GRACE_MS)) {
+                            return;
+                        }
                         RemoteIdentityChunk.savePin(
                                 ctx, host, pin, secretGen);
                         final String pinHex = RemoteIdentityChunk.toHex(pin);
                         java.util.Arrays.fill(pin, (byte) 0);
-                        p.close();
+                        pin = null;
                         main.post(new Runnable() {
                             @Override public void run() {
                                 if (gen == pairGen.get()
@@ -478,17 +903,34 @@ final class RemoteUiChunk {
                     } catch (SecurityException e) {
                         // Wrong code (protocol API): nothing was
                         // sent and the socket stays open, so the
-                        // user retypes the code still on the TV.
+                        // user retypes the code still on the TV —
+                        // up to the attempt cap, after which the
+                        // pairing session is cancelled outright.
                         main.post(new Runnable() {
                             @Override public void run() {
-                                if (gen == pairGen.get()
-                                        && pairCallback == cb) {
+                                if (gen != pairGen.get()
+                                        || pairCallback != cb) {
+                                    return;
+                                }
+                                if (++pairCodeAttempts
+                                        >= MAX_PAIR_CODE_ATTEMPTS) {
+                                    cancelPairing();
+                                    cb.onPairFailed(ctx.getString(
+                                            R.string
+                                                    .remote_pair_failed));
+                                } else {
                                     cb.onCodeRejected(ctx.getString(
-                                            R.string.remote_pair_failed));
+                                            R.string
+                                                    .remote_pair_wrong_code));
                                 }
                             }
                         });
-                    } catch (Exception e) {
+                    } catch (final Exception e) {
+                        // Redacted persistent error: fixed
+                        // class token only, never host/pin.
+                        NexLog.note("remote",
+                                "pair submit failed: "
+                                        + classifyFailure(e));
                         main.post(new Runnable() {
                             @Override public void run() {
                                 if (gen == pairGen.get()
@@ -496,11 +938,16 @@ final class RemoteUiChunk {
                                     pairCallback = null;
                                     pairing = null;
                                     cb.onPairFailed(ctx.getString(
-                                            R.string.remote_pair_failed));
+                                            pairFailureMessage(
+                                                    e, true)));
                                 }
                             }
                         });
                         p.close();
+                    } finally {
+                        if (pin != null) {
+                            java.util.Arrays.fill(pin, (byte) 0);
+                        }
                     }
                 }
             });
@@ -525,16 +972,158 @@ final class RemoteUiChunk {
             RemotePairingChunk p = pairing;
             pairing = null;
             if (p != null) p.close();
+            // Abort an in-flight probe at once (7.5.3):
+            // close its session (main-safe async close
+            // cancels the connect handle) and count down
+            // its latch so the pairing thread wakes now,
+            // sees the stale generation, and saves nothing.
+            RemoteSessionChunk probe = probeSession;
+            probeSession = null;
+            if (probe != null) probe.close();
+            java.util.concurrent.CountDownLatch latch =
+                    probeLatch;
+            probeLatch = null;
+            if (latch != null) latch.countDown();
+            synchronized (pairGraceLock) {
+                pairGraceLock.notifyAll();
+            }
+        }
+
+        /** Cancellable grace wait on the pairing thread:
+         *  false if cancel/shutdown landed during it. */
+        private boolean awaitPairGrace(int gen, long ms) {
+            long deadline = System.nanoTime()
+                    + TimeUnit.MILLISECONDS.toNanos(ms);
+            synchronized (pairGraceLock) {
+                while (gen == pairGen.get() && !shutdown) {
+                    long leftMs = TimeUnit.NANOSECONDS
+                            .toMillis(deadline
+                                    - System.nanoTime());
+                    if (leftMs <= 0) return true;
+                    try {
+                        pairGraceLock.wait(leftMs);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                }
+                return false;
+            }
+        }
+
+        /** One pinned probe session after pairing ack
+         *  (7.5.3): ready (remote_start) within bounded
+         *  budgets or throw; saves nothing. Uses the exact
+         *  pairing identity object. Pairing thread only;
+         *  cancellable via cancelPairing() at every stage
+         *  (connect handle, latch, generation checks). */
+        private void probePairedSession(
+                RemoteIdentityChunk identity, String host,
+                byte[] pin, final int gen) throws Exception {
+            final java.util.concurrent.CountDownLatch latch =
+                    new java.util.concurrent.CountDownLatch(1);
+            final Exception[] closedWith = new Exception[1];
+            final boolean[] readySeen = new boolean[1];
+            RemoteSessionChunk probe = new RemoteSessionChunk(
+                    identity, host, pin,
+                    new RemoteSessionChunk.Listener() {
+                        @Override public void onReady() {
+                            readySeen[0] = true;
+                            latch.countDown();
+                        }
+                        @Override public void onVolume(
+                                int level, int max,
+                                boolean muted) {}
+                        @Override public void onPower(
+                                boolean on) {}
+                        @Override public void onClosed(
+                                Exception reason) {
+                            closedWith[0] = reason;
+                            latch.countDown();
+                        }
+                        @Override public void onKeyboard() {}
+                        @Override public void onTextField(
+                                String text,
+                                boolean passwordLikely) {}
+                    }, PROBE_TCP_TIMEOUT_MS,
+                    PROBE_HANDSHAKE_TIMEOUT_MS);
+            probeSession = probe;
+            probeLatch = latch;
+            long deadline = System.nanoTime()
+                    + TimeUnit.MILLISECONDS.toNanos(
+                            PROBE_OVERALL_MS);
+            try {
+                if (gen != pairGen.get() || shutdown) {
+                    throw new java.io.IOException(
+                            "pair-probe-cancelled");
+                }
+                probe.connect(); // blocks until TLS is up
+                long leftMs = TimeUnit.NANOSECONDS.toMillis(
+                        deadline - System.nanoTime());
+                boolean done = leftMs > 0 && latch.await(
+                        Math.min(leftMs,
+                                CONFIGURED_READY_DEADLINE_MS),
+                        TimeUnit.MILLISECONDS);
+                if (gen != pairGen.get() || shutdown) {
+                    throw new java.io.IOException(
+                            "pair-probe-cancelled");
+                }
+                if (!done) {
+                    throw new java.io.IOException(
+                            "pair-probe-timeout");
+                }
+                if (!readySeen[0]) {
+                    // Closed pre-ready: carry the cause so
+                    // classifyFailure names the real class
+                    // (eof / ssl-handshake / reset ...).
+                    throw new java.io.IOException(
+                            "pair-probe-no-ready",
+                            closedWith[0]);
+                }
+            } finally {
+                // Sync close on this background thread: the
+                // TV frees the session slot before the pad
+                // connect; no stale probe session lingers.
+                probe.closeSync();
+                if (probeSession == probe) probeSession = null;
+                if (probeLatch == latch) probeLatch = null;
+            }
         }
 
         // -- session --
 
         @Override public void connect(RemoteStoreChunk.Tv tv) {
-            if (shutdown || tv == null) return;
+            if (tv == null) return;
+            if (shutdown) {
+                // Never silently no-op on a dead controller
+                // (A7): the pad must not keep showing a stale
+                // Connected for a wiped pairing.
+                notifyState(STATE_DISCONNECTED, null);
+                return;
+            }
+            // Input queued for a different TV never lands on
+            // this one (a re-paired TV at the same address is
+            // a different TV: its pin differs). Same host+pin
+            // is a reconnect and keeps the queue.
+            if (currentTv == null
+                    || !tv.host.equals(currentTv.host)
+                    || !tv.pin.equals(currentTv.pin)) {
+                clearIntents();
+                consecutiveFailures = 0;
+                rejections.reset();
+            }
             wantConnected = true;
             currentTv = tv;
-            pendingCandidate = null;
+            pendingCandidates.clear();
             attempt(tv, false);
+            // Hosts discovery already knows may be this TV at a
+            // new address; dedupe means no fresh event is
+            // coming to evaluate them (A4).
+            evaluateKnownCandidates();
+        }
+
+        private void attempt(RemoteStoreChunk.Tv tv, boolean candidate) {
+            attempt(tv, candidate, null);
         }
 
         /**
@@ -542,16 +1131,36 @@ final class RemoteUiChunk {
          * attempt (rediscovered address) does not replace the
          * saved TV until it reaches ready — the pinned TLS
          * handshake is the proof it is the same TV.
+         * {@code pinOverrideHex} is the one-shot per-host pin
+         * fallback after a record-pin mismatch (A5).
          */
         private void attempt(final RemoteStoreChunk.Tv tv,
-                             final boolean candidate) {
+                             final boolean candidate,
+                             final String pinOverrideHex) {
             if (shutdown || tv == null) return;
             main.removeCallbacks(retry);
+            cancelReadyDeadline();
             closeSession();
             ready = false;
             attemptInFlight = true;
+            // Standby patience escalates with consecutive
+            // saved-host failures; a rediscovered candidate
+            // is demonstrably awake, so it stays on the
+            // first-attempt budget.
+            final int failuresAtStart = candidate
+                    ? 0 : consecutiveFailures;
+            final int tcpTimeoutMs = RemoteSessionChunk
+                    .tcpTimeoutForAttempt(failuresAtStart);
             final int gen = ++connectGen;
             final long secretGen = RemoteIdentityChunk.generation();
+            final int strikesAtStart = rejections.strikes();
+            // Per-attempt stage, main-thread confined (every
+            // session callback + deadline + failure post runs
+            // on main): [transportUp, configured, ready, dead].
+            // dead is the race guard: a callback queued before
+            // a deadline/close handled the attempt must not
+            // resurrect it or arm a fresh deadline.
+            final boolean[] stage = new boolean[4];
             notifyState(STATE_CONNECTING, null);
             syncDiscovery();
             boolean queued = executeBg(new Runnable() {
@@ -561,25 +1170,48 @@ final class RemoteUiChunk {
                         RemoteIdentityChunk identity =
                                 RemoteIdentityChunk.loadOrCreate(
                                         ctx, CLIENT_NAME, secretGen);
-                        byte[] pin = RemoteIdentityChunk.pinFor(ctx, tv.host);
+                        // The saved record's pin is authoritative
+                        // (A5): a stale per-host pin from another
+                        // TV that once held this address must
+                        // not override the identity being proven.
+                        // The per-host pin is only the fallback
+                        // when the record has none, or the
+                        // one-shot override after a mismatch.
+                        byte[] pin = pinOverrideHex != null
+                                ? RemoteIdentityChunk.fromHex(
+                                        pinOverrideHex)
+                                : RemoteIdentityChunk.fromHex(tv.pin);
+                        if (pin != null && pin.length != 32) pin = null;
                         if (pin == null) {
-                            // Candidate address has no per-host pin
-                            // yet: the saved record's pin is the one
-                            // the handshake must match.
-                            pin = RemoteIdentityChunk.fromHex(tv.pin);
-                            if (pin == null || pin.length != 32) pin = null;
+                            pin = RemoteIdentityChunk.pinFor(
+                                    ctx, tv.host);
                         }
                         if (pin == null) {
                             // Paired record without a usable pin:
-                            // honest dead end, no retry loop.
+                            // honest dead end, no retry loop —
+                            // route straight into re-pairing.
                             main.post(new Runnable() {
                                 @Override public void run() {
-                                    if (gen != connectGen) return;
+                                    if (gen != connectGen
+                                            || stage[3]) return;
+                                    stage[3] = true;
                                     attemptInFlight = false;
-                                    wantConnected = false;
-                                    syncDiscovery();
-                                    notifyState(STATE_DISCONNECTED, ctx.getString(
-                                            R.string.remote_pair_again));
+                                    if (candidate) {
+                                        // Candidate has no pin
+                                        // for its address; the
+                                        // saved host may still
+                                        // prove itself. Retry it,
+                                        // never terminal.
+                                        consecutiveFailures++;
+                                        notifyState(
+                                                STATE_DISCONNECTED,
+                                                null);
+                                        syncDiscovery();
+                                        scheduleRetry();
+                                        return;
+                                    }
+                                    terminalPairAgain(tv,
+                                            "no-pin");
                                 }
                             });
                             return;
@@ -587,17 +1219,97 @@ final class RemoteUiChunk {
                         final RemoteSessionChunk s = new RemoteSessionChunk(
                                 identity, tv.host, pin,
                                 new RemoteSessionChunk.Listener() {
+                                    @Override public void onTransportUp() {
+                                        if (gen != connectGen
+                                                || stage[3]) return;
+                                        stage[0] = true;
+                                        armReadyDeadline(gen, tv,
+                                                candidate, stage,
+                                                false);
+                                    }
+                                    @Override public void onConfigured() {
+                                        if (gen != connectGen
+                                                || stage[3]) return;
+                                        stage[1] = true;
+                                        // Only now does the ready
+                                        // deadline count (7.5.3).
+                                        armReadyDeadline(gen, tv,
+                                                candidate, stage,
+                                                true);
+                                    }
                                     @Override public void onReady() {
-                                        if (gen != connectGen) return;
+                                        if (gen != connectGen
+                                                || stage[3]) return;
+                                        stage[2] = true;
+                                        cancelReadyDeadline();
                                         attemptInFlight = false;
                                         ready = true;
+                                        consecutiveFailures = 0;
+                                        rejections.reset();
+                                        // A candidate queued before
+                                        // this ready is stale now.
+                                        pendingCandidates.clear();
                                         if (candidate && currentTv != null
                                                 && !tv.host.equals(
                                                         currentTv.host)) {
                                             promoteCandidate(tv);
+                                        } else if (pinOverrideHex != null
+                                                && !pinOverrideHex
+                                                        .equals(tv.pin)) {
+                                            // Per-host pin proved
+                                            // itself: heal the
+                                            // record off-main (A25)
+                                            // so the next connect
+                                            // uses it first.
+                                            final RemoteStoreChunk.Tv
+                                                    healed =
+                                                    new RemoteStoreChunk.Tv(
+                                                            tv.name, tv.host,
+                                                            pinOverrideHex,
+                                                            tv.mac);
+                                            currentTv = healed;
+                                            try {
+                                                storeBg.execute(
+                                                        new Runnable() {
+                                                    @Override
+                                                    public void run() {
+                                                        if (shutdown) {
+                                                            return;
+                                                        }
+                                                        boolean ok =
+                                                                RemoteStoreChunk
+                                                                .save(ctx,
+                                                                        healed,
+                                                                        secretGen);
+                                                        if (ok) {
+                                                            main.post(
+                                                                    new Runnable() {
+                                                                @Override
+                                                                public void run() {
+                                                                    Listener l =
+                                                                            listener;
+                                                                    if (l != null
+                                                                            && !shutdown) {
+                                                                        l.onTvAddressChanged(
+                                                                                healed);
+                                                                    }
+                                                                }
+                                                            });
+                                                        }
+                                                    }
+                                                });
+                                            } catch (RejectedExecutionException ignored) {
+                                                // Live session is
+                                                // unaffected; the
+                                                // fallback pin
+                                                // still gates the
+                                                // next connect.
+                                            }
                                         }
                                         syncDiscovery();
                                         notifyState(STATE_CONNECTED, null);
+                                        learnMacOnReady(tv, secretGen);
+                                        deliverIntents(session);
                                     }
                                     @Override public void onVolume(
                                             int level, int max, boolean muted) {
@@ -613,13 +1325,41 @@ final class RemoteUiChunk {
                                         }
                                     }
                                     @Override public void onClosed(Exception reason) {
-                                        if (gen != connectGen) return;
+                                        if (gen != connectGen
+                                                || stage[3]) return;
+                                        stage[3] = true;
+                                        cancelReadyDeadline();
                                         attemptInFlight = false;
                                         ready = false;
                                         session = null;
+                                        consecutiveFailures++;
+                                        String cls =
+                                                classifyFailure(reason);
+                                        // Redacted: stage+class
+                                        // only, never host/pin.
+                                        NexLog.note("remote",
+                                                "session closed stage="
+                                                + (stage[2] ? "ready"
+                                                        : stage[1]
+                                                                ? "configured"
+                                                                : stage[0]
+                                                                        ? "transport"
+                                                                        : "connect")
+                                                + " class=" + cls
+                                                + (candidate
+                                                        ? " (candidate)"
+                                                        : ""));
+                                        if (noteFailureOutcome(tv,
+                                                candidate, cls,
+                                                !stage[2])) {
+                                            return; // terminal
+                                        }
                                         notifyState(STATE_DISCONNECTED, null);
-                                        scheduleRetry();
                                         syncDiscovery();
+                                        evaluateKnownCandidates();
+                                        if (!attemptInFlight) {
+                                            scheduleRetry();
+                                        }
                                     }
                                     @Override public void onKeyboard() {
                                         Listener l = listener;
@@ -637,40 +1377,81 @@ final class RemoteUiChunk {
                                                     passwordLikely);
                                         }
                                     }
-                                });
+                                }, tcpTimeoutMs);
                         if (gen != connectGen || shutdown) {
                             s.close();
                             return;
                         }
                         session = s;
+                        // Assignment race (A10): disconnect /
+                        // shutdown / a newer attempt may have
+                        // run on main between the check above
+                        // and this assignment, seeing no (or a
+                        // stale) session to close. Re-check and
+                        // close ourselves if superseded.
+                        if (gen != connectGen || shutdown) {
+                            if (session == s) session = null;
+                            s.close();
+                            return;
+                        }
+                        if (failuresAtStart >= 1
+                                && strikesAtStart == 0) {
+                            // Standby suspected: wake-on-demand
+                            // burst before the patient connect
+                            // so the TV stack is awake to answer.
+                            // Suppressed after an identity
+                            // rejection: that TV demonstrably
+                            // reached us and refused; stimulus
+                            // only disturbs its pairing state.
+                            RemoteWakeChunk.wakeBurst(tv.host, ctx);
+                        }
                         s.connect(); // blocks until TLS is up
                     } catch (final Exception e) {
+                        NexLog.note("remote", "connect failed: "
+                                + classifyFailure(e)
+                                + (candidate ? " (candidate)" : ""));
                         main.post(new Runnable() {
                             @Override public void run() {
-                                if (gen != connectGen) return;
+                                if (gen != connectGen
+                                        || stage[3]) return;
+                                stage[3] = true;
+                                cancelReadyDeadline();
                                 attemptInFlight = false;
                                 ready = false;
                                 session = null;
                                 if (!candidate && isPinMismatch(e)) {
+                                    // One fallback: the per-host
+                                    // pin may be the current one
+                                    // (record save failed after a
+                                    // re-pair). Only if it differs
+                                    // from the pin just refused.
+                                    if (pinOverrideHex == null
+                                            && tryPinFallback(tv)) {
+                                        return;
+                                    }
                                     // The TV at the saved address is
                                     // not the paired TV (cert changed
                                     // or address taken over): retrying
                                     // forever helps nobody (VAPT L9).
-                                    // Stop and ask for re-pairing. A
-                                    // candidate mismatch only means
+                                    // Stop and route into re-pairing.
+                                    // A candidate mismatch only means
                                     // "not our TV" and falls through
                                     // to the normal saved-host retry.
-                                    wantConnected = false;
-                                    pendingCandidate = null;
-                                    notifyState(STATE_DISCONNECTED,
-                                            ctx.getString(R.string
-                                                    .remote_pair_again));
-                                    syncDiscovery();
+                                    terminalPairAgain(tv,
+                                            "pin-mismatch");
                                     return;
                                 }
+                                consecutiveFailures++;
+                                if (noteFailureOutcome(tv,
+                                        candidate,
+                                        classifyFailure(e),
+                                        !stage[2])) {
+                                    return; // terminal
+                                }
                                 notifyState(STATE_DISCONNECTED, null);
-                                scheduleRetry();
                                 syncDiscovery();
+                                evaluateKnownCandidates();
+                                if (!attemptInFlight) scheduleRetry();
                             }
                         });
                     }
@@ -681,9 +1462,302 @@ final class RemoteUiChunk {
                 // instead of wedging attemptInFlight forever.
                 attemptInFlight = false;
                 ready = false;
+                consecutiveFailures++;
                 notifyState(STATE_DISCONNECTED, null);
-                scheduleRetry();
+                // Queue-full is local backpressure, not a TV
+                // outcome: no strike, no 500ms hammering.
+                scheduleRetryDelayed(RETRY_MS);
                 syncDiscovery();
+            }
+        }
+
+        /** Record pin refused: try the per-host pin once if it
+         *  exists and differs. Main thread; the pin read is the
+         *  same small sealed lookup promotion already does. */
+        private boolean tryPinFallback(RemoteStoreChunk.Tv tv) {
+            byte[] perHost = RemoteIdentityChunk.pinFor(ctx, tv.host);
+            if (perHost == null || perHost.length != 32) return false;
+            String hex = RemoteIdentityChunk.toHex(perHost);
+            java.util.Arrays.fill(perHost, (byte) 0);
+            if (hex.equalsIgnoreCase(tv.pin)) return false;
+            rejections.reset();
+            attempt(tv, false, hex);
+            return true;
+        }
+
+        /** Terminal re-pair route (7.5.3): honest dead end,
+         *  no retry loop. Cleans every stale piece — session,
+         *  queued input, candidates, retry/deadline callbacks,
+         *  current TV — and bumps connectGen so any callback
+         *  already queued from the dead attempt is stale.
+         *  Main thread only. */
+        private void terminalPairAgain(RemoteStoreChunk.Tv tv,
+                                       String cls) {
+            NexLog.note("remote", "terminal re-pair class="
+                    + cls);
+            wantConnected = false;
+            attemptInFlight = false;
+            ready = false;
+            rejections.reset();
+            consecutiveFailures = 0;
+            connectGen++;
+            main.removeCallbacks(retry);
+            main.removeCallbacks(restartDiscovery);
+            cancelReadyDeadline();
+            pendingCandidates.clear();
+            clearIntents();
+            closeSession();
+            currentTv = null;
+            notifyState(STATE_DISCONNECTED,
+                    ctx.getString(R.string.remote_pair_again));
+            syncDiscovery();
+            Listener l = listener;
+            if (l != null) l.onPairAgainNeeded(tv);
+        }
+
+        /** Count/decay one saved-host pre-ready outcome;
+         *  true when terminal (caller must not retry).
+         *  Main thread only. */
+        private boolean noteFailureOutcome(
+                RemoteStoreChunk.Tv tv, boolean candidate,
+                String cls, boolean preReady) {
+            boolean terminal = rejections.note(cls, candidate,
+                    preReady);
+            if (!candidate && preReady
+                    && (isIdentityRejection(cls)
+                            || isStandbyDecay(cls))) {
+                NexLog.note("remote", "pre-ready outcome class="
+                        + cls + " strikes="
+                        + rejections.strikes() + "/"
+                        + RejectionGate.MAX_REJECTIONS);
+            }
+            if (terminal) terminalPairAgain(tv, cls);
+            return terminal;
+        }
+
+        /** Ready deadline, two phases (7.5.3):
+         *  configuredPhase=false (transport up, no
+         *  remote_configure): READY_DEADLINE_MS bound so a
+         *  ping-forever standby wedge cannot hold the loop,
+         *  but expiry is standby-shaped ("configure-timeout",
+         *  decays a strike, never terminal).
+         *  configuredPhase=true (configure seen, no
+         *  remote_start): CONFIGURED_READY_DEADLINE_MS, and
+         *  expiry counts as a rejection strike — a live
+         *  protocol peer withholding start is refusing the
+         *  session. Generation+stage owned: a deadline from
+         *  a superseded/dead attempt does nothing. */
+        private void armReadyDeadline(final int gen,
+                final RemoteStoreChunk.Tv tv,
+                final boolean candidate,
+                final boolean[] stage,
+                final boolean configuredPhase) {
+            cancelReadyDeadline();
+            readyDeadline = new Runnable() {
+                @Override public void run() {
+                    readyDeadline = null;
+                    if (gen != connectGen || shutdown
+                            || !wantConnected || ready
+                            || stage[3] || stage[2]) {
+                        return;
+                    }
+                    stage[3] = true;
+                    attemptInFlight = false;
+                    ready = false;
+                    consecutiveFailures++;
+                    closeSession();
+                    String cls = configuredPhase
+                            ? "ready-deadline"
+                            : "configure-timeout";
+                    NexLog.note("remote", "deadline class="
+                            + cls + (candidate
+                                    ? " (candidate)" : ""));
+                    if (noteFailureOutcome(tv, candidate, cls,
+                            true)) {
+                        return; // terminal
+                    }
+                    notifyState(STATE_DISCONNECTED, null);
+                    syncDiscovery();
+                    evaluateKnownCandidates();
+                    if (!attemptInFlight) scheduleRetry();
+                }
+            };
+            main.postDelayed(readyDeadline, configuredPhase
+                    ? CONFIGURED_READY_DEADLINE_MS
+                    : READY_DEADLINE_MS);
+        }
+
+        private void cancelReadyDeadline() {
+            if (readyDeadline != null) {
+                main.removeCallbacks(readyDeadline);
+                readyDeadline = null;
+            }
+        }
+
+        // -- queued any-input (keys / text / Apps launch) --
+
+        private void clearIntents() {
+            inputQueue.clear();
+            pendingPowerUntil = 0L;
+            pendingEnterUntil = 0L;
+            pendingLaunchUntil = 0L;
+            pendingLaunchPkg = null;
+        }
+
+        /** Refresh the pending* mirrors from the queue (the
+         *  source of truth) after every queue mutation. */
+        private void syncIntentMirrors() {
+            long powerUntil = 0L;
+            long enterUntil = 0L;
+            long launchUntil = 0L;
+            String launchPkg = null;
+            for (RemoteInputQueueChunk.Entry e
+                    : inputQueue.snapshot()) {
+                if (e.type == RemoteInputQueueChunk.TYPE_KEY
+                        && e.keyCode == KEY_POWER) {
+                    powerUntil = Math.max(powerUntil,
+                            e.expiresAt);
+                } else if (e.type
+                        == RemoteInputQueueChunk.TYPE_KEY
+                        && e.keyCode == KEY_ENTER) {
+                    enterUntil = Math.max(enterUntil,
+                            e.expiresAt);
+                } else if (e.type
+                        == RemoteInputQueueChunk.TYPE_LAUNCH) {
+                    // Latest launch in press order.
+                    launchPkg = e.payload;
+                    launchUntil = e.expiresAt;
+                }
+            }
+            pendingPowerUntil = powerUntil;
+            pendingEnterUntil = enterUntil;
+            pendingLaunchUntil = launchUntil;
+            pendingLaunchPkg = launchPkg;
+        }
+
+
+        /** Auto-learn MAC via eureka_info once ready (only
+         *  when none saved) so later long-sleep WoL works
+         *  with no manual entry. Sealed store write on
+         *  storeBg; live record updated on main. */
+        private void learnMacOnReady(
+                final RemoteStoreChunk.Tv tv,
+                final long secretGen) {
+            if (tv == null || !tv.mac.isEmpty()) return;
+            try {
+                storeBg.execute(new Runnable() {
+                    @Override public void run() {
+                        if (shutdown || secretGen
+                                != RemoteIdentityChunk
+                                        .generation()) return;
+                        final String mac =
+                                RemoteWakeChunk.learnMac(tv.host);
+                        if (mac.isEmpty() || shutdown) return;
+                        if (!RemoteStoreChunk.setMac(
+                                ctx, tv.host, mac)) return;
+                        main.post(new Runnable() {
+                            @Override public void run() {
+                                if (currentTv != null
+                                        && currentTv.host
+                                                .equals(tv.host)
+                                        && currentTv.mac.isEmpty()) {
+                                    currentTv =
+                                            new RemoteStoreChunk.Tv(
+                                                    currentTv.name,
+                                                    currentTv.host,
+                                                    currentTv.pin,
+                                                    mac);
+                                }
+                            }
+                        });
+                    }
+                });
+            } catch (RejectedExecutionException ignored) {
+                // Next ready retries; manual MAC still works.
+            }
+        }
+
+        /** Replay queued input on ready: Power first as
+         *  WAKEUP so everything after it lands on an awake
+         *  TV, then every other entry in press order (keys,
+         *  text and launches preserved as pressed; a
+         *  coalesced volume run replays its count). Expired
+         *  entries are dropped, never landed stale. If the
+         *  session dies mid-replay, the undelivered remainder
+         *  goes back to the front of the queue with its
+         *  original expiries for the next ready. */
+        private void deliverIntents(RemoteSessionChunk s) {
+            if (s == null) return; // keep queued for next ready
+            java.util.List<RemoteInputQueueChunk.Entry> entries =
+                    inputQueue.drainFresh(
+                            System.currentTimeMillis());
+            syncIntentMirrors();
+            if (entries.isEmpty()) return;
+            boolean powerQueued = false;
+            for (RemoteInputQueueChunk.Entry e : entries) {
+                if (e.type == RemoteInputQueueChunk.TYPE_KEY
+                        && e.keyCode == KEY_POWER) {
+                    powerQueued = true;
+                    break;
+                }
+            }
+            if (powerQueued && !s.sendKey(KEY_WAKEUP, DIR_SHORT)) {
+                // WAKEUP, not POWER toggle: Cast/WoL wake may
+                // already have turned the screen on, and a
+                // toggle would turn it straight back off. It
+                // did not even write, so nothing was delivered:
+                // requeue everything, Power included.
+                inputQueue.requeueFront(entries);
+                syncIntentMirrors();
+                return;
+            }
+            for (int i = 0; i < entries.size(); i++) {
+                RemoteInputQueueChunk.Entry e = entries.get(i);
+                if (e.type == RemoteInputQueueChunk.TYPE_KEY
+                        && e.keyCode == KEY_POWER) {
+                    continue; // already delivered as WAKEUP
+                }
+                boolean delivered = true;
+                int unsentKeys = 0;
+                if (e.type == RemoteInputQueueChunk.TYPE_KEY) {
+                    for (int n = 0; n < e.count; n++) {
+                        if (!s.sendKey(e.keyCode, DIR_SHORT)) {
+                            delivered = false;
+                            unsentKeys = e.count - n;
+                            break;
+                        }
+                    }
+                } else if (e.type
+                        == RemoteInputQueueChunk.TYPE_TEXT) {
+                    delivered = s.sendText(e.payload);
+                } else {
+                    delivered = s.launchApp(
+                            RemoteAppsChunk.launchLink(e.payload));
+                }
+                if (!delivered) {
+                    java.util.List<RemoteInputQueueChunk.Entry>
+                            remaining =
+                            new java.util.ArrayList<>();
+                    remaining.add(e.type
+                            == RemoteInputQueueChunk.TYPE_KEY
+                            ? RemoteInputQueueChunk.Entry.key(
+                                    e.keyCode, unsentKeys,
+                                    e.expiresAt)
+                            : e);
+                    for (int j = i + 1; j < entries.size(); j++) {
+                        RemoteInputQueueChunk.Entry r =
+                                entries.get(j);
+                        if (r.type
+                                == RemoteInputQueueChunk.TYPE_KEY
+                                && r.keyCode == KEY_POWER) {
+                            continue; // WAKEUP already landed
+                        }
+                        remaining.add(r);
+                    }
+                    inputQueue.requeueFront(remaining);
+                    syncIntentMirrors();
+                    return;
+                }
             }
         }
 
@@ -700,50 +1774,86 @@ final class RemoteUiChunk {
         /**
          * Candidate proved itself (pinned handshake + ready):
          * rewrite the saved host, move the pin, keep name/MAC.
-         * Main thread; the sealed store write is the same small
-         * commit pairing already does here.
+         * currentTv flips immediately on main; every sealed
+         * write runs on storeBg (A25) with shutdown/generation
+         * checks before each commit, and the old record is
+         * removed only after the new one is stored. The
+         * address-changed callback posts back to main after
+         * the writes so list/pad never read a half-promoted
+         * store.
          */
-        private void promoteCandidate(RemoteStoreChunk.Tv tv) {
-            RemoteStoreChunk.Tv old = currentTv;
+        private void promoteCandidate(final RemoteStoreChunk.Tv tv) {
+            final RemoteStoreChunk.Tv old = currentTv;
             if (shutdown || old == null) return;
             // Promotion safety (VAPT L12): the candidate must
-            // carry the saved TV's exact pin (the handshake just
-            // proved it), and the old record is removed ONLY
-            // after the new record is safely stored. If the save
-            // fails, the old record stays for the next launch
-            // and rediscovery can promote again; the live
-            // session keeps working either way.
+            // carry the saved TV's exact pin (the handshake
+            // just proved it).
             if (!old.pin.equals(tv.pin)) return;
-            long secretGen = RemoteIdentityChunk.generation();
-            try {
-                byte[] pin = RemoteIdentityChunk.fromHex(tv.pin);
-                if (pin != null && pin.length == 32) {
-                    RemoteIdentityChunk.savePin(
-                            ctx, tv.host, pin, secretGen);
-                    java.util.Arrays.fill(pin, (byte) 0);
-                }
-            } catch (Exception ignored) {
-                // Record pin still gates every connect (attempt
-                // falls back to it); a failed pin copy is not
-                // a reason to drop a proven session.
-            }
-            boolean saved = RemoteStoreChunk.save(ctx, tv, secretGen);
             currentTv = tv;
-            if (saved && !old.host.equals(tv.host)) {
-                RemoteStoreChunk.remove(ctx, old.host);
+            final long secretGen = RemoteIdentityChunk.generation();
+            Runnable work = new Runnable() {
+                @Override public void run() {
+                    if (shutdown) return;
+                    try {
+                        byte[] pin = RemoteIdentityChunk.fromHex(tv.pin);
+                        if (pin != null && pin.length == 32) {
+                            RemoteIdentityChunk.savePin(
+                                    ctx, tv.host, pin, secretGen);
+                            java.util.Arrays.fill(pin, (byte) 0);
+                        }
+                    } catch (Exception ignored) {
+                        // Record pin still gates every connect.
+                    }
+                    if (shutdown) return;
+                    boolean saved = RemoteStoreChunk.save(
+                            ctx, tv, secretGen);
+                    if (!saved) {
+                        NexLog.note("remote",
+                                "candidate promotion save failed; "
+                                        + "old record kept");
+                    }
+                    if (saved && !shutdown
+                            && !old.host.equals(tv.host)) {
+                        RemoteStoreChunk.remove(ctx, old.host);
+                    }
+                    main.post(new Runnable() {
+                        @Override public void run() {
+                            Listener l = listener;
+                            if (l != null && !shutdown) {
+                                l.onTvAddressChanged(tv);
+                            }
+                        }
+                    });
+                }
+            };
+            try {
+                storeBg.execute(work);
+            } catch (RejectedExecutionException e) {
+                // Queue full/shutdown: live session keeps
+                // working; rediscovery re-promotes next time.
+                NexLog.note("remote",
+                        "candidate promotion deferred: store busy");
             }
-            Listener l = listener;
-            if (l != null) l.onTvAddressChanged(tv);
         }
 
         @Override public void disconnect() {
             wantConnected = false;
             main.removeCallbacks(retry);
+            main.removeCallbacks(restartDiscovery);
+            cancelReadyDeadline();
             connectGen++;
             attemptInFlight = false;
-            pendingCandidate = null;
+            pendingCandidates.clear();
+            clearIntents();
             ready = false;
+            // Stale-state cleanup (7.5.3): strikes/failures
+            // and the current TV do not survive disconnect;
+            // the next connect re-supplies its TV and starts
+            // from a clean gate.
+            rejections.reset();
+            consecutiveFailures = 0;
             closeSession();
+            currentTv = null;
             syncDiscovery();
             notifyState(STATE_DISCONNECTED, null);
         }
@@ -753,38 +1863,143 @@ final class RemoteUiChunk {
             return ready && s != null && s.isOpen() && !s.isStale();
         }
 
-        @Override public boolean sendKey(int keyCode, int direction) {
+        @Override public boolean isShutdown() { return shutdown; }
+
+        @Override public boolean isConnectingOrConnected() {
+            return !shutdown && (attemptInFlight || isConnected());
+        }
+
+        /** Live = ready on an open, non-stale session: the
+         *  only state where input is written immediately.
+         *  Pre-ready input is never written pre-start (a
+         *  standby TV may silently ignore it); disconnected /
+         *  connecting / pre-ready / stale input queues for
+         *  replay on ready instead. */
+        private boolean sessionLive(RemoteSessionChunk s) {
+            return ready && s != null && s.isOpen() && !s.isStale();
+        }
+
+        /** A ready session that died or went stale under us:
+         *  drop it so wake/reconnect starts clean. A pre-ready
+         *  session is never touched here — the attempt, ready
+         *  deadline and retry loop own it, and closing it from
+         *  a press would sabotage a connect already in flight
+         *  (its socket is not even assigned yet). */
+        private void dropStaleReadySession() {
             RemoteSessionChunk s = session;
-            if (s != null && s.isOpen() && !s.isStale()) {
-                return s.sendKey(keyCode, direction);
-            }
-            if (s != null && s.isStale()) {
-                // Half-open: TV vanished into standby without
-                // closing. Drop the dead session so the press
-                // below reconnects/wakes instead of queueing
-                // into the void.
+            if (ready && s != null
+                    && (!s.isOpen() || s.isStale())) {
                 closeSession();
                 ready = false;
             }
-            if (!shutdown && wantConnected && currentTv != null) {
-                if (keyCode == KEY_POWER
-                        && RemoteWakeChunk.parseMac(currentTv.mac) != null) {
-                    // Power while down + saved MAC: Wake-on-LAN,
-                    // then the reconnect loop picks the TV up.
-                    wake(currentTv);
-                    return true;
-                }
-                // Press while down: kick a reconnect, drop the press.
-                main.removeCallbacks(retry);
-                main.post(new Runnable() {
-                    @Override public void run() {
-                        if (wantConnected && !ready && !attemptInFlight) {
-                            attempt(currentTv, false);
-                        }
-                    }
-                });
+        }
+
+        /** Wake + reconnect for a queued press: wake() runs
+         *  the Cast/WoL/burst stimulus and attempts at once
+         *  when no attempt is in flight; kickReconnect covers
+         *  the wake-already-in-flight early return, so a
+         *  press always also reconnects. A full queue still
+         *  wakes — the user is standing there pressing. */
+        private void wakeAndReconnect(RemoteStoreChunk.Tv tv) {
+            wake(tv);
+            kickReconnect();
+        }
+
+        @Override public void wakeHint() {
+            if (shutdown || !wantConnected || ready) return;
+            RemoteStoreChunk.Tv tv = currentTv;
+            if (tv != null) wakeAndReconnect(tv);
+        }
+
+        private boolean queueKeyAndWake(int keyCode) {
+            RemoteStoreChunk.Tv tv = currentTv;
+            if (tv == null) return false;
+            boolean accepted = inputQueue.offerKey(keyCode,
+                    System.currentTimeMillis(),
+                    keyCode == KEY_POWER
+                            ? POWER_INTENT_TTL_MS
+                            : INTENT_TTL_MS);
+            syncIntentMirrors();
+            wakeAndReconnect(tv);
+            return accepted;
+        }
+
+        private boolean queueTextAndWake(String cappedText) {
+            RemoteStoreChunk.Tv tv = currentTv;
+            if (tv == null) return false;
+            boolean accepted = inputQueue.offerText(cappedText,
+                    System.currentTimeMillis(), INTENT_TTL_MS);
+            syncIntentMirrors();
+            wakeAndReconnect(tv);
+            return accepted;
+        }
+
+        private boolean queueLaunchAndWake(String pkg) {
+            RemoteStoreChunk.Tv tv = currentTv;
+            if (tv == null) return false;
+            boolean accepted = inputQueue.offerLaunch(pkg,
+                    System.currentTimeMillis(), INTENT_TTL_MS);
+            syncIntentMirrors();
+            wakeAndReconnect(tv);
+            return accepted;
+        }
+
+        @Override public boolean sendKey(int keyCode, int direction) {
+            if (shutdown || !wantConnected) return false;
+            // Invalid input never queues: replay must not be
+            // able to throw inside onReady.
+            if (keyCode <= 0
+                    || (direction != DIR_SHORT
+                            && direction != DIR_START_LONG
+                            && direction != DIR_END_LONG)) {
+                return false;
             }
-            return false;
+            RemoteSessionChunk s = session;
+            if (direction == DIR_END_LONG) {
+                // Release: sent live when there is a live
+                // session to release on, otherwise a no-op
+                // success — never queued (a queued short press
+                // has nothing held to release) and never a
+                // wake stimulus of its own.
+                if (sessionLive(s)) {
+                    s.sendKey(keyCode, direction);
+                } else {
+                    dropStaleReadySession();
+                }
+                return true;
+            }
+            if (sessionLive(s)) {
+                if (s.sendKey(keyCode, direction)) return true;
+                if (sessionLive(s)) {
+                    // Still live but the frame was refused
+                    // (writer backpressure): honest false, the
+                    // watchdog/retry machinery owns the wedge.
+                    return false;
+                }
+                // Died under the press: the frame was definitely
+                // not written, so queue it below instead of
+                // losing it.
+            }
+            dropStaleReadySession();
+            // Any key while down — swipe/dpad directions,
+            // Back/Home/Apps, volume, mute, Enter, DEL, Power —
+            // queues and wakes. START_LONG queues as SHORT: a
+            // hold cannot be replayed as a hold on ready, but
+            // the press itself must still land.
+            return queueKeyAndWake(keyCode);
+        }
+
+        private void kickReconnect() {
+            main.removeCallbacks(retry);
+            main.post(new Runnable() {
+                @Override public void run() {
+                    if (!shutdown && wantConnected && !ready
+                            && !attemptInFlight
+                            && currentTv != null) {
+                        attempt(currentTv, false);
+                    }
+                }
+            });
         }
 
         /** Magic packet off-thread; honest "Waking…" only once
@@ -792,63 +2007,108 @@ final class RemoteUiChunk {
         private void wake(final RemoteStoreChunk.Tv tv) {
             if (wakeInFlight) return;
             wakeInFlight = true;
+            // Never Cast-CONNECT-wake while a Cast session
+            // is selecting/selected/active (7.5.2): the
+            // stimulus is a second CASTV2 connection to the
+            // same receiver and must not disturb the live
+            // session. Any-session gate (host identity is
+            // not exposed here, and the safe side is
+            // skipping one stimulus). Burst/WoL/reconnect
+            // below are unchanged, and with no Cast session
+            // the CONNECT stimulus still fires for seamless
+            // long-sleep wake. Every wake path (queued
+            // input, wakeHint/grace resume) funnels through
+            // this method, so the gate covers them all.
+            final boolean castActive =
+                    CastHostState.get().hasSession();
             main.removeCallbacks(retry);
-            if (!attemptInFlight) attempt(tv, false);
             final long secretGen = RemoteIdentityChunk.generation();
-            boolean queued = executeBg(new Runnable() {
+            // Own short-lived thread (A9/A11): the magic
+            // packet must not queue behind a connect attempt
+            // or pairing on the single bg executor — the TV
+            // may need the packet before it can answer at
+            // all. wakeInFlight bounds this to one at a time.
+            Thread t = new Thread(new Runnable() {
                 @Override public void run() {
                     // No wake packet after toggle-off/wipe.
-                    final boolean sent = !shutdown
-                            && secretGen
-                                    == RemoteIdentityChunk.generation()
-                            && RemoteWakeChunk.send(tv.mac, tv.host);
+                    boolean sent = false;
+                    if (!shutdown && secretGen
+                            == RemoteIdentityChunk.generation()) {
+                        // Cast CONNECT stimulus only when no
+                        // Cast session appeared meanwhile
+                        // (rechecked in-thread), then burst
+                        // (instant, MAC-free), then the magic
+                        // packet if a MAC is saved; any of
+                        // them counts as waking.
+                        if (!castActive
+                                && !CastHostState.get()
+                                        .hasSession()) {
+                            sent = RemoteWakeChunk
+                                    .castConnectWake(tv.host);
+                        }
+                        sent |= RemoteWakeChunk.wakeBurst(
+                                tv.host, ctx);
+                        if (RemoteWakeChunk.parseMac(tv.mac)
+                                != null) {
+                            sent |= RemoteWakeChunk.send(
+                                    tv.mac, tv.host, ctx);
+                        }
+                    }
+                    final boolean sentFinal = sent;
                     main.post(new Runnable() {
                         @Override public void run() {
                             wakeInFlight = false;
                             if (shutdown || !wantConnected || ready) return;
-                            notifyState(sent ? STATE_CONNECTING
+                            notifyState(sentFinal ? STATE_CONNECTING
                                             : STATE_DISCONNECTED,
-                                    ctx.getString(sent
+                                    ctx.getString(sentFinal
                                             ? R.string.remote_waking
                                             : R.string.remote_wake_failed));
                             scheduleRetry();
                         }
                     });
                 }
-            });
-            if (!queued) wakeInFlight = false;
+            }, "nexplayer-tv-remote-wake");
+            t.setDaemon(true);
+            t.start();
+            if (!attemptInFlight) attempt(tv, false);
         }
 
         @Override public boolean sendText(String text) {
+            if (shutdown || !wantConnected) return false;
+            String capped = RemotePbChunk.capText(text);
+            if (capped.isEmpty()) return false;
             RemoteSessionChunk s = session;
-            return s != null && s.isOpen() && !s.isStale()
-                    && s.sendText(RemotePbChunk.capText(text));
+            if (sessionLive(s)) {
+                if (s.sendText(capped)) return true;
+                if (sessionLive(s)) return false; // backpressure
+            }
+            dropStaleReadySession();
+            // Typed while down: queue the capped text exactly
+            // as pressed (order vs queued DELs preserved) and
+            // wake/reconnect for replay on ready.
+            return queueTextAndWake(capped);
         }
 
         @Override public boolean launchApp(String pkg) {
             // Package gate first (VAPT L8): an invalid id never
             // becomes a launch link, connected or not.
             if (!RemoteAppsChunk.isValidPackage(pkg)) return false;
+            if (shutdown || !wantConnected || currentTv == null) {
+                return false;
+            }
             RemoteSessionChunk s = session;
-            if (s != null && s.isOpen() && !s.isStale()) {
-                return s.launchApp(RemoteAppsChunk.launchLink(pkg));
+            if (sessionLive(s)) {
+                if (s.launchApp(RemoteAppsChunk.launchLink(pkg))) {
+                    return true;
+                }
+                if (sessionLive(s)) return false; // backpressure
             }
-            // Same honesty as a key press while down: kick a
-            // reconnect, drop the launch, report false so the
-            // status line can say not connected. No ack ever
-            // comes back over Remote v2 for a launch, so the
-            // panel auto-returns without waiting.
-            if (!shutdown && wantConnected && currentTv != null) {
-                main.removeCallbacks(retry);
-                main.post(new Runnable() {
-                    @Override public void run() {
-                        if (wantConnected && !ready && !attemptInFlight) {
-                            attempt(currentTv, false);
-                        }
-                    }
-                });
-            }
-            return false;
+            dropStaleReadySession();
+            // Launch while down / pre-ready / stale: queue in
+            // press order for ready instead of writing it
+            // pre-start or dropping it, and wake/reconnect.
+            return queueLaunchAndWake(pkg);
         }
 
         @Override public void releaseAllKeys() {
@@ -867,11 +2127,13 @@ final class RemoteUiChunk {
             // controller, even if the page stays in the stack.
             foundByHost.clear();
             candidateTriedAt.clear();
-            pendingCandidate = null;
+            pendingCandidates.clear();
             currentTv = null;
             pairingHost = null;
             listener = null;
             bg.shutdownNow();
+            storeBg.shutdownNow();
+            pairBg.shutdownNow();
         }
 
         private void closeSession() {
@@ -882,11 +2144,29 @@ final class RemoteUiChunk {
 
         private void scheduleRetry() {
             if (shutdown || !wantConnected || ready) return;
-            main.removeCallbacks(retry);
             // A rediscovered candidate goes sooner than the
             // saved-host retry: the TV is demonstrably awake.
-            main.postDelayed(retry, pendingCandidate != null
+            // Any queued press retries sooner: the user is
+            // standing there waiting for the TV to wake —
+            // unless the TV is rejecting our identity, when
+            // the 500ms floor returns to RETRY_MS so queued
+            // input cannot hammer a refusing TV (7.5.3).
+            long now = System.currentTimeMillis();
+            inputQueue.pruneExpired(now);
+            syncIntentMirrors();
+            boolean inputQueued = inputQueue.size() > 0;
+            scheduleRetryDelayed(!pendingCandidates.isEmpty()
+                    || (inputQueued
+                            && rejections.strikes() == 0)
                     ? 500L : RETRY_MS);
+        }
+
+        private void scheduleRetryDelayed(long delayMs) {
+            if (shutdown || !wantConnected || ready) return;
+            main.removeCallbacks(retry);
+            main.postDelayed(retry,
+                    Math.max(500L, Math.min(delayMs,
+                            RETRY_MS)));
         }
 
         private void notifyState(final int state, final String message) {

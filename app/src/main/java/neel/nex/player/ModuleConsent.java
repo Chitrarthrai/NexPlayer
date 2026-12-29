@@ -24,12 +24,21 @@ final class ModuleConsent {
 
     static String body(NxPackage.Parsed p, NxPackage.Parsed old,
             boolean official) {
+        return body(p, old, official, false);
+    }
+
+    static String body(NxPackage.Parsed p, NxPackage.Parsed old,
+            boolean official, boolean corruptRepair) {
         NxPackage.Manifest m = p.manifest;
         StringBuilder sb = new StringBuilder();
         sb.append(clean(m.name, 64)).append(" v").append(clean(m.version, 32))
                 .append(" (code ").append(m.versionCode).append(")");
         sb.append("\nAuthor: ").append(clean(m.author, 64));
         sb.append("\nModule id: ").append(m.id);
+        if (corruptRepair && old == null)
+            sb.append("\nThe installed copy is unreadable (corrupt). "
+                    + "Installing this file repairs it; the module's "
+                    + "saved data is kept.");
         if (old != null) {
             sb.append("\nReplaces installed v")
                     .append(clean(old.manifest.version, 32))

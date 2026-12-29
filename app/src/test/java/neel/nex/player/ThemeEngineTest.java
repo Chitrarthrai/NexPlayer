@@ -245,4 +245,16 @@ public class ThemeEngineTest {
         assertEquals(null, ThemeUserAssets.normalize(
                 new java.util.HashMap<>()).error);
     }
+
+    /** D6: a truncated spec (no owner / all-zero palette) is
+     *  unusable and heals away instead of rendering invisible. */
+    @org.junit.Test public void corruptSpecIsUnusable() {
+        java.util.Properties p = new java.util.Properties();
+        org.junit.Assert.assertFalse(ThemeEngine.specUsable(p));
+        p.setProperty("moduleId", "neel.nex.theme");
+        p.setProperty("themeId", "user-theme");
+        org.junit.Assert.assertFalse(ThemeEngine.specUsable(p));
+        p.setProperty("background", String.valueOf(0xFF16181D));
+        org.junit.Assert.assertTrue(ThemeEngine.specUsable(p));
+    }
 }

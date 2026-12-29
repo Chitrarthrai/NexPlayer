@@ -195,6 +195,19 @@ final class RemotePairingChunk implements Closeable {
             if (chain == null || chain.length == 0) {
                 throw new IOException("The TV sent no certificate");
             }
+            // A31: never blind-cast — an EC TV cert is a
+            // distinct, unfixable-by-retry failure.
+            if (!(chain[0].getPublicKey() instanceof RSAPublicKey)) {
+                throw new IOException(
+                        "The TV's certificate is not RSA",
+                        new RemoteIdentityChunk.NonRsaCertException(
+                                "non-RSA TV certificate"));
+            }
+            if (!(identity.cert().getPublicKey()
+                    instanceof RSAPublicKey)) {
+                throw new IOException(
+                        "The phone identity is not RSA");
+            }
             RSAPublicKey server = (RSAPublicKey) chain[0].getPublicKey();
             RSAPublicKey client = (RSAPublicKey) identity.cert().getPublicKey();
             byte[] digest = secretDigest(client, server, normalized);
@@ -243,6 +256,37 @@ final class RemotePairingChunk implements Closeable {
             handle.disarmDeadline();
             close();
             throw new IOException("Pairing failed: " + e.getMessage(), e);
+        }
+    }
+
+    /** The exact identity this pairing presented to the TV.
+     *  The post-pair probe must reuse THIS object, never a
+     *  fresh loadOrCreate (7.5.3 probe-identity guard). */
+    RemoteIdentityChunk identity() { return identity; }
+
+    /** Synchronous close for the pairing background thread
+     *  only (7.5.3): after finish() ack, the TLS close_notify
+     *  must actually leave before the probe session opens —
+     *  the async close could still be queued on the shared
+     *  deadline thread while the TV is deciding whether the
+     *  pairing committed. Never call on the main thread
+     *  (close_notify write = NetworkOnMainThreadException).
+     *  Idempotent with close(). */
+    void closeSync() {
+        if (!closeStarted.compareAndSet(false, true)) return;
+        closed = true;
+        SSLSocket s = socket;
+        socket = null;
+        in = null;
+        out = null;
+        if (s != null) {
+            try { s.setSoTimeout(2_000); } catch (Exception ignored) {}
+        }
+        // Synchronous handle cancel closes the socket
+        // synchronously on this (background) thread.
+        handle.cancel();
+        if (s != null) {
+            try { s.close(); } catch (Exception ignored) {}
         }
     }
 

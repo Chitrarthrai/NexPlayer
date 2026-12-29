@@ -219,7 +219,15 @@ public final class DlnaModule implements NexModuleNetworkSource {
     @Override public String itemMenuLabel() { return null; }
     @Override public void onItemMenu(Activity a, File root, boolean isDirectory,
                                      String displayName, Runnable onDone) {}
-    @Override public String removalPrompt(Activity a) { return null; }
+    @Override public String removalPrompt(Activity a) {
+        // D12 disclosure: remembered servers are kept (they
+        // reappear on reinstall) until Forgotten per server.
+        // Wipe-vs-keep is a design call, not silently changed.
+        return "Remembered DLNA servers are kept and will "
+                + "show again if you reinstall this module. "
+                + "Use Forget on a server first if you do not "
+                + "want it kept.";
+    }
     @Override public int[] onRemove(Activity a, ModuleHost.Progress p, String[] errorOut) {
         stopSearch();
         return new int[]{0, 0};

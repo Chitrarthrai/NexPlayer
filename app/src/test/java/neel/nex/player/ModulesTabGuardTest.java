@@ -135,16 +135,20 @@ public class ModulesTabGuardTest {
         // signed icon.png alpha mask; the host only loads it and
         // tints nexAccentInk. The host ships NO per-module icons —
         // only the generic fallback for a missing/bad icon.
+        // Sole exception (7.5.2, Neel): Cast enabler tile wears
+        // his exact supplied Cast files (CastIconChunk).
         String row = read("src/main/java/neel/nex/player/ModuleRowView.java");
         assertTrue(row.contains("moduleIcon(l.icon)"));
         assertTrue(row.contains("R.drawable.ic_module_generic"));
-        assertTrue(row.contains("setColorFilter(Themes.color(ctx, R.attr.nexAccentInk))"));
+        assertTrue(row.contains("Themes.color(ctx, R.attr.nexAccentInk)"));
+        assertTrue(row.contains("isCastEnabler(l)"));
+        assertTrue(row.contains("CastIconChunk.apply"));
         assertTrue(row.contains("R.attr.nexAccentSoft"));
         // No per-module glyph mapping or host assets left.
         assertFalse(row.contains("glyphFor"));
         for (String name : new String[]{"abrepeat","cast","dlna","mediainfo",
-                "playercontrols","playertheme","skipintro","smbserver",
-                "subtitles","themes","updates","vault"}) {
+                "playercontrols","playertheme","skipintro",
+                "subtitles","updates","vault"}) {
             assertFalse(name, row.contains("ic_module_" + name));
             String rel = "src/main/res/drawable-xxxhdpi/ic_module_" + name + ".png";
             for (String c : new String[]{rel, "app/" + rel})
@@ -258,8 +262,8 @@ public class ModulesTabGuardTest {
         assertTrue(screen.contains("0xFFBD6868"));
         assertTrue(screen.contains("0xFF403A35"));
         String pack = read("../tools/pack-vault-nx.sh");
-        assertTrue(pack.contains("\"version\": \"1.0.7\""));
-        assertTrue(pack.contains("vault-1.0.7.nx"));
+        assertTrue(pack.contains("\"version\": \"1.0.8\""));
+        assertTrue(pack.contains("vault-1.0.8.nx"));
         assertTrue(pack.contains("modules-src/vault/assets/icon.png"));
         assertTrue(pack.contains("modules-src/vault/assets/banner.png"));
     }

@@ -399,7 +399,13 @@ abstract class VlcSmbBrowseChunk extends VlcSmbStateChunk {
                         + " — check the server is on and on the same Wi-Fi.";
                 return null;
             }
-            return new ArrayList<>(collected);
+            // Watchdog expiry with items is a PARTIAL listing,
+            // never a silent success: flag it truncated so the
+            // UI says so (same flag as the entry cap).
+            if (!finished) lastTruncated = true;
+            synchronized (collected) {
+                return new ArrayList<>(collected);
+            }
         } catch (Throwable t) {
             // Linkage/JNI Errors included: a failed browse is a
             // listing error on screen, not an app crash.

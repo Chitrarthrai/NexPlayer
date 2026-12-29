@@ -92,8 +92,8 @@ public class ModuleVaptGuardTest {
     }
 
     @Test public void packScriptsDefaultToV2() throws Exception {
-        for (String name : new String[]{"pack-smbserver-nx.sh",
-                "pack-themes-nx.sh"}) {
+        for (String name : new String[]{"pack-vault-nx.sh",
+                "pack-nexplayertheme-nx.sh"}) {
             String s = readTool(name);
             assertTrue(name, s.contains("\"signing\": 2"));
             assertTrue(name, s.contains("NX_SIGN_V2:-1"));

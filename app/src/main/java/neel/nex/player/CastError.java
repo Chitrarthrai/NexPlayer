@@ -26,7 +26,13 @@ final class CastError extends Exception {
         E_LOAD_TIMEOUT(10, "load",
                 "TV didn't start in 30s — try again"),
         E_PLAYBACK(11, "playback", "Playback stopped on TV"),
-        E_PERMISSION(12, "api", "Cast permission not granted");
+        E_PERMISSION(12, "api", "Cast permission not granted"),
+        // Resolve/parse watchdog (before play()): the TV
+        // was never asked to start anything yet, so this
+        // must not read as a TV failure (7.5.2).
+        E_RESOLVE_TIMEOUT(13, "resolve",
+                "Phone couldn't prepare that file for casting"
+                + " in time — try again");
 
         final int number;
         final String stage;

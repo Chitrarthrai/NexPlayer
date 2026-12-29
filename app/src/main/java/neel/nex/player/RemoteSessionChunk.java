@@ -84,6 +84,29 @@ import javax.net.ssl.SSLSocket;
  */
 final class RemoteSessionChunk implements Closeable {
     static final int PORT = 6466;
+    /** First-attempt TCP budget. A screen-off TV in Wi-Fi
+     *  network standby answers slowly: its radio wakes on
+     *  DTIM/ARP and TCP SYN retransmits land at ~1/3/7/15s,
+     *  so the old flat 4s aborted every attempt before the
+     *  TV could reply (connecting ~4s, fail, loop — device
+     *  report 29 Dec 2026) while Google's remote, which
+     *  waits longer, wakes it fine. Escalate per consecutive
+     *  failure instead: a healthy TV still connects in <1s,
+     *  a moved/dead address still fails the first attempt
+     *  fast enough for rediscovery, and a standby TV gets
+     *  the patient budget it needs by the second/third try. */
+    static final int TCP_TIMEOUT_MS = 6_000;
+    static final int TCP_TIMEOUT_RETRY_MS = 12_000;
+    static final int TCP_TIMEOUT_STANDBY_MS = 20_000;
+    static final int HANDSHAKE_TIMEOUT_MS = 20_000;
+
+    /** TCP budget for an attempt after {@code failures}
+     *  consecutive failures. Pure, guard-tested. */
+    static int tcpTimeoutForAttempt(int failures) {
+        if (failures <= 0) return TCP_TIMEOUT_MS;
+        if (failures == 1) return TCP_TIMEOUT_RETRY_MS;
+        return TCP_TIMEOUT_STANDBY_MS;
+    }
 
     // Feature bits negotiated with the TV.
     private static final int FEATURE_PING = 1, FEATURE_KEY = 2, FEATURE_IME = 4,
@@ -109,6 +132,21 @@ final class RemoteSessionChunk implements Closeable {
             KEY_HDMI_3 = 245, KEY_HDMI_4 = 246;
 
     interface Listener {
+        /** TLS is up and the reader is running, but the TV has
+         *  not sent remote_start yet. The controller arms its
+         *  ready deadline from here (wake wedge A1): a standby
+         *  TV that pings forever without starting must not
+         *  wedge the reconnect loop. Main thread. */
+        default void onTransportUp() {}
+
+        /** remote_configure seen: the TV is a live protocol
+         *  peer that negotiated features, but has not sent
+         *  remote_start yet. Only from here does a ready
+         *  deadline count as an identity/session rejection
+         *  (7.5.3); pre-configure silence is standby-shaped.
+         *  Main thread, at most once per session. */
+        default void onConfigured() {}
+
         /** TV accepted the session; keys will work now.
          *  Fires at most once per session. */
         void onReady();
@@ -140,6 +178,8 @@ final class RemoteSessionChunk implements Closeable {
     }
 
     private final RemoteIdentityChunk identity;
+    private final int tcpTimeoutMs;
+    private final int handshakeTimeoutMs;
     private final String host;
     private final byte[] pin;
     private final Listener listener;
@@ -215,6 +255,13 @@ final class RemoteSessionChunk implements Closeable {
      *  detection for a TV that vanished into standby without
      *  closing the socket. */
     private volatile long lastInboundAt;
+    /** Monotonic twin of lastInboundAt (A27): wall-clock
+     *  jumps must neither mask nor fake staleness. */
+    private volatile long lastInboundNanos;
+    /** remote_configure seen: staleness is only judged after
+     *  it (pre-configure silence is the ready deadline's
+     *  job, A1/A27). */
+    private volatile boolean configured;
     private final AtomicBoolean closedNotified = new AtomicBoolean(false);
     private final AtomicBoolean closeStarted = new AtomicBoolean(false);
     private final AtomicBoolean connectStarted = new AtomicBoolean(false);
@@ -234,6 +281,23 @@ final class RemoteSessionChunk implements Closeable {
      */
     RemoteSessionChunk(RemoteIdentityChunk identity, String host,
                        byte[] pinSha256, Listener listener) {
+        this(identity, host, pinSha256, listener, TCP_TIMEOUT_MS);
+    }
+
+    RemoteSessionChunk(RemoteIdentityChunk identity, String host,
+                       byte[] pinSha256, Listener listener,
+                       int tcpTimeoutMs) {
+        this(identity, host, pinSha256, listener, tcpTimeoutMs,
+                HANDSHAKE_TIMEOUT_MS);
+    }
+
+    /** Bounded-handshake variant for the post-pair probe
+     *  (7.5.3): the TV just paired, so it is awake — a
+     *  standby-length handshake budget would only strand
+     *  the pairing dialog. Clamped to [1s, standby cap]. */
+    RemoteSessionChunk(RemoteIdentityChunk identity, String host,
+                       byte[] pinSha256, Listener listener,
+                       int tcpTimeoutMs, int handshakeTimeoutMs) {
         RemoteIdentityChunk.requirePrivateHost(host);
         if (pinSha256 == null || pinSha256.length != 32) {
             throw new IllegalArgumentException(
@@ -242,6 +306,11 @@ final class RemoteSessionChunk implements Closeable {
         if (listener == null) throw new IllegalArgumentException("listener required");
         if (identity == null) throw new IllegalArgumentException("identity required");
         this.identity = identity;
+        this.tcpTimeoutMs = Math.max(1_000,
+                Math.min(tcpTimeoutMs, TCP_TIMEOUT_STANDBY_MS));
+        this.handshakeTimeoutMs = Math.max(1_000,
+                Math.min(handshakeTimeoutMs,
+                        HANDSHAKE_TIMEOUT_MS));
         this.host = host;
         this.pin = pinSha256.clone();
         this.listener = listener;
@@ -260,15 +329,18 @@ final class RemoteSessionChunk implements Closeable {
             throw new IllegalStateException("already connected");
         }
         if (closed) throw new IllegalStateException("session closed");
-        // Short connect/handshake bound (a TV off the network
-        // must fail fast so the 3s reconnect loop stays a 3s
-        // loop, not 20s+3s), then 20s read silence = dead
-        // (the TV pings every ~5s).
+        // Split connect bound (A3, revised 29 Dec): TCP
+        // escalates per consecutive failure (see
+        // tcpTimeoutForAttempt — flat 4s starved a standby
+        // TV's SYN retransmits), and the TLS handshake gets
+        // its own patient budget. Then 20s
+        // read silence = dead (the TV pings every ~5s).
         if (closed) throw new IOException("session closed");
-        SSLSocket s = identity.connectPinned(host, PORT, pin, 4_000,
-                connectHandle);
+        SSLSocket s = identity.connectPinned(host, PORT, pin,
+                tcpTimeoutMs, handshakeTimeoutMs, connectHandle);
         s.setSoTimeout(20_000);
         lastInboundAt = System.currentTimeMillis();
+        lastInboundNanos = System.nanoTime();
         socket = s;
         if (closed) {
             // close() ran while connecting and saw no socket yet.
@@ -282,6 +354,9 @@ final class RemoteSessionChunk implements Closeable {
         }, "nexplayer-tv-remote");
         t.setDaemon(true);
         t.start();
+        postMain(new Runnable() {
+            @Override public void run() { listener.onTransportUp(); }
+        });
         // Write watchdog (VAPT M2): a TV that stops reading
         // wedges the writer mid-frame; 10s of that is a dead
         // session, not a queue to keep feeding. fail() closes
@@ -314,9 +389,24 @@ final class RemoteSessionChunk implements Closeable {
      * power, wakes) instead of pressing into the void.
      */
     boolean isStale() {
-        return isOpen() && (active & FEATURE_PING) != 0
-                && lastInboundAt > 0L
-                && System.currentTimeMillis() - lastInboundAt > 15_000L;
+        return isOpen() && configured
+                && (active & FEATURE_PING) != 0
+                && lastInboundNanos > 0L
+                && System.nanoTime() - lastInboundNanos
+                        > 15_000_000_000L;
+    }
+
+    /** Fields that prove a live protocol peer (A27). Empty
+     *  or unknown-only frames must not refresh liveness.
+     *  Pure, guard-tested. */
+    static boolean isKnownField(int number) {
+        switch (number) {
+            case 1: case 2: case 8: case 20: case 21:
+            case 22: case 40: case 50:
+                return true;
+            default:
+                return false;
+        }
     }
 
     /** Short key press. @return false if not connected. */
@@ -509,6 +599,37 @@ final class RemoteSessionChunk implements Closeable {
         writer.shutdown();
     }
 
+    /** Synchronous close for a background thread only
+     *  (7.5.3 post-pair probe): close_notify leaves now, so
+     *  the TV frees the session slot before the real pad
+     *  connect. Never call on the main thread. Does NOT
+     *  fire onClosed (user-initiated, like close()).
+     *  Idempotent with close(). */
+    void closeSync() {
+        if (!closeStarted.compareAndSet(false, true)) return;
+        closed = true;
+        stopWatchdog();
+        SSLSocket s = socket;
+        if (s != null) {
+            try { s.setSoTimeout(2_000); } catch (Exception ignored) {}
+        }
+        connectHandle.cancel();
+        if (s != null) {
+            try { s.close(); } catch (Exception ignored) {}
+        }
+        writer.shutdownNow();
+        synchronized (sendLock) {
+            heldKeys.clear();
+            pendingArrows.clear();
+            delSlot = null;
+            lastQueued = null;
+            pongQueued = configureQueued = activeQueued = false;
+        }
+        synchronized (pendingMain) {
+            pendingMain.clear();
+        }
+    }
+
     // ---- message builders (pure, JVM-tested) ---------------------
 
     static byte[] keyMessage(int keyCode, int direction) {
@@ -520,7 +641,12 @@ final class RemoteSessionChunk implements Closeable {
 
     static byte[] textMessage(String text, int imeCounter, int fieldCounter) {
         text = RemotePbChunk.capText(text);
-        int last = Math.max(0, text.length() - 1);
+        // Cursor AFTER the inserted text (A14): selection
+        // indices are UTF-16 code units (Android EditText
+        // semantics), so the end position is text.length(),
+        // not length()-1 which left the cursor inside the
+        // last character / surrogate pair.
+        int last = text.length();
         RemotePbChunk.Writer field = new RemotePbChunk.Writer()
                 .varint(1, last).varint(2, last).string(3, text);
         RemotePbChunk.Writer edit = new RemotePbChunk.Writer()
@@ -754,67 +880,166 @@ final class RemoteSessionChunk implements Closeable {
         }
     }
 
+    /** remote_configure reply: negotiated active bits + the
+     *  device-info shape the protocol expects. Pure. */
+    static byte[] configureMessage(int active) {
+        RemotePbChunk.Writer info = new RemotePbChunk.Writer()
+                .varint(3, 1).string(4, "1")
+                .string(5, "atvremote").string(6, "1.0.0");
+        return new RemotePbChunk.Writer().message(1,
+                new RemotePbChunk.Writer().varint(1, active)
+                        .message(2, info)).toBytes();
+    }
+
+    /** remote_set_active: the active feature bits. Same field
+     *  and value whether the TV asked (field 2) or we send it
+     *  proactively right after configure. Pure. */
+    static byte[] setActiveMessage(int active) {
+        return new RemotePbChunk.Writer().message(2,
+                new RemotePbChunk.Writer().varint(1, active))
+                .toBytes();
+    }
+
     private void handle(List<RemotePbChunk.Field> msg) {
-        lastInboundAt = System.currentTimeMillis();
+        // Liveness only from known fields (A27): an empty or
+        // unknown-only frame stream must not defeat stale
+        // detection. Monotonic clock: wall jumps don't count.
+        for (RemotePbChunk.Field field : msg) {
+            if (isKnownField(field.number)) {
+                lastInboundAt = System.currentTimeMillis();
+                lastInboundNanos = System.nanoTime();
+                break;
+            }
+        }
+        // Independent ifs, never else-if (A2): one RemoteMessage
+        // frame may legally bundle several fields (e.g.
+        // configure+start, ping+start), and dropping every
+        // field after the first can lose remote_start itself —
+        // the wake wedge. Replies coalesce per kind, ready
+        // fires once, so handling all fields cannot flood.
+        // Each field is isolated (A27): a malformed nested
+        // sub-message drops that field, not the session.
         RemotePbChunk.Field f;
-        if ((f = RemotePbChunk.find(msg, 1)) != null) {            // remote_configure
-            RemotePbChunk.Field features = RemotePbChunk.find(f.sub(), 1);
-            active = (features == null ? FEATURE_PING | FEATURE_KEY
-                    : (int) features.num) & WANTED;
-            // Device-info values are the protocol's expected shape
-            // (package name field included), as device-proved.
-            RemotePbChunk.Writer info = new RemotePbChunk.Writer()
-                    .varint(3, 1).string(4, "1")
-                    .string(5, "atvremote").string(6, "1.0.0");
-            send(new RemotePbChunk.Writer().message(1,
-                    new RemotePbChunk.Writer().varint(1, active).message(2, info)),
-                    COALESCE_CONFIGURE);
-        } else if (RemotePbChunk.find(msg, 2) != null) {           // remote_set_active
-            send(new RemotePbChunk.Writer().message(2,
-                    new RemotePbChunk.Writer().varint(1, active)),
-                    COALESCE_ACTIVE);
-        } else if ((f = RemotePbChunk.find(msg, 8)) != null) {     // ping -> pong
-            RemotePbChunk.Field v = RemotePbChunk.find(f.sub(), 1);
-            send(new RemotePbChunk.Writer().message(9,
-                    new RemotePbChunk.Writer().varint(1, v == null ? 0 : v.num)),
-                    COALESCE_PONG);
-        } else if ((f = RemotePbChunk.find(msg, 40)) != null) {    // remote_start
-            RemotePbChunk.Field started = RemotePbChunk.find(f.sub(), 1);
-            final boolean on = started != null && started.num != 0;
+        if ((f = RemotePbChunk.find(msg, 1)) != null) {
+            try { onConfigure(f); } catch (RuntimeException e) {
+                logMalformed(1, e);
+            }
+        }
+        if (RemotePbChunk.find(msg, 2) != null) {
+            try {
+                synchronized (sendLock) {
+                    sendLocked(setActiveMessage(active), null,
+                            false, COALESCE_ACTIVE);
+                }
+            } catch (RuntimeException e) { logMalformed(2, e); }
+        }
+        if ((f = RemotePbChunk.find(msg, 8)) != null) {
+            try {
+                RemotePbChunk.Field v =
+                        RemotePbChunk.find(f.sub(), 1);
+                send(new RemotePbChunk.Writer().message(9,
+                        new RemotePbChunk.Writer().varint(1,
+                                v == null ? 0 : v.num)),
+                        COALESCE_PONG);
+            } catch (RuntimeException e) { logMalformed(8, e); }
+        }
+        if ((f = RemotePbChunk.find(msg, 40)) != null) {
+            try {
+                RemotePbChunk.Field started =
+                        RemotePbChunk.find(f.sub(), 1);
+                final boolean on =
+                        started != null && started.num != 0;
+                postMain(new Runnable() {
+                    @Override public void run() {
+                        listener.onPower(on);
+                        if (readyNotified.compareAndSet(
+                                false, true)) {
+                            listener.onReady();
+                        }
+                    }
+                });
+            } catch (RuntimeException e) { logMalformed(40, e); }
+        }
+        if ((f = RemotePbChunk.find(msg, 50)) != null) {
+            try { onVolumeFrame(f); }
+            catch (RuntimeException e) { logMalformed(50, e); }
+        }
+        if ((f = RemotePbChunk.find(msg, 22)) != null) {
+            try {
+                postMainCoalesced("keyboard", new Runnable() {
+                    @Override public void run() {
+                        listener.onKeyboard();
+                    }
+                });
+                reportText(f.sub());
+            } catch (RuntimeException e) { logMalformed(22, e); }
+        }
+        if ((f = RemotePbChunk.find(msg, 20)) != null) {
+            try { reportText(f.sub()); }
+            catch (RuntimeException e) { logMalformed(20, e); }
+        }
+        if ((f = RemotePbChunk.find(msg, 21)) != null) {
+            try {
+                List<RemotePbChunk.Field> v = f.sub();
+                RemotePbChunk.Field a = RemotePbChunk.find(v, 1);
+                RemotePbChunk.Field b = RemotePbChunk.find(v, 2);
+                if (a != null) imeCounter = (int) a.num;
+                if (b != null) fieldCounter = (int) b.num;
+            } catch (RuntimeException e) { logMalformed(21, e); }
+        }
+    }
+
+    private static void logMalformed(int field, RuntimeException e) {
+        NexLog.note("remote", "malformed field " + field
+                + " dropped: " + e.getClass().getSimpleName());
+    }
+
+    private void onConfigure(RemotePbChunk.Field f) {
+        RemotePbChunk.Field features =
+                RemotePbChunk.find(f.sub(), 1);
+        active = (features == null ? FEATURE_PING | FEATURE_KEY
+                : (int) features.num) & WANTED;
+        boolean firstConfigure = !configured;
+        configured = true;
+        if (firstConfigure) {
+            // Posted before any bundled remote_start's
+            // onReady post (handle() order), so the
+            // controller sees configure -> ready in order.
             postMain(new Runnable() {
                 @Override public void run() {
-                    listener.onPower(on);
-                    if (readyNotified.compareAndSet(false, true)) {
-                        listener.onReady();
-                    }
+                    listener.onConfigured();
                 }
             });
-        } else if ((f = RemotePbChunk.find(msg, 50)) != null) {    // volume
-            List<RemotePbChunk.Field> v = f.sub();
-            RemotePbChunk.Field max = RemotePbChunk.find(v, 6);
-            RemotePbChunk.Field level = RemotePbChunk.find(v, 7);
-            RemotePbChunk.Field muted = RemotePbChunk.find(v, 8);
-            final int mx = clampVolume(max == null ? 0 : max.num, 10_000);
-            final int lvl = clampVolume(level == null ? 0 : level.num,
-                    mx > 0 ? mx : 10_000);
-            final boolean mut = muted != null && muted.num != 0;
-            postMainCoalesced("volume", new Runnable() {
-                @Override public void run() { listener.onVolume(lvl, mx, mut); }
-            });
-        } else if ((f = RemotePbChunk.find(msg, 22)) != null) {    // keyboard wanted
-            postMainCoalesced("keyboard", new Runnable() {
-                @Override public void run() { listener.onKeyboard(); }
-            });
-            reportText(f.sub());
-        } else if ((f = RemotePbChunk.find(msg, 20)) != null) {    // field changed
-            reportText(f.sub());
-        } else if ((f = RemotePbChunk.find(msg, 21)) != null) {    // IME counters
-            List<RemotePbChunk.Field> v = f.sub();
-            RemotePbChunk.Field a = RemotePbChunk.find(v, 1);
-            RemotePbChunk.Field b = RemotePbChunk.find(v, 2);
-            if (a != null) imeCounter = (int) a.num;
-            if (b != null) fieldCounter = (int) b.num;
         }
+        synchronized (sendLock) {
+            sendLocked(configureMessage(active), null, false,
+                    COALESCE_CONFIGURE);
+        }
+        // Proactive set_active: some standby TVs wait for the
+        // client's active bits before sending remote_start.
+        // Identical to the field-2 reply, coalesced to one
+        // queued copy.
+        synchronized (sendLock) {
+            sendLocked(setActiveMessage(active), null, false,
+                    COALESCE_ACTIVE);
+        }
+    }
+
+    private void onVolumeFrame(RemotePbChunk.Field f) {
+        List<RemotePbChunk.Field> v = f.sub();
+        RemotePbChunk.Field max = RemotePbChunk.find(v, 6);
+        RemotePbChunk.Field level = RemotePbChunk.find(v, 7);
+        RemotePbChunk.Field muted = RemotePbChunk.find(v, 8);
+        final int mx = clampVolume(max == null ? 0 : max.num,
+                10_000);
+        final int lvl = clampVolume(level == null ? 0 : level.num,
+                mx > 0 ? mx : 10_000);
+        final boolean mut = muted != null && muted.num != 0;
+        postMainCoalesced("volume", new Runnable() {
+            @Override public void run() {
+                listener.onVolume(lvl, mx, mut);
+            }
+        });
     }
 
     private static int clampVolume(long value, int cap) {

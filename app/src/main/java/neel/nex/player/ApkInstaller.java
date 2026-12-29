@@ -140,6 +140,7 @@ public class ApkInstaller  extends ApkPromptChunk {
                     .setTitle(R.string.apk_install_signin_title)
                     .setMessage(R.string.apk_install_signin_msg)
                     .setPositiveButton(android.R.string.ok, null)
+                    .setOnDismissListener(d -> releaseInstall())
                     .show();
             return;
         }
@@ -151,6 +152,7 @@ public class ApkInstaller  extends ApkPromptChunk {
                             + " — larger than the " + MediaItem.formatSize(MAX_APK_BYTES)
                             + " limit for an APK download, so it will not be downloaded.")
                     .setPositiveButton(android.R.string.ok, null)
+                    .setOnDismissListener(d -> releaseInstall())
                     .show();
             return;
         }
@@ -169,8 +171,13 @@ public class ApkInstaller  extends ApkPromptChunk {
             InputStream s = streamRef[0];
             if (s != null) { try { s.close(); } catch (Exception ignored) {} }
         });
-        progress.show();
-        new Thread(new Runnable() {
+        try {
+            progress.show();
+        } catch (RuntimeException e) {
+            releaseInstall();
+            throw e;
+        }
+        Thread downloadThread = new Thread(new Runnable() {
             @Override public void run() {
                 String error = null;
                 Uri installUri = null;
@@ -275,8 +282,12 @@ public class ApkInstaller  extends ApkPromptChunk {
                 activity.runOnUiThread(new Runnable() {
                     @Override public void run() {
                         try { progress.dismiss(); } catch (Exception ignored) {}
-                        if (activity.isFinishing()) return;
+                        if (activity.isFinishing()) {
+                            releaseInstall();
+                            return;
+                        }
                         if (fError != null) {
+                            releaseInstall();
                             Toast.makeText(activity, fError, Toast.LENGTH_SHORT).show();
                             if (fCancelled) return; // no diag dialog for a user cancel
                             // v1.5: on-screen diagnostics — the TV
@@ -296,10 +307,12 @@ public class ApkInstaller  extends ApkPromptChunk {
                         new AlertDialog.Builder(activity)
                                 .setTitle("Install this APK?")
                                 .setOnDismissListener(d -> {
-                                    if (!installChosen[0]
-                                            && fStaging != null) {
-                                        try { fStaging.delete(); }
-                                        catch (Exception ignored) {}
+                                    if (!installChosen[0]) {
+                                        if (fStaging != null) {
+                                            try { fStaging.delete(); }
+                                            catch (Exception ignored) {}
+                                        }
+                                        releaseInstall();
                                     }
                                 })
                                 .setMessage("File: " + neel.nex.player
@@ -322,19 +335,41 @@ public class ApkInstaller  extends ApkPromptChunk {
                                             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                                             && fStaging != null) {
                                         new Thread(() -> {
-                                            publishToDownloads(activity, fStaging);
-                                            activity.runOnUiThread(
-                                                    () -> launchInstaller(activity, fUri));
+                                            try {
+                                                publishToDownloads(activity, fStaging);
+                                            } catch (Throwable ignored) {
+                                            } finally {
+                                                activity.runOnUiThread(() -> {
+                                                    try {
+                                                        launchInstaller(activity, fUri);
+                                                    } finally {
+                                                        releaseInstall();
+                                                    }
+                                                });
+                                            }
                                         }, "nex-apk-publish").start();
                                     } else {
-                                        launchInstaller(activity, fUri);
+                                        try {
+                                            launchInstaller(activity, fUri);
+                                        } finally {
+                                            releaseInstall();
+                                        }
                                     }
                                 })
                                 .show();
                     }
                 });
             }
-        }).start();
+        });
+        downloadThread.setUncaughtExceptionHandler((t, e) -> {
+            // Error escaping the download (D15): never leak
+            // the single-flight or the progress dialog.
+            releaseInstall();
+            activity.runOnUiThread(() -> {
+                try { progress.dismiss(); } catch (Exception ignored) {}
+            });
+        });
+        downloadThread.start();
     }
 
     /** Staging dir. v3.4: the app's INTERNAL cache first — truly
@@ -359,30 +394,56 @@ public class ApkInstaller  extends ApkPromptChunk {
      *  (MediaStore, Android 10+ — no storage permission needed for
      *  the app's own file). Returns the content URI, or null. */
     protected static Uri publishToDownloads(Activity activity, File apkFile) {
+        Uri uri = null;
         try {
+            ContentResolver resolver = activity.getContentResolver();
+            // Dedupe our own previous row (D15): same display
+            // name + owner + Download path only, so all-files
+            // access can never delete the user's own file.
+            try {
+                resolver.delete(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
+                                + MediaStore.MediaColumns
+                                        .OWNER_PACKAGE_NAME + "=? AND "
+                                + MediaStore.MediaColumns
+                                        .RELATIVE_PATH + "=?",
+                        new String[]{apkFile.getName(),
+                                activity.getPackageName(),
+                                Environment.DIRECTORY_DOWNLOADS + "/"});
+            } catch (Exception ignored) {}
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, apkFile.getName());
             values.put(MediaStore.MediaColumns.MIME_TYPE,
                     "application/vnd.android.package-archive");
             values.put(MediaStore.MediaColumns.RELATIVE_PATH,
                     Environment.DIRECTORY_DOWNLOADS);
-            ContentResolver resolver = activity.getContentResolver();
-            Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            // Pending until fully written (D15): no partial
+            // APK is visible/installable in Downloads.
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
             if (uri == null) return null;
             OutputStream out = resolver.openOutputStream(uri);
-            if (out == null) return null;
-            // try-with-resources: out closes even when opening
-            // the input fails, and both close even if one
-            // close() throws.
+            if (out == null) {
+                throw new java.io.IOException("no output stream");
+            }
             try (OutputStream o = out;
                  FileInputStream in = new FileInputStream(apkFile)) {
                 byte[] buf = new byte[DOWNLOAD_BUFFER_SIZE];
                 int n;
                 while ((n = in.read(buf)) >= 0) o.write(buf, 0, n);
             }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            resolver.update(uri, done, null, null);
             return uri;
         } catch (Exception e) {
             NexLog.survived(TAG, "publish to Downloads failed", e);
+            if (uri != null) {
+                try {
+                    activity.getContentResolver().delete(uri, null, null);
+                } catch (Exception ignored) {}
+            }
             return null;
         }
     }

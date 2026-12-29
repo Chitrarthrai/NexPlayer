@@ -181,6 +181,28 @@ abstract class ApkDiagChunk {
     protected static String workingVariantPass = "";
     protected static String workingVariantLabel = "";
 
+    /** Single-flight install flow (D15): prompt statics
+     *  (diagnostics, working variant, pending permission)
+     *  and the staging dir are shared, so two overlapping
+     *  prompts/downloads must never interleave. Acquired at
+     *  promptInstall, released on every terminal path. */
+    protected static final java.util.concurrent.atomic.AtomicBoolean
+            INSTALL_IN_FLIGHT =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    protected static boolean acquireInstall() {
+        return INSTALL_IN_FLIGHT.compareAndSet(false, true);
+    }
+
+    protected static void releaseInstall() {
+        // Variant login never outlives the flow (D15).
+        workingVariantUri = null;
+        workingVariantUser = "";
+        workingVariantPass = "";
+        workingVariantLabel = "";
+        INSTALL_IN_FLIGHT.set(false);
+    }
+
     /** v1.5: a login plus where it came from — the diagnosis needs
      *  the source, not just the values. */
     protected static final class Creds {

@@ -208,6 +208,7 @@ final class ProfileLock {
         // Stop first: the owner's place in what was playing is still saved.
         stopPlayback();
         active = r;
+        stopRemote(a);
         goHome(a);
         return null;
     }
@@ -220,6 +221,15 @@ final class ProfileLock {
         sp(a).edit().remove(K_ACTIVE).commit();
         active = null;
         goHome(a);
+    }
+
+    /** The TV Remote keeps its session and notification keys for a
+     *  while after its page closes: not into a profile. */
+    private static void stopRemote(Context c) {
+        try {
+            RemoteUiChunk.shutdownActive();
+            RemoteGraceChunk.checkAlive(c);
+        } catch (Throwable t) { NexLog.survived("stop remote for profile", t); }
     }
 
     private static void stopPlayback() {

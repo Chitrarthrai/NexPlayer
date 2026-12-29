@@ -130,6 +130,11 @@ abstract class PrefsServersChunk extends PrefsFavoritesChunk {
 
     private void saveServerLocked(String host, String share, String user, String pass) {
         if (host == null || host.isEmpty()) return;
+        // Guest success saves NOTHING: an empty user must not
+        // delete a previously saved login for this host (a
+        // guest-readable share listing used to wipe it).
+        // Forgetting a login is forgetServer()'s job only.
+        if (user == null || user.isEmpty()) return;
         List<SavedServer> existing =
                 PrefsMigrationChunk.parseServersJson(storedServersJson());
         boolean adding = user != null && !user.isEmpty();

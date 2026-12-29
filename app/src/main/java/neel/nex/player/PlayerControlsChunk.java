@@ -130,6 +130,7 @@ abstract class PlayerControlsChunk extends PlayerTrackMatchChunk {
         if (seekPreview) {
             // Manual Play during a preview (incl. the return redraw):
             // keep playing, volume restored, overlay gone.
+            requestVideoAudioFocus();
             userPaused = false;
             backgroundPaused = false;
             returnPositionMs = -1;
@@ -143,6 +144,8 @@ abstract class PlayerControlsChunk extends PlayerTrackMatchChunk {
                 returnPositionMs = -1;
                 clearReturnFrame();
                 player.pause();
+                cancelBufferingWatchdog();
+                abandonVideoAudioFocus();
                 setPlayIcon(false);
             } else if (pendingErrorRetry) {
                 // Errored while backgrounded: this Play press is the
@@ -175,7 +178,9 @@ abstract class PlayerControlsChunk extends PlayerTrackMatchChunk {
                     try { player.setVolume(100); } catch (Exception ignored) {}
                     reassertAudioTrackIfDeselected();
                 }
+                requestVideoAudioFocus();
                 player.play();
+                armBufferingWatchdog();
                 setPlayIcon(true);
             }
         } catch (Exception e) { NexLog.survived("toggle play pause", e); }

@@ -188,9 +188,14 @@ final class ThemeDraft {
         return f.isFile() && f.length() > 0;
     }
 
+    /** Legacy drafts may hold pre-normalization images up to the
+     *  32 MiB pick cap; anything larger is not read into memory. */
+    static final long SLOT_READ_MAX = 32L * 1024 * 1024;
+
     static byte[] readSlot(Context c, String slot) {
         File f = slotFile(c, slot);
-        if (!f.isFile() || f.length() == 0) return null;
+        if (!f.isFile() || f.length() == 0
+                || f.length() > SLOT_READ_MAX) return null;
         try (FileInputStream in = new FileInputStream(f)) {
             byte[] data = new byte[(int) f.length()];
             int off = 0;
@@ -217,8 +222,10 @@ final class ThemeDraft {
             return false;
         }
         File dst = slotFile(c, slot);
-        if (dst.exists()) dst.delete();
-        return tmp.renameTo(dst);
+        // Rename OVER the old slot (D6): deleting first left a
+        // kill-window with no image at all.
+        if (!tmp.renameTo(dst)) { tmp.delete(); return false; }
+        return true;
     }
 
     static void clearSlot(Context c, String slot) {
@@ -281,20 +288,24 @@ final class ThemeDraft {
         return d;
     }
 
-    void save(Context c) {
-        writeProperties(new File(dir(c), "draft.properties"), toProperties());
+    boolean save(Context c) {
+        return writeProperties(new File(dir(c), "draft.properties"),
+                toProperties());
     }
 
     /** Explicit preset snapshot: settings + copies of slot images. */
     boolean savePreset(Context c) {
-        boolean ok = writeProperties(
-                new File(dir(c), "preset.properties"), toProperties());
+        // Slots first, properties last as the commit marker: a
+        // kill mid-save keeps the old preset whole.
+        boolean ok = true;
         for (String slot : SLOTS) {
             File src = slotFile(c, slot);
             File dst = new File(dir(c), "preset-" + slot + ".bin");
             if (src.isFile()) ok &= copy(src, dst);
             else dst.delete();
         }
+        ok &= writeProperties(
+                new File(dir(c), "preset.properties"), toProperties());
         return ok;
     }
 
@@ -308,18 +319,24 @@ final class ThemeDraft {
         String keepApplied = appliedFingerprint;
         fromProperties(p);
         appliedFingerprint = keepApplied;
+        boolean ok = true;
         for (String slot : SLOTS) {
             File src = new File(dir(c), "preset-" + slot + ".bin");
             File dst = slotFile(c, slot);
-            if (src.isFile()) copy(src, dst);
+            if (src.isFile()) ok &= copy(src, dst);
             else dst.delete();
         }
-        save(c);
-        return true;
+        ok &= save(c);
+        return ok;
     }
 
     /** Everything about the current draft that would change the
      *  applied theme, including slot image contents (CRC). */
+    /** Slot CRCs cached by length+mtime: dirty() runs on every
+     *  slider tick and must not re-read megabytes each time. */
+    private final java.util.Map<String, long[]> slotCrcCache =
+            new java.util.HashMap<>();
+
     String fingerprint(Context c) {
         StringBuilder sb = new StringBuilder();
         sb.append(background).append(',').append(surface).append(',')
@@ -332,15 +349,32 @@ final class ThemeDraft {
                 .append(',').append(refreshInvert).append(',')
                 .append(cornerRadius);
         for (String slot : SLOTS) {
-            byte[] data = readSlot(c, slot);
-            if (data == null) {
+            File f = slotFile(c, slot);
+            if (!f.isFile() || f.length() == 0) {
+                slotCrcCache.remove(slot);
                 sb.append('|').append(slot).append(":none");
+                continue;
+            }
+            long len = f.length(), mtime = f.lastModified();
+            long[] cached = slotCrcCache.get(slot);
+            long crcValue;
+            if (cached != null && cached[0] == len
+                    && cached[1] == mtime) {
+                crcValue = cached[2];
             } else {
+                byte[] data = readSlot(c, slot);
+                if (data == null) {
+                    sb.append('|').append(slot).append(":none");
+                    continue;
+                }
                 CRC32 crc = new CRC32();
                 crc.update(data);
-                sb.append('|').append(slot).append(':')
-                        .append(data.length).append(':').append(crc.getValue());
+                crcValue = crc.getValue();
+                slotCrcCache.put(slot,
+                        new long[]{len, mtime, crcValue});
             }
+            sb.append('|').append(slot).append(':')
+                    .append(len).append(':').append(crcValue);
         }
         return sb.toString();
     }
@@ -380,7 +414,7 @@ final class ThemeDraft {
 
     // ---- small helpers ----
     private static Properties readProperties(File f) {
-        if (!f.isFile()) return null;
+        if (!f.isFile() || f.length() > 64 * 1024) return null;
         Properties p = new Properties();
         try (FileInputStream in = new FileInputStream(f)) {
             p.load(in);
@@ -390,27 +424,37 @@ final class ThemeDraft {
         }
     }
 
+    /** Atomic properties write: tmp + fsync + rename over.
+     *  Autosave truncating in place meant a kill mid-save left
+     *  a corrupt draft that loaded as defaults and was then
+     *  overwritten — the user's theme draft silently reset. */
     private static boolean writeProperties(File f, Properties p) {
-        try (FileOutputStream out = new FileOutputStream(f)) {
+        File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
             p.store(out, "NexPlayer Theme module");
             out.getFD().sync();
-            return true;
         } catch (IOException e) {
+            tmp.delete();
             return false;
         }
+        if (!tmp.renameTo(f)) { tmp.delete(); return false; }
+        return true;
     }
 
     private static boolean copy(File src, File dst) {
+        File tmp = new File(dst.getParentFile(), dst.getName() + ".tmp");
         try (FileInputStream in = new FileInputStream(src);
-             FileOutputStream out = new FileOutputStream(dst)) {
+             FileOutputStream out = new FileOutputStream(tmp)) {
             byte[] buf = new byte[65536];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             out.getFD().sync();
-            return true;
         } catch (IOException e) {
+            tmp.delete();
             return false;
         }
+        if (!tmp.renameTo(dst)) { tmp.delete(); return false; }
+        return true;
     }
 
     static int parseColor(String s, int def) {

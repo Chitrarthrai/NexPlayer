@@ -1,6 +1,7 @@
 package neel.nex.player;
 
 import android.content.BroadcastReceiver;
+import android.os.Bundle;
 import android.widget.Button;
 import android.widget.TextView;
 
@@ -20,6 +21,13 @@ import java.util.List;
  *  original single file. See BrowserActivity for the assembled class. */
 abstract class BrowserStateChunk extends ThemedActivity {
     protected abstract BrowserActivity selfBrowserActivity();
+    // Cross-chunk declarations for state restore below
+    // (implemented in later chunks / BrowserActivity).
+    protected abstract void load();
+    protected abstract void loadShares(final String host);
+    protected abstract void updateCopyHereButton();
+    protected abstract void buildPickTabs();
+    protected abstract void updateBreadcrumb();
     public static final String EXTRA_MODE = "mode";
     public static final String EXTRA_URI = "uri";
     public static final String EXTRA_TITLE = "title";
@@ -189,4 +197,299 @@ abstract class BrowserStateChunk extends ThemedActivity {
      *  lives on is unplugged, go back Home instead of showing a
      *  dead folder. Registered in onResume, unregistered in onPause. */
     protected BroadcastReceiver usbReceiver;
+
+    // ---- recreation state (rotation / font-scale / process death) ----
+    // Selection, pending copy/delete, picker stack and search
+    // used to live only in memory: rotating while the destination
+    // picker was open recreated the caller with an empty
+    // SelectionManager, the picker result then found no pending
+    // copy and silently dropped it. State below is saved in
+    // onSaveInstanceState and restored in onRestoreInstanceState,
+    // which Android delivers before onActivityResult /
+    // onRequestPermissionsResult, so a pending operation resumes
+    // exactly as if no recreation happened. Credentials are
+    // NEVER put in the Bundle: SMB logins are re-resolved from
+    // the saved-login store on restore (or re-asked by the
+    // existing sign-in flow when none is saved).
+    private static final int MAX_SAVED_ITEMS = 2000;
+    private static final int MAX_SAVED_PICK_STACK = 64;
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("bs_mode", mode);
+        out.putString("bs_uri", currentUri);
+        out.putBoolean("bs_showingShares", showingShares);
+        out.putString("bs_sharesHost", sharesHost);
+        out.putString("bs_sourceModule", sourceModuleId);
+        out.putString("bs_moduleCrumb", moduleCrumb);
+        try {
+            android.widget.TextView tv = findViewById(R.id.tvTitle);
+            if (tv != null) out.putString("bs_title",
+                    tv.getText() == null ? "" : tv.getText().toString());
+        } catch (Exception ignored) {}
+        out.putBoolean("bs_pickMode", pickMode);
+        if (pickMode) {
+            out.putString("bs_pickTab", pickTab);
+            out.putBoolean("bs_pickMove", pickMove);
+            out.putBoolean("bs_pickLocalOnly", pickLocalOnly);
+            out.putString("bs_pickSummary", pickSummary);
+            out.putBoolean("bs_pickRoot", pickRoot);
+            out.putBoolean("bs_pickUsbList", pickUsbList);
+            int from = Math.max(0, pickStack.size() - MAX_SAVED_PICK_STACK);
+            int n = pickStack.size() - from;
+            int[] modes = new int[n];
+            boolean[] shares = new boolean[n];
+            boolean[] roots = new boolean[n];
+            boolean[] usbs = new boolean[n];
+            ArrayList<String> uris = new ArrayList<>();
+            ArrayList<String> hosts = new ArrayList<>();
+            ArrayList<String> titles = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                PickNav nav = pickStack.get(from + i);
+                modes[i] = nav.mode;
+                shares[i] = nav.showingShares;
+                roots[i] = nav.pickRoot;
+                usbs[i] = nav.pickUsbList;
+                uris.add(nav.uri);
+                hosts.add(nav.sharesHost);
+                titles.add(nav.title);
+            }
+            out.putIntArray("bs_pickModes", modes);
+            out.putBooleanArray("bs_pickShares", shares);
+            out.putBooleanArray("bs_pickRoots", roots);
+            out.putBooleanArray("bs_pickUsbs", usbs);
+            out.putStringArrayList("bs_pickUris", uris);
+            out.putStringArrayList("bs_pickHosts", hosts);
+            out.putStringArrayList("bs_pickTitles", titles);
+        }
+        if (searchFilter != null) {
+            out.putString("bs_searchQuery", searchFilter.searchQuery);
+            out.putInt("bs_searchFilter", searchFilter.filter);
+        }
+        if (selection != null) {
+            out.putBoolean("bs_selectionMode", selection.selectionMode);
+            ArrayList<String> sel = new ArrayList<>();
+            for (String uri : selection.selectedUris) {
+                if (sel.size() >= MAX_SAVED_ITEMS) break;
+                sel.add(uri);
+            }
+            out.putStringArrayList("bs_selected", sel);
+            // Pending operations waiting on the picker or a
+            // permission resume after recreation. One waiting on
+            // a sign-in dialog does not: the dialog is gone, and
+            // resurrecting it could fire on a later unrelated
+            // sign-in. The restored selection lets the user redo
+            // it in two taps. Oversize pendings are not saved
+            // either — a truncated copy/move/delete subset must
+            // never run silently.
+            if (!selection.pendingCopyNeedsSignIn
+                    && !selection.pendingCopyBatchNeedsSignIn) {
+                saveItems(out, "bs_pcopy", selection.pendingCopyItems);
+                saveItems(out, "bs_pcopy1", selection.pendingCopyItem == null
+                        ? null : java.util.Collections.singletonList(
+                                selection.pendingCopyItem));
+                out.putBoolean("bs_pcopyMove", selection.pendingIsMove);
+                out.putString("bs_pcopyDest", selection.pendingCopyDestUri);
+                out.putBoolean("bs_pcopyDestSmb", selection.pendingCopyDestIsSmb);
+                out.putString("bs_pcopyDestTitle", selection.pendingCopyDestTitle);
+            }
+            if (!selection.pendingDeleteNeedsSignIn) {
+                saveItems(out, "bs_pdel1", selection.pendingDeleteItem == null
+                        ? null : java.util.Collections.singletonList(
+                                selection.pendingDeleteItem));
+            }
+            if (!selection.pendingDeleteBatchNeedsSignIn) {
+                saveItems(out, "bs_pdel", selection.pendingDeleteItems);
+            }
+        }
+    }
+
+    private static void saveItems(Bundle out, String key, List<MediaItem> items) {
+        if (items == null || items.isEmpty() || items.size() > MAX_SAVED_ITEMS)
+            return;
+        ArrayList<String> names = new ArrayList<>(), uris = new ArrayList<>();
+        ArrayList<String> kinds = new ArrayList<>(), badges = new ArrayList<>();
+        ArrayList<String> srcIds = new ArrayList<>(), rowIds = new ArrayList<>();
+        ArrayList<String> subs = new ArrayList<>();
+        boolean[] dirs = new boolean[items.size()];
+        boolean[] smbs = new boolean[items.size()];
+        long[] sizes = new long[items.size()];
+        for (int i = 0; i < items.size(); i++) {
+            MediaItem it = items.get(i);
+            names.add(it.name); uris.add(it.uri);
+            kinds.add(it.kind); badges.add(it.moduleBadge);
+            srcIds.add(it.sourceModuleId); rowIds.add(it.sourceRowId);
+            subs.add(it.subLine);
+            dirs[i] = it.isDirectory; smbs[i] = it.isSmb; sizes[i] = it.size;
+        }
+        out.putStringArrayList(key + "_names", names);
+        out.putStringArrayList(key + "_uris", uris);
+        out.putStringArrayList(key + "_kinds", kinds);
+        out.putStringArrayList(key + "_badges", badges);
+        out.putStringArrayList(key + "_srcIds", srcIds);
+        out.putStringArrayList(key + "_rowIds", rowIds);
+        out.putStringArrayList(key + "_subs", subs);
+        out.putBooleanArray(key + "_dirs", dirs);
+        out.putBooleanArray(key + "_smbs", smbs);
+        out.putLongArray(key + "_sizes", sizes);
+    }
+
+    private static List<MediaItem> restoreItems(Bundle in, String key) {
+        ArrayList<String> uris = in.getStringArrayList(key + "_uris");
+        if (uris == null || uris.isEmpty()) return null;
+        ArrayList<String> names = in.getStringArrayList(key + "_names");
+        ArrayList<String> kinds = in.getStringArrayList(key + "_kinds");
+        ArrayList<String> badges = in.getStringArrayList(key + "_badges");
+        ArrayList<String> srcIds = in.getStringArrayList(key + "_srcIds");
+        ArrayList<String> rowIds = in.getStringArrayList(key + "_rowIds");
+        ArrayList<String> subs = in.getStringArrayList(key + "_subs");
+        boolean[] dirs = in.getBooleanArray(key + "_dirs");
+        boolean[] smbs = in.getBooleanArray(key + "_smbs");
+        long[] sizes = in.getLongArray(key + "_sizes");
+        List<MediaItem> out = new ArrayList<>();
+        for (int i = 0; i < uris.size(); i++) {
+            MediaItem it = new MediaItem(
+                    names != null && i < names.size() ? names.get(i) : "",
+                    uris.get(i),
+                    dirs != null && i < dirs.length && dirs[i],
+                    smbs != null && i < smbs.length && smbs[i],
+                    sizes != null && i < sizes.length ? sizes[i] : 0);
+            if (kinds != null && i < kinds.size()) it.kind = kinds.get(i);
+            if (badges != null && i < badges.size()) it.moduleBadge = badges.get(i);
+            if (srcIds != null && i < srcIds.size()) it.sourceModuleId = srcIds.get(i);
+            if (rowIds != null && i < rowIds.size()) it.sourceRowId = rowIds.get(i);
+            if (subs != null && i < subs.size()) it.subLine = subs.get(i);
+            out.add(it);
+        }
+        return out;
+    }
+
+    /** Re-resolve a saved SMB login for a host; "" when none. */
+    private String[] savedCreds(String host) {
+        if (host == null || host.isEmpty()) return new String[]{"", ""};
+        String[] saved = new Prefs(this).credsFor(host);
+        return saved == null ? new String[]{"", ""} : saved;
+    }
+
+    @Override protected void onRestoreInstanceState(Bundle in) {
+        super.onRestoreInstanceState(in);
+        if (in == null || selection == null) return;
+        // Selection + search first: the listing load started in
+        // onCreate prunes/applies against these when it lands.
+        ArrayList<String> sel = in.getStringArrayList("bs_selected");
+        if (sel != null && !sel.isEmpty()) {
+            selection.selectedUris.clear();
+            selection.selectedUris.addAll(sel);
+            selection.selectionMode = in.getBoolean("bs_selectionMode", true);
+            if (adapter != null) adapter.setSelectedUris(selection.selectedUris);
+            selection.updateSelectionBar();
+        }
+        if (searchFilter != null && in.containsKey("bs_searchQuery")) {
+            searchFilter.filter = in.getInt("bs_searchFilter", SearchFilter.FILTER_ALL);
+            searchFilter.bindChips();
+            String q = in.getString("bs_searchQuery", "");
+            android.widget.EditText et = findViewById(R.id.etSearch);
+            if (et != null && !q.equals(et.getText().toString())) {
+                et.setText(q); // TextWatcher re-applies the filter
+            } else {
+                searchFilter.searchQuery = q;
+                searchFilter.applySearchFilter();
+            }
+        }
+        // Pending copy/delete (picker / permission resume).
+        List<MediaItem> pcopy = restoreItems(in, "bs_pcopy");
+        List<MediaItem> pcopy1 = restoreItems(in, "bs_pcopy1");
+        if (pcopy != null || pcopy1 != null) {
+            selection.pendingCopyItems = pcopy;
+            selection.pendingCopyItem = pcopy1 == null ? null : pcopy1.get(0);
+            selection.pendingIsMove = in.getBoolean("bs_pcopyMove", false);
+            selection.pendingCopyDestUri = in.getString("bs_pcopyDest");
+            selection.pendingCopyDestIsSmb = in.getBoolean("bs_pcopyDestSmb", false);
+            selection.pendingCopyDestTitle = in.getString("bs_pcopyDestTitle", "");
+            String srcHost = SmbClient.hostOf(currentUri);
+            if ((srcHost == null || srcHost.isEmpty()) && pcopy != null)
+                srcHost = SmbClient.hostOf(pcopy.get(0).uri);
+            String[] src = savedCreds(srcHost);
+            selection.pendingCopySrcUser = src[0];
+            selection.pendingCopySrcPass = src[1];
+            String[] dest = selection.pendingCopyDestIsSmb
+                    ? savedCreds(SmbClient.hostOf(selection.pendingCopyDestUri))
+                    : new String[]{"", ""};
+            selection.pendingCopyDestUser = dest[0];
+            selection.pendingCopyDestPass = dest[1];
+        }
+        List<MediaItem> pdel = restoreItems(in, "bs_pdel");
+        List<MediaItem> pdel1 = restoreItems(in, "bs_pdel1");
+        if (pdel != null) selection.pendingDeleteItems = pdel;
+        if (pdel1 != null) selection.pendingDeleteItem = pdel1.get(0);
+        // Folder / picker position.
+        boolean savedPick = in.getBoolean("bs_pickMode", false);
+        int savedMode = in.getInt("bs_mode", mode);
+        String savedUri = in.getString("bs_uri");
+        boolean savedShares = in.getBoolean("bs_showingShares", false);
+        String savedSharesHost = in.getString("bs_sharesHost", "");
+        if (savedPick && pickMode) {
+            pickTab = in.getString("bs_pickTab", pickTab);
+            pickMove = in.getBoolean("bs_pickMove", pickMove);
+            pickLocalOnly = in.getBoolean("bs_pickLocalOnly", pickLocalOnly);
+            pickSummary = in.getString("bs_pickSummary", pickSummary);
+            pickRoot = in.getBoolean("bs_pickRoot", false);
+            pickUsbList = in.getBoolean("bs_pickUsbList", false);
+            mode = savedMode;
+            currentUri = savedUri;
+            showingShares = savedShares;
+            sharesHost = savedSharesHost == null ? "" : savedSharesHost;
+            pickStack.clear();
+            int[] modes = in.getIntArray("bs_pickModes");
+            ArrayList<String> uris = in.getStringArrayList("bs_pickUris");
+            if (modes != null && uris != null) {
+                boolean[] shares = in.getBooleanArray("bs_pickShares");
+                boolean[] roots = in.getBooleanArray("bs_pickRoots");
+                boolean[] usbs = in.getBooleanArray("bs_pickUsbs");
+                ArrayList<String> hosts = in.getStringArrayList("bs_pickHosts");
+                ArrayList<String> titles = in.getStringArrayList("bs_pickTitles");
+                for (int i = 0; i < modes.length && i < uris.size(); i++) {
+                    pickStack.add(new PickNav(modes[i], uris.get(i),
+                            shares != null && i < shares.length && shares[i],
+                            hosts != null && i < hosts.size() ? hosts.get(i) : "",
+                            roots != null && i < roots.length && roots[i],
+                            usbs != null && i < usbs.length && usbs[i],
+                            titles != null && i < titles.size() ? titles.get(i) : ""));
+                }
+            }
+            // Destination login re-resolved, never restored from
+            // the Bundle; no saved login = guest attempt, which
+            // offers sign-in on auth failure as a first connect.
+            String host = showingShares ? sharesHost : SmbClient.hostOf(currentUri);
+            if (host != null && !host.isEmpty()) {
+                String[] saved = savedCreds(host);
+                smbUser = saved[0]; smbPass = saved[1];
+                guestFirstAttempt = saved[0].isEmpty();
+                credPromptShown = false;
+                if (adapter != null) adapter.setSmbCreds(smbUser, smbPass);
+            }
+            buildPickTabs();
+            if (adapter != null)
+                adapter.setPickKind(showingShares ? "share"
+                        : pickUsbList ? "drive" : "");
+            updateCopyHereButton();
+            if (showingShares) loadShares(sharesHost); else load();
+        } else if (savedMode != mode || savedShares != showingShares
+                || (savedUri != null && !savedUri.equals(currentUri))) {
+            mode = savedMode;
+            currentUri = savedUri;
+            showingShares = savedShares;
+            sharesHost = savedSharesHost == null ? "" : savedSharesHost;
+            sourceModuleId = in.getString("bs_sourceModule", sourceModuleId);
+            moduleCrumb = in.getString("bs_moduleCrumb", moduleCrumb);
+            String title = in.getString("bs_title");
+            if (title != null) {
+                android.widget.TextView tv = findViewById(R.id.tvTitle);
+                if (tv != null) tv.setText(title);
+            }
+            shownListingKey = null;
+            updateBreadcrumb();
+            if (showingShares) loadShares(sharesHost); else load();
+        }
+    }
 }

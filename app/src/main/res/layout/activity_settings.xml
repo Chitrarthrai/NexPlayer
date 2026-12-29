@@ -4,6 +4,7 @@
      System). Rows open a choice dialog; switches toggle in place. The
      settings the design has no room for live under Advanced. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="?attr/nexBg">
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp"
@@ -26,7 +27,8 @@
             <ImageButton android:id="@+id/btnCast"
                 android:layout_width="40dp" android:layout_height="40dp"
                 android:background="@drawable/ripple_oval"
-                android:src="@drawable/ic_cast_outline"
+                android:src="@drawable/ic_cast_normal"
+                app:tint="@null"
                 android:contentDescription="Cast to TV"
                 android:visibility="gone"/>
         </LinearLayout>

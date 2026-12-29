@@ -60,6 +60,8 @@ final class RemoteAppsChunk {
     interface Host {
         /** Launch pkg on the TV; false = not connected. */
         boolean launchApp(String pkg);
+        /** Panel opened: wake/reconnect hint, no frame. */
+        default void onPanelOpen() {}
     }
 
     static final String PKG_CRUNCHYROLL = "com.crunchyroll.crunchyroid";
@@ -150,7 +152,11 @@ final class RemoteAppsChunk {
         items[3].setOnClickListener(v -> close());
     }
 
-    boolean isOpen() { return open; }
+    /** Open OR still closing: Back during the close
+     *  animation closes just the panel, not the whole pad
+     *  (A23). toggle() reads the raw field, so tapping Apps
+     *  mid-close still reverses into opening. */
+    boolean isOpen() { return open || anim != null; }
 
     private void toggle() {
         if (open) close(); else openPanel();
@@ -166,6 +172,7 @@ final class RemoteAppsChunk {
 
     void openPanel() {
         if (open && anim == null) return;
+        host.onPanelOpen();
         boolean reversing = anim != null;
         float from = reversing ? openness : 0f;
         cancelAnim();
@@ -358,19 +365,34 @@ final class RemoteAppsChunk {
             blur.setBackgroundColor(bg);
             return;
         }
+        // Cap the snapshot (A23): the frost needs no more,
+        // and the cap bounds the main-thread draw + pre-31
+        // box blur on large/low-memory displays.
         int sw = Math.max(1, w / 4);
         int sh = Math.max(1, h / 4);
-        Bitmap bmp = Bitmap.createBitmap(sw, sh,
-                Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bmp);
-        canvas.drawColor(bg);
-        canvas.scale(sw / (float) w, sh / (float) h);
-        pagePad.draw(canvas);
-        if (Build.VERSION.SDK_INT < 31) {
-            // Pre-31 fallback: stronger pre-calculated blur.
-            boxBlur(bmp, 12);
-            boxBlur(bmp, 12);
-            boxBlur(bmp, 12);
+        float cap = Math.min(1f, Math.min(360f / sw, 640f / sh));
+        sw = Math.max(1, Math.round(sw * cap));
+        sh = Math.max(1, Math.round(sh * cap));
+        Bitmap bmp;
+        try {
+            bmp = Bitmap.createBitmap(sw, sh,
+                    Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            canvas.drawColor(bg);
+            canvas.scale(sw / (float) w, sh / (float) h);
+            pagePad.draw(canvas);
+            if (Build.VERSION.SDK_INT < 31) {
+                // Pre-31 fallback: stronger pre-calculated blur.
+                boxBlur(bmp, 12);
+                boxBlur(bmp, 12);
+                boxBlur(bmp, 12);
+            }
+        } catch (OutOfMemoryError oom) {
+            // Frost degrades to the opaque theme wash; opening
+            // the panel must never crash for a backdrop.
+            blur.setImageBitmap(null);
+            blur.setBackgroundColor(bg);
+            return;
         }
         int lum = (((bg >> 16) & 0xFF) * 299
                 + ((bg >> 8) & 0xFF) * 587

@@ -90,6 +90,18 @@ final class CastUriResolver {
 
         boolean isNetwork() { return kind == Kind.NETWORK; }
 
+        /** Local/content sources resolve to a real absolute
+         *  path (real path or named cache copy): Media must
+         *  take it via the String-path constructor, never
+         *  Uri.parse(path) — a '#'/'?'/'%' in a filename is
+         *  part of the name, not URI syntax, and a bare path
+         *  has no scheme for libVLC to dispatch on. Network
+         *  URIs keep Uri.parse unchanged. Pure, tested. */
+        boolean isLocalPath() {
+            return kind == Kind.CONTENT
+                    || kind == Kind.FILE_PATH;
+        }
+
         /** Slave URI for a subtitle: the resolved path/URI
          *  itself (a content sidecar resolves the same way,
          *  real path or named cache copy). */
@@ -123,6 +135,22 @@ final class CastUriResolver {
             default:
                 return Kind.UNSUPPORTED;
         }
+    }
+
+    /** Media-construction decision by kind (7.5.3 scheme
+     *  guard): local/content -> Media(String path), network
+     *  -> Media(Uri.parse(uri)) byte-unchanged, unsupported
+     *  never reaches Media at all. Pure, tested. */
+    static boolean mediaUsesPathConstructor(Kind kind) {
+        return kind == Kind.CONTENT || kind == Kind.FILE_PATH;
+    }
+
+    /** Slave decision mirrors the media one: a local
+     *  subtitle path goes through Uri.fromFile (proper
+     *  percent-encoding of the real name), a network
+     *  subtitle through Uri.parse unchanged. Pure. */
+    static boolean slaveUsesFromFile(Kind kind) {
+        return mediaUsesPathConstructor(kind);
     }
 
     static Resolved resolve(Context context, String uri)

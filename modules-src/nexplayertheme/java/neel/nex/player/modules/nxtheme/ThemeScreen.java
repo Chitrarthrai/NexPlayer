@@ -43,6 +43,10 @@ final class ThemeScreen {
     private TextView status;
     private Button applyBtn, removeBtn, loadPresetBtn;
     private final Map<String, Bitmap> bitmapCache = new HashMap<>();
+    private final android.os.Handler saveHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable pendingSave;
+    private boolean saveOk = true;
 
     ThemeScreen(ThemeModule module, Activity activity) {
         this.module = module;
@@ -131,15 +135,27 @@ final class ThemeScreen {
                 new ThemePreview(activity, draft, images).root());
     }
 
-    /** Draft changed: auto-save, preview, status. */
+    /** Draft changed: preview + status now, auto-save debounced
+     *  (a slider drag fires this per tick; the draft file is
+     *  written once the hand settles, and flushed on pause). */
     void onDraftChanged() {
-        draft.save(activity);
+        if (pendingSave != null) saveHandler.removeCallbacks(pendingSave);
+        pendingSave = () -> {
+            pendingSave = null;
+            saveOk = draft.save(activity);
+            refreshStatus();
+        };
+        saveHandler.postDelayed(pendingSave, 400);
         refreshPreviewOnly();
         refreshStatus();
     }
 
     void saveDraft() {
-        draft.save(activity);
+        if (pendingSave != null) {
+            saveHandler.removeCallbacks(pendingSave);
+            pendingSave = null;
+        }
+        saveOk = draft.save(activity);
     }
 
     void refreshStatus() {
@@ -150,15 +166,18 @@ final class ThemeScreen {
                     module.host().activeModuleThemeId(activity));
         } catch (Throwable ignored) {}
         boolean dirty = draft.dirty(activity);
+        String saveNote = saveOk ? ""
+                : " — draft could not be saved (storage full?)";
         if (!active) {
             status.setText("○ Not applied"
-                    + (dirty ? " — draft saved on this device" : ""));
+                    + (dirty ? " — draft saved on this device" : "")
+                    + saveNote);
             status.setTextColor(ui.pal.secondary);
         } else if (dirty) {
-            status.setText("● Applied — draft changed, tap Update theme");
+            status.setText("● Applied — draft changed, tap Update theme" + saveNote);
             status.setTextColor(ui.pal.focus);
         } else {
-            status.setText("● Applied — every screen wears your theme");
+            status.setText("● Applied — every screen wears your theme" + saveNote);
             status.setTextColor(ui.pal.focus);
         }
         if (applyBtn != null) {

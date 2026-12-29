@@ -8,6 +8,7 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -50,6 +51,7 @@ final class RemotePadChunk {
     private final View dpad;
     private final View touchpadWrap;
     private final View muteBtn;
+    private final View powerBtn;
     private final RemoteAppsChunk appsChunk;
     private RemoteStoreChunk.Tv tv;
     private int mode;
@@ -63,6 +65,23 @@ final class RemotePadChunk {
     private long lastLocalEditAt;
     private boolean applyingRemoteText;
     private boolean passwordMasked;
+    // A13: last text the TV reported (even while the typing
+    // page was closed) seeds a manual keyboard open; edits
+    // the controller refused are owed, never forgotten.
+    private String lastTvText = "";
+    private boolean lastTvPassword;
+    private boolean typingDirty;
+    // A16: pad bottom clearance saved on typing open.
+    private int savedPadClearance = -1;
+    // A17: device-menu dialog, dismissed by closeAll().
+    private Dialog deviceDialog;
+    // A28: last real connection status, restored after a
+    // transient apps-launch failure note.
+    private int lastState = RemoteUiChunk.STATE_CONNECTING;
+    private String lastMessage;
+    private final android.os.Handler mainHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable statusRestore;
 
     RemotePadChunk(Activity activity, Host host) {
         this.a = activity;
@@ -72,6 +91,7 @@ final class RemotePadChunk {
         dpad = a.findViewById(R.id.remoteDpad);
         touchpadWrap = a.findViewById(R.id.remoteTouchpadWrap);
         muteBtn = a.findViewById(R.id.remoteMute);
+        powerBtn = a.findViewById(R.id.remotePower);
         applyRemoteAssets();
         mode = RemoteStoreChunk.mode(a);
         applyMode();
@@ -120,8 +140,9 @@ final class RemotePadChunk {
                 if (applyingRemoteText || !typingOpen) return;
                 String now = s.toString();
                 lastLocalEditAt = System.currentTimeMillis();
-                mirrorEdit(keyboardText, now);
-                keyboardText = now;
+                String reached = mirrorEdit(keyboardText, now);
+                keyboardText = reached;
+                typingDirty = !reached.equals(now);
             }
         });
         keyboardInput.setOnEditorActionListener((v, actionId, event) -> {
@@ -134,12 +155,35 @@ final class RemotePadChunk {
         a.findViewById(R.id.remoteKeyboardDone)
                 .setOnClickListener(v -> confirmKeyboard());
         followKeyboard(typingPage);
-        appsChunk = new RemoteAppsChunk(a, pkg -> {
+        appsChunk = new RemoteAppsChunk(a,
+                new RemoteAppsChunk.Host() {
+            @Override public void onPanelOpen() {
+                host.controller().wakeHint();
+                a.findViewById(R.id.remoteApps)
+                        .performHapticFeedback(
+                                HapticFeedbackConstants.VIRTUAL_KEY);
+            }
+            @Override public boolean launchApp(String pkg) {
             boolean sent = host.controller().launchApp(pkg);
-            if (!sent) {
-                setStatus(RemoteUiChunk.STATE_DISCONNECTED, null);
+            if (sent) {
+                // Immediate confirmation the launch was
+                // accepted (system haptic setting honoured:
+                // no ignore-global-setting flag).
+                a.findViewById(R.id.remoteApps)
+                        .performHapticFeedback(
+                                HapticFeedbackConstants.VIRTUAL_KEY);
+            } else {
+                // Transient note (A28): never overwrite the
+                // real connection status permanently.
+                status.setText(R.string.remote_app_launch_failed);
+                if (statusRestore != null) {
+                    mainHandler.removeCallbacks(statusRestore);
+                }
+                statusRestore = () -> setStatus(lastState, lastMessage);
+                mainHandler.postDelayed(statusRestore, 2_500L);
             }
             return sent;
+            }
         });
     }
 
@@ -213,8 +257,18 @@ final class RemotePadChunk {
     }
 
     private void keyButton(int id, final int keyCode) {
-        a.findViewById(id).setOnClickListener(v ->
-                host.controller().sendKey(keyCode, RemoteUiChunk.DIR_SHORT));
+        // Power / Back / Home / Mute / Volume: tick only when
+        // the controller accepted the key (sent or queued),
+        // never for a refused press. VIRTUAL_KEY is the
+        // subtle system key-press feel; performHapticFeedback
+        // honours the system haptic setting by default.
+        a.findViewById(id).setOnClickListener(v -> {
+            if (host.controller().sendKey(
+                    keyCode, RemoteUiChunk.DIR_SHORT)) {
+                v.performHapticFeedback(
+                        HapticFeedbackConstants.VIRTUAL_KEY);
+            }
+        });
     }
 
     /** Page opened for this TV; connection starts via the host. */
@@ -222,6 +276,11 @@ final class RemotePadChunk {
         appsChunk.closeInstant();
         stopPadRepeats();
         clearTypedText();
+        lastTvText = "";
+        lastTvPassword = false;
+        typingDirty = false;
+        resetMute();
+        if (powerBtn != null) powerBtn.setAlpha(1f);
         this.tv = tv;
         deviceName.setText(tv.label());
         mode = RemoteStoreChunk.mode(a);
@@ -237,7 +296,14 @@ final class RemotePadChunk {
     }
 
     void setStatus(int state, String message) {
+        lastState = state;
+        lastMessage = message;
+        if (statusRestore != null) {
+            mainHandler.removeCallbacks(statusRestore);
+            statusRestore = null;
+        }
         if (state == RemoteUiChunk.STATE_DISCONNECTED) {
+            resetMute();
             // Disconnect: typed text (possibly a password) does
             // not linger on screen or in memory (VAPT M5). The
             // typing page closes with it; a reconnect plus the
@@ -259,6 +325,38 @@ final class RemotePadChunk {
                 status.setText(message != null ? message
                         : a.getString(R.string.remote_not_connected));
                 break;
+        }
+        if (state == RemoteUiChunk.STATE_CONNECTED) {
+            resyncTyping();
+        }
+    }
+
+    /** Owed typing replay (A13): edits refused pre-ready /
+     *  on a full queue land once the session is ready. */
+    private void resyncTyping() {
+        if (!typingDirty || !typingOpen) return;
+        String now = keyboardInput.getText().toString();
+        String reached = mirrorEdit(keyboardText, now);
+        keyboardText = reached;
+        typingDirty = !reached.equals(now);
+    }
+
+    void resetMute() {
+        if (muteBtn != null) muteBtn.setAlpha(1f);
+    }
+
+    /** Real power state (A28): off dims Power and says so;
+     *  on restores the connection status line. */
+    void onPower(boolean on) {
+        if (powerBtn != null) powerBtn.setAlpha(on ? 1f : 0.45f);
+        if (!on) {
+            status.setText(R.string.remote_tv_off);
+            // TV field is gone with the TV: typing page must
+            // not keep mirroring into a dead field (A15).
+            onKeyboardHidden();
+        } else if (lastState
+                == RemoteUiChunk.STATE_CONNECTED) {
+            status.setText(R.string.remote_connected);
         }
     }
 
@@ -326,6 +424,10 @@ final class RemotePadChunk {
             setMode(RemoteStoreChunk.MODE_DPAD);
             d.dismiss();
         });
+        deviceDialog = d;
+        d.setOnDismissListener(dialog -> {
+            if (deviceDialog == d) deviceDialog = null;
+        });
         d.show();
     }
 
@@ -342,13 +444,40 @@ final class RemotePadChunk {
      * white box mid-screen — deleted.)
      */
     void openKeyboard() {
+        host.controller().wakeHint();
         appsChunk.closeInstant();
         stopPadRepeats();
         if (typingOpen) { showKeyboard(); return; }
         typingOpen = true;
+        // Seed from the TV's last reported field text (A13)
+        // instead of assuming an empty field and appending
+        // to unseen text. No report = empty, as before.
         clearTypedText();
+        if (!lastTvText.isEmpty()) {
+            applyingRemoteText = true;
+            keyboardText = lastTvText;
+            keyboardInput.setText(lastTvText);
+            keyboardInput.setSelection(lastTvText.length());
+            setPasswordMasked(lastTvPassword);
+            applyingRemoteText = false;
+        }
+        typingDirty = false;
         setTypingVisibility(true);
+        // Insets may already be settled (keyboard pre-open):
+        // request a fresh pass so Done lands correctly (A16).
+        ViewCompat.requestApplyInsets(typingPage);
         showKeyboard();
+    }
+
+    /** TV-side keyboard went away (A15): close the typing
+     *  page, send nothing. Wired from power-off/disconnect;
+     *  the protocol has no explicit hide field to parse. */
+    void onKeyboardHidden() {
+        lastTvText = "";
+        lastTvPassword = false;
+        typingDirty = false;
+        if (typingOpen) closeKeyboard();
+        else clearTypedText();
     }
 
     /**
@@ -384,12 +513,26 @@ final class RemotePadChunk {
 
     boolean typingOpen() { return typingOpen; }
 
-    /** Done: Enter on the TV, then back to the pad. */
+    /** Done: Enter on the TV, then back to the pad. When
+     *  disconnected the controller queues Enter for ready
+     *  (bounded expiry) or refuses; a refusal is shown, not
+     *  silently dropped (A15). */
     private void confirmKeyboard() {
         if (!typingOpen) return;
-        host.controller().sendKey(RemoteUiChunk.KEY_ENTER,
-                RemoteUiChunk.DIR_SHORT);
+        boolean accepted = host.controller().sendKey(
+                RemoteUiChunk.KEY_ENTER, RemoteUiChunk.DIR_SHORT);
+        if (accepted) {
+            a.findViewById(R.id.remoteKeyboardDone)
+                    .performHapticFeedback(
+                            HapticFeedbackConstants.VIRTUAL_KEY);
+        }
+        lastTvText = "";
+        lastTvPassword = false;
+        typingDirty = false;
         closeKeyboard();
+        if (!accepted) {
+            setStatus(RemoteUiChunk.STATE_DISCONNECTED, null);
+        }
     }
 
     /** Back / close: back to the pad, keyboard down, no Enter.
@@ -415,10 +558,23 @@ final class RemotePadChunk {
         // the IME inset), so drop it while typing.
         View pagePad = a.findViewById(R.id.remotePagePad);
         float d = a.getResources().getDisplayMetrics().density;
+        if (typing) {
+            // Save the insets-derived clearance BottomNav set
+            // (A16); restoring a hardcoded 40dp lost the
+            // nav-bar part on 3-button devices.
+            savedPadClearance = pagePad.getPaddingBottom();
+        }
         pagePad.setPadding(pagePad.getPaddingLeft(),
                 pagePad.getPaddingTop(), pagePad.getPaddingRight(),
-                typing ? 0 : Math.round(40 * d));
-        if (!typing) typingPage.setPadding(0, 0, 0, 0);
+                typing ? 0 : (savedPadClearance >= 0
+                        ? savedPadClearance
+                        : Math.round(40 * d)));
+        if (!typing) {
+            typingPage.setPadding(0, 0, 0, 0);
+            savedPadClearance = -1;
+            // Nav may have changed while typing: recompute.
+            ViewCompat.requestApplyInsets(pagePad);
+        }
     }
 
     private void showKeyboard() {
@@ -500,34 +656,112 @@ final class RemotePadChunk {
     /**
      * Local typing mirrors to the TV field live: common-prefix
      * diff, DEL keys for what was removed, IME text for what
-     * was inserted.
+     * was inserted. Prefix never splits a surrogate pair or
+     * grapheme cluster and DELs count graphemes (A14: one
+     * emoji / ZWJ family = one DEL, matching a TV backspace).
+     * @return the text actually known to be on the TV after
+     *         the sends that were accepted (A13) — the caller
+     *         owes the rest and replays on ready.
      */
-    private void mirrorEdit(String oldText, String newText) {
+    private String mirrorEdit(String oldText, String newText) {
         newText = RemotePbChunk.capText(newText);
+        int prefix = commonPrefix(oldText, newText);
+        java.util.List<String> removed =
+                graphemes(oldText.substring(prefix));
+        int deleted = 0;
+        for (int i = 0; i < removed.size(); i++) {
+            if (!host.controller().sendKey(RemoteUiChunk.KEY_DEL,
+                    RemoteUiChunk.DIR_SHORT)) {
+                break;
+            }
+            deleted++;
+        }
+        StringBuilder reached =
+                new StringBuilder(oldText.substring(0, prefix));
+        for (int i = 0; i < removed.size() - deleted; i++) {
+            reached.append(removed.get(i));
+        }
+        if (deleted < removed.size()) return reached.toString();
+        if (newText.length() > prefix) {
+            if (!host.controller().sendText(
+                    newText.substring(prefix))) {
+                return reached.toString();
+            }
+        }
+        return newText;
+    }
+
+    /** Common prefix length, backed off to a grapheme
+     *  boundary in both strings. Pure, guard-tested. */
+    static int commonPrefix(String a, String b) {
+        int max = Math.min(a.length(), b.length());
         int prefix = 0;
-        int max = Math.min(oldText.length(), newText.length());
         while (prefix < max
-                && oldText.charAt(prefix) == newText.charAt(prefix)) {
+                && a.charAt(prefix) == b.charAt(prefix)) {
             prefix++;
         }
-        for (int i = prefix; i < oldText.length(); i++) {
-            host.controller().sendKey(RemoteUiChunk.KEY_DEL,
-                    RemoteUiChunk.DIR_SHORT);
+        while (prefix > 0 && (!isGraphemeBoundary(a, prefix)
+                || !isGraphemeBoundary(b, prefix))) {
+            prefix--;
         }
-        if (newText.length() > prefix) {
-            host.controller().sendText(newText.substring(prefix));
+        return prefix;
+    }
+
+    private static boolean isGraphemeBoundary(String s, int at) {
+        if (at <= 0 || at >= s.length()) return true;
+        java.text.BreakIterator it =
+                java.text.BreakIterator.getCharacterInstance();
+        it.setText(s);
+        return it.isBoundary(at);
+    }
+
+    /** Grapheme clusters of {@code s}. Pure, guard-tested. */
+    static java.util.List<String> graphemes(String s) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (s == null || s.isEmpty()) return out;
+        java.text.BreakIterator it =
+                java.text.BreakIterator.getCharacterInstance();
+        it.setText(s);
+        int start = it.first();
+        for (int end = it.next();
+                end != java.text.BreakIterator.DONE;
+                start = end, end = it.next()) {
+            String g = s.substring(start, end);
+            // ZWJ sequences are one grapheme (JDK iterator
+            // splits them; Android ICU does not).
+            if (!out.isEmpty() && (g.equals("\u200D")
+                    || out.get(out.size() - 1).endsWith("\u200D"))) {
+                out.set(out.size() - 1, out.get(out.size() - 1) + g);
+            } else out.add(g);
         }
+        return out;
+    }
+
+    /** DEL count to erase {@code s}: graphemes, not UTF-16
+     *  units or code points. Pure, guard-tested. */
+    static int deleteCount(String s) {
+        return graphemes(s).size();
     }
 
     /** TV field text echo; local typing wins for a beat. The
      *  password hint applies even while local typing wins, so
-     *  masking is never delayed by the echo guard. */
+     *  masking is never delayed by the echo guard. Reports
+     *  are recorded even while the page is closed (A13 seed). */
     void onImeText(String text, boolean passwordLikely) {
-        if (!typingOpen) {
+        text = RemotePbChunk.capText(text);
+        lastTvText = text;
+        lastTvPassword = passwordLikely;
+        if (!typingOpen) return;
+        setPasswordMasked(passwordLikely);
+        if (typingDirty) {
+            // Converge the TV base to the echo without
+            // overwriting local text; resync diffs from here.
+            keyboardText = text;
+            if (text.equals(keyboardInput.getText().toString())) {
+                typingDirty = false;
+            }
             return;
         }
-        setPasswordMasked(passwordLikely);
-        text = RemotePbChunk.capText(text);
         if (System.currentTimeMillis() - lastLocalEditAt < 800L) return;
         if (text.equals(keyboardText)) return;
         applyingRemoteText = true;
@@ -540,7 +774,16 @@ final class RemotePadChunk {
     void closeAll() {
         appsChunk.closeInstant();
         stopPadRepeats();
+        if (deviceDialog != null) deviceDialog.dismiss();
+        if (statusRestore != null) {
+            mainHandler.removeCallbacks(statusRestore);
+            statusRestore = null;
+        }
         closeKeyboard();
         clearTypedText();
+        lastTvText = "";
+        lastTvPassword = false;
+        typingDirty = false;
+        resetMute();
     }
 }

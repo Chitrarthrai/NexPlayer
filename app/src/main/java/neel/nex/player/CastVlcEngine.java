@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 
 import neel.nex.player.modules.host.ModuleHost;
 
@@ -98,7 +99,7 @@ import neel.nex.player.modules.host.ModuleHost;
  *
  *  Threading: ALL engine state is main-thread confined.
  *  Discovery start and media construction/resolution run on
- *  named background threads and post back with a generation
+ *  named background threads and post back with a load
  *  token; stale completions are dropped. The SELECTED
  *  RendererItem is retained exactly as VLC's
  *  RendererLiveData.setValue does (old.release(),
@@ -107,6 +108,20 @@ final class CastVlcEngine implements CastBridge.Backend,
         RendererDiscoverer.EventListener {
     private static final long LOAD_TIMEOUT_MS = 30_000;
     private static final long TICK_MS = 500;
+    /** Resolve/parse deadline (before play()): generous, and
+     *  scaled only for a local cache copy, which legitimately
+     *  takes minutes for a large picked file. A hung network
+     *  resolve/parse gets the flat bound. Pure. Tested. */
+    static long resolveTimeoutMs(String scheme, long fileSizeBytes) {
+        long base = 120_000L;
+        if (("content".equals(scheme) || "file".equals(scheme)
+                || scheme == null || scheme.isEmpty())
+                && fileSizeBytes > 0) {
+            long copyMs = fileSizeBytes / (5L * 1024 * 1024) * 1000L;
+            return Math.min(600_000L, base + copyMs);
+        }
+        return base;
+    }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CastStateMachine machine = new CastStateMachine();
@@ -126,7 +141,18 @@ final class CastVlcEngine implements CastBridge.Backend,
     // Main-thread confined unless marked volatile.
     private Context app;
     private volatile LibVLC libVlc;
-    private MediaPlayer player;
+    // Volatile: the load thread reads it inside nativeGate
+    // as part of its stale check (7.5.2).
+    private volatile MediaPlayer player;
+    /** Held by the load thread across its native
+     *  setMedia+parse section. The watchdog tryLocks it:
+     *  acquired = safe to release the player at once;
+     *  busy = quarantine the player (field nulled, token
+     *  invalidated) and release it when the load thread
+     *  leaves the section, never concurrently. */
+    private final ReentrantLock nativeGate = new ReentrantLock();
+    private final List<MediaPlayer> pendingPlayerReleases =
+            new ArrayList<>();
     /** 5.4.13: latch for the latest async cast-player
      *  release, so a local engine start (disconnect-to-
      *  local, or play after DISCONNECT) can sequence after
@@ -149,16 +175,28 @@ final class CastVlcEngine implements CastBridge.Backend,
      *  (diagnostics) until a connect succeeds. */
     private String previousSessionStage = "";
     private boolean stageLogChecked;
+    /** Live snapshot error only: cleared by connect/play/
+     *  stop. The persistent copy (CastErrorLog) is retained
+     *  separately and never cleared by success (7.5.2). */
     private CastError lastError;
     private final CastVolume volumeModel = new CastVolume();
     private boolean volumeApplyPending;
     private boolean discoveryStarted;
     private boolean discoveryStarting;
+    /** Bumped when discovery is shut down / network lost, so
+     *  a discovery-start thread completing afterwards drops
+     *  its discoverers instead of resurrecting discovery
+     *  with no listener and no multicast lock. */
+    private int discoveryGeneration;
     private ConnectivityManager.NetworkCallback networkCallback;
     private WifiManager.MulticastLock multicastLock;
     private CastUriResolver.Resolved heldMedia;
     private CastUriResolver.Resolved heldSubtitle;
     private boolean reachedPlaying;
+    /** Load token a pre-play stray error was already
+     *  persisted for; repeats are stage-log only, so a
+     *  flapping sout cannot flood the error ring. */
+    private int prePlayErrorRecordedToken = -1;
     private String loadScheme = "";
     // 5.4.18 progress (VLC PlayerController model): position
     // and length come from TimeChanged/LengthChanged events
@@ -214,6 +252,7 @@ final class CastVlcEngine implements CastBridge.Backend,
         registerNetworkCallback();
         if (discoveryStarted || discoveryStarting) return;
         discoveryStarting = true;
+        final int generation = ++discoveryGeneration;
         stage("discovery-start");
         acquireMulticastLock();
         final Context ctx = app;
@@ -247,6 +286,21 @@ final class CastVlcEngine implements CastBridge.Backend,
                 }
                 main.post(() -> {
                     discoveryStarting = false;
+                    if (generation != discoveryGeneration) {
+                        // Shut down (or network lost) while
+                        // starting: drop these discoverers,
+                        // stay stopped, lock already released
+                        // by the shutdown path.
+                        for (RendererDiscoverer rd : started) {
+                            try { rd.stop(); } catch (Exception ignored) {}
+                            try { rd.release(); } catch (Exception ignored) {}
+                        }
+                        // Network came back / a listener arrived
+                        // while starting: start fresh once.
+                        if ((!listeners.isEmpty() || selected != null)
+                                && app != null) ensureDiscovery(app);
+                        return;
+                    }
                     discoveryStarted = true;
                     discoverers.addAll(started);
                     machine.transition(
@@ -264,10 +318,15 @@ final class CastVlcEngine implements CastBridge.Backend,
                 main.post(() -> {
                     discoveryStarting = false;
                     discoveryStarted = false;
+                    if (generation != discoveryGeneration) {
+                        if ((!listeners.isEmpty() || selected != null)
+                                && app != null) ensureDiscovery(app);
+                        return;
+                    }
                     releaseMulticastLock();
-                    lastError = new CastError(
+                    setLiveError(new CastError(
                             CastError.Code.E_DISCOVERY,
-                            e.getClass().getSimpleName());
+                            e.getClass().getSimpleName()));
                     broadcastState();
                 });
             }
@@ -380,6 +439,26 @@ final class CastVlcEngine implements CastBridge.Backend,
         previousSessionStage = "";
     }
 
+    /** Single funnel for live errors (7.5.2): set the
+     *  snapshot error and persist a redacted copy to
+     *  filesDir/cast-last-error.txt (CastErrorLog), which
+     *  survives the live error being cleared. Dropped
+     *  busy actions are live-only noise, never persisted
+     *  over a real failure. Main thread. */
+    private void setLiveError(CastError error) {
+        lastError = error;
+        if (error != null
+                && error.code != CastError.Code.E_BUSY_DROPPED)
+            CastErrorLog.append(app, error, machine.stageName());
+    }
+
+    /** Diagnostics-only error (pre-play stray): persisted
+     *  for evidence, live snapshot error untouched. */
+    private void recordDiagnosticError(CastError error,
+                                       String stageName) {
+        CastErrorLog.append(app, error, stageName);
+    }
+
     /** VLC RendererDelegate: discovery follows the network
      *  (connected -> start, lost -> stop + clear renderers,
      *  renderer dropped when not playing). Ours is on-demand
@@ -431,6 +510,7 @@ final class CastVlcEngine implements CastBridge.Backend,
      *  playing (VLC: isAppStarted() || !isPlaying). A playing
      *  cast is left to sout to end/error. */
     private void onNetworkLost() {
+        discoveryGeneration++;
         for (RendererDiscoverer rd : discoverers) {
             try { rd.stop(); } catch (Exception ignored) {}
             try { rd.release(); } catch (Exception ignored) {}
@@ -476,6 +556,7 @@ final class CastVlcEngine implements CastBridge.Backend,
      *  lock and the instance so prefs are re-read next time. */
     private void shutdownDiscoveryIfIdle() {
         if (!listeners.isEmpty() || selected != null) return;
+        discoveryGeneration++;
         for (RendererDiscoverer rd : discoverers) {
             try { rd.stop(); } catch (Exception ignored) {}
             try { rd.release(); } catch (Exception ignored) {}
@@ -587,8 +668,8 @@ final class CastVlcEngine implements CastBridge.Backend,
         cancelTimeoutAndTick();
         releasePlayer();
         closeHeld();
-        lastError = new CastError(CastError.Code.E_DEVICE_LOST,
-                displayName);
+        setLiveError(new CastError(CastError.Code.E_DEVICE_LOST,
+                displayName));
         stage("device-lost");
         stageCleanShutdown();
         clearSelected();
@@ -656,8 +737,8 @@ final class CastVlcEngine implements CastBridge.Backend,
             String id = deviceId;
             if (item == null || libVlc == null) {
                 // L13: never echo the caller-supplied id.
-                lastError = new CastError(
-                        CastError.Code.E_NO_DEVICE, "");
+                setLiveError(new CastError(
+                        CastError.Code.E_NO_DEVICE, ""));
                 broadcastState();
                 return false;
             }
@@ -692,9 +773,9 @@ final class CastVlcEngine implements CastBridge.Backend,
             }
             if (!machine.transition(
                     CastStateMachine.Event.DEVICE_SELECTED)) {
-                lastError = new CastError(
+                setLiveError(new CastError(
                         CastError.Code.E_BUSY_DROPPED,
-                        "select while " + machine.stageName());
+                        "select while " + machine.stageName()));
                 return false;
             }
             cancelTimeoutAndTick();
@@ -791,14 +872,21 @@ final class CastVlcEngine implements CastBridge.Backend,
                     // it IS playing (sout may never emit
                     // Playing): promote so play/pause +
                     // notification show pause, not spinner.
-                    if (machine.state()
+                    // ERROR included (7.5.2): real progress
+                    // after a post-play error proves it was
+                    // stray; transition() gates the recovery
+                    // on play issued for the current token.
+                    if ((machine.state()
                             == CastStateMachine.State.BUFFERING
+                            || machine.state()
+                            == CastStateMachine.State.ERROR)
                             && intentLatch
                                 .allowProgressPromotion(
                                     System.currentTimeMillis())
                             && machine.transition(
                                 CastStateMachine.Event.PLAYING)) {
                         reachedPlaying = true;
+                        lastError = null;
                         cancelLoadTimeout();
                         startTick();
                         broadcastState();
@@ -873,14 +961,25 @@ final class CastVlcEngine implements CastBridge.Backend,
                     startTick();
                 }
                 break;
-            case MediaPlayer.Event.Buffering:
+            case MediaPlayer.Event.Buffering: {
                 CastLibVlcGate.clearExclusive();
+                boolean recovering = machine.state()
+                        == CastStateMachine.State.ERROR;
                 if (machine.transition(
                         CastStateMachine.Event.BUFFERING)) {
+                    if (recovering) {
+                        // Post-play error was stray: live
+                        // error clears (persistent copy is
+                        // retained), receiver deadline re-arms
+                        // in case buffering then stalls.
+                        lastError = null;
+                        startLoadTimeout(machine.loadToken());
+                    }
                     applyPendingVolume();
                     startTick();
                 }
                 break;
+            }
             case MediaPlayer.Event.EndReached:
                 intentLatch.clear();
                 CastLibVlcGate.clearExclusive();
@@ -894,14 +993,41 @@ final class CastVlcEngine implements CastBridge.Backend,
             case MediaPlayer.Event.EncounteredError:
                 intentLatch.clear();
                 CastLibVlcGate.clearExclusive();
+                // The sout/renderer chain just errored:
+                // never trust the applied renderer again;
+                // the next load re-applies it (ensurePlayer).
+                appliedRendererId = null;
+                if (machine.state()
+                        == CastStateMachine.State.LOADING
+                        && !machine.playIssuedForCurrentLoad()) {
+                    // Pre-play gate (7.5.2): an error before
+                    // this load reached play() is stray
+                    // noise from the previous media/renderer
+                    // chain, not this load failing. It must
+                    // not transition to ERROR or stale the
+                    // load token and drop the coming play().
+                    // Diagnostics only; load continues.
+                    stage("event-error-preplay", loadScheme);
+                    if (prePlayErrorRecordedToken
+                            != machine.loadToken()) {
+                        prePlayErrorRecordedToken =
+                                machine.loadToken();
+                        recordDiagnosticError(
+                            CastError.encountered(false,
+                                    loadScheme)
+                                    .withLogTail(castLogTail()),
+                                "loading-preplay");
+                    }
+                    break;
+                }
                 if (machine.transition(
                         CastStateMachine.Event.ERROR)) {
                     cancelTimeoutAndTick();
                     releaseLoadedMedia();
                     closeHeld();
-                    lastError = CastError.encountered(
+                    setLiveError(CastError.encountered(
                             reachedPlaying, loadScheme)
-                            .withLogTail(castLogTail());
+                            .withLogTail(castLogTail()));
                 }
                 break;
             default:
@@ -916,16 +1042,16 @@ final class CastVlcEngine implements CastBridge.Backend,
                                   CastBridge.LoadParams p) {
         return onMainBool(() -> {
             if (selected == null || libVlc == null) {
-                lastError = new CastError(
-                        CastError.Code.E_NOT_SELECTED, "");
+                setLiveError(new CastError(
+                        CastError.Code.E_NOT_SELECTED, ""));
                 broadcastState();
                 return false;
             }
             if (!machine.canLoad()) {
                 // Dropped, never queued (§7); log-only error.
-                lastError = new CastError(
+                setLiveError(new CastError(
                         CastError.Code.E_BUSY_DROPPED,
-                        "load while " + machine.stageName());
+                        "load while " + machine.stageName()));
                 broadcastState();
                 return false;
             }
@@ -943,7 +1069,7 @@ final class CastVlcEngine implements CastBridge.Backend,
             lastSentBytes = -1;
             lastTxBytes = -1;
             sendBytesPerSec = -1;
-            final int generation = machine.generation();
+            final int loadToken = machine.loadToken();
             cancelTimeoutAndTick();
             closeHeld();
             // 5.4.15: apply only a user-set volume. VLC
@@ -970,10 +1096,12 @@ final class CastVlcEngine implements CastBridge.Backend,
             try { mine.setEventListener(null); }
             catch (Exception ignored) {}
             broadcastState();
-            // No load timeout yet: resolving a picked file can
-            // mean copying it to cache, which legitimately
-            // takes longer than the receiver-start timeout.
-            // The timeout starts when play() is issued below.
+            // Resolve/parse watchdog: resolving a picked file
+            // can mean copying it to cache (scaled bound), but
+            // a hung network resolve/parse must not wedge in
+            // LOADING forever. The receiver-start timeout
+            // replaces this when play() is issued below.
+            startLoadTimeout(loadToken, true);
             new Thread(() -> {
                 // 5.4.13 overlap gate: the user may have
                 // browsed SMB/DLNA since selecting the TV,
@@ -993,8 +1121,17 @@ final class CastVlcEngine implements CastBridge.Backend,
                     // Always a named path/URI (real path, cache
                     // copy, smb/http) — never Media(fd), whose
                     // fd:// MRL the TV displayed verbatim.
-                    media = new Media(vlc,
-                            Uri.parse(mediaRes.libVlcUri));
+                    // Local/content: String-path constructor
+                    // (7.5.3) — Uri.parse on a bare path eats
+                    // '#'/ '?' in filenames as URI syntax and
+                    // gives libVLC no scheme to dispatch on.
+                    // Network: Uri.parse, byte-unchanged.
+                    media = CastUriResolver
+                            .mediaUsesPathConstructor(
+                                    mediaRes.kind)
+                            ? new Media(vlc, mediaRes.libVlcUri)
+                            : new Media(vlc,
+                                    Uri.parse(mediaRes.libVlcUri));
                     String title = p.title.isEmpty()
                             ? mediaRes.displayName : p.title;
                     // PlaybackController media options +
@@ -1038,8 +1175,8 @@ final class CastVlcEngine implements CastBridge.Backend,
                         // the decoder that can feed the
                         // transcode scaler. Only an explicit
                         // disabled/decoding choice is honoured;
-                        // decoding adds :no-*-dr in
-                        // mediaOptions, as VLC does.
+                        // :no-*-dr is always added in
+                        // mediaOptions (7.5.3, every mode).
                         if ("disabled".equals(hwMode))
                             media.setHWDecoderEnabled(false, false);
                         else if ("decoding".equals(hwMode))
@@ -1072,10 +1209,18 @@ final class CastVlcEngine implements CastBridge.Backend,
                     mediaRes = null;
                     subRes = null;
                     // Guarded setMedia+parse (5.4.12): a
-                    // released player/media or a stale
-                    // generation must never reach native.
+                    // released player/media or a stale load
+                    // token must never reach native. The
+                    // nativeGate is held across the whole
+                    // section (7.5.2) so a watchdog fire can
+                    // never release the player concurrently
+                    // with setMedia/parse: it tryLocks, and
+                    // on failure quarantines the player for
+                    // release when this section exits.
                     boolean appliedToPlayer = false;
-                    if (generation == machine.generation()
+                    nativeGate.lock();
+                    try {
+                    if (machine.isCurrentLoad(loadToken)
                             && player == mine
                             && !mine.isReleased()
                             && !ready.isReleased()) {
@@ -1091,26 +1236,40 @@ final class CastVlcEngine implements CastBridge.Backend,
                             try {
                                 long d = ready.getDuration();
                                 if (d > 0) main.post(() -> {
-                                    if (generation
-                                            == machine.generation())
+                                    if (machine
+                                            .isCurrentLoad(loadToken))
                                         if (d > knownDurationMs) knownDurationMs = d;
                                 });
                             } catch (Exception ignored) {}
                             try {
-                                java.io.File f = new java.io.File(
-                                        android.net.Uri.parse(
+                                // Local path is already a path;
+                                // Uri.parse would mangle '#'/'?'
+                                // names (7.5.3 scheme guard).
+                                java.io.File f = heldM.isLocalPath()
+                                        ? new java.io.File(
                                                 heldM.libVlcUri)
-                                                .getPath());
+                                        : new java.io.File(
+                                                android.net.Uri.parse(
+                                                        heldM.libVlcUri)
+                                                        .getPath());
                                 if (f.isFile() && f.length() > 0)
                                     loadFileSizeBytes = f.length();
                             } catch (Exception ignored) {}
                         }
                     }
+                    } finally {
+                        nativeGate.unlock();
+                        // A watchdog that fired mid-section
+                        // quarantined its player; release it
+                        // now that native is quiescent.
+                        main.post(() ->
+                                flushPendingPlayerRelease(mine));
+                    }
                     final boolean applied = appliedToPlayer;
                     main.post(() -> {
                         if (!applied
-                                || generation
-                                        != machine.generation()
+                                || !machine
+                                        .isCurrentLoad(loadToken)
                                 || player != mine
                                 || mine.isReleased()
                                 || ready.isReleased()) {
@@ -1149,6 +1308,11 @@ final class CastVlcEngine implements CastBridge.Backend,
                                 + " rendererApplied="
                                 + (rendererApplied ? "Y" : "N"));
                         stage("play", loadScheme);
+                        // Mark BEFORE play(): events fired
+                        // synchronously inside it already
+                        // count as post-play (pre-play gate
+                        // + ERROR recovery key off this).
+                        machine.markPlayIssued(loadToken);
                         mine.play();
                         stage("play-return", loadScheme);
                         if (heldS != null
@@ -1157,28 +1321,38 @@ final class CastVlcEngine implements CastBridge.Backend,
                             // after startPlayback, not
                             // media.addSlave.
                             try {
+                                // Local subtitle: Uri.fromFile
+                                // encodes the real name; network
+                                // subtitle: Uri.parse unchanged.
                                 mine.addSlave(
                                         IMedia.Slave.Type.Subtitle,
-                                        android.net.Uri.parse(
-                                                heldS.slaveUri()),
+                                        CastUriResolver
+                                                .slaveUsesFromFile(
+                                                        heldS.kind)
+                                                ? android.net.Uri
+                                                        .fromFile(
+                                                                new java.io.File(
+                                                                        heldS.slaveUri()))
+                                                : android.net.Uri.parse(
+                                                        heldS.slaveUri()),
                                         true);
                             } catch (Exception ignored) {}
                         }
                         // ready stays retained as loadedMedia
                         // until replaced/stopped/error/end.
-                        startLoadTimeout(generation);
+                        startLoadTimeout(loadToken);
                         applyPendingVolume();
                     });
                 } catch (CastError e) {
                     if (media != null) media.release();
                     if (mediaRes != null) mediaRes.close();
                     if (subRes != null) subRes.close();
-                    main.post(() -> failLoad(generation, e));
+                    main.post(() -> failLoad(loadToken, e));
                 } catch (Exception e) {
                     if (media != null) media.release();
                     if (mediaRes != null) mediaRes.close();
                     if (subRes != null) subRes.close();
-                    main.post(() -> failLoad(generation,
+                    main.post(() -> failLoad(loadToken,
                             CastError.encountered(false,
                                     loadScheme)));
                 }
@@ -1187,9 +1361,9 @@ final class CastVlcEngine implements CastBridge.Backend,
         });
     }
 
-    private void failLoad(int generation, CastError error) {
+    private void failLoad(int loadToken, CastError error) {
         CastLibVlcGate.clearExclusive();
-        if (generation != machine.generation()) return;
+        if (!machine.isCurrentLoad(loadToken)) return;
         stage("load-failed", loadScheme);
         if (player != null) {
             try { player.setEventListener(playerListener); }
@@ -1199,7 +1373,7 @@ final class CastVlcEngine implements CastBridge.Backend,
             cancelTimeoutAndTick();
             releaseLoadedMedia();
             closeHeld();
-            lastError = error;
+            setLiveError(error);
             broadcastState();
         }
     }
@@ -1216,32 +1390,98 @@ final class CastVlcEngine implements CastBridge.Backend,
         }
     }
 
-    private void startLoadTimeout(int generation) {
+    private void startLoadTimeout(int loadToken) {
+        startLoadTimeout(loadToken, false);
+    }
+
+    /** Watchdog, two phases (7.5.2):
+     *  resolvePhase=true: resolve+parse deadline, before
+     *  play() — the TV was never asked to start, so firing
+     *  reports E_RESOLVE_TIMEOUT, not a TV failure.
+     *  resolvePhase=false: receiver-start deadline after
+     *  play(), E_LOAD_TIMEOUT.
+     *  On fire (either phase): invalidateLoad() stales the
+     *  load token (ERROR alone never does), the player is
+     *  released and appliedRendererId cleared so a retry
+     *  re-applies the renderer on a fresh player. Release
+     *  never races the load thread's native setMedia/parse:
+     *  nativeGate tryLock decides — acquired, release now;
+     *  busy, quarantine the player (field nulled) and
+     *  flushPendingPlayerRelease() releases it when the
+     *  load thread leaves the native section. Its stale
+     *  completion then drops and frees its own media. */
+    private void startLoadTimeout(int loadToken,
+                                  boolean resolvePhase) {
         cancelLoadTimeout();
         loadTimeout = () -> {
-            if (generation != machine.generation()) return;
+            if (!machine.isCurrentLoad(loadToken)) return;
             CastStateMachine.State s = machine.state();
             if (s != CastStateMachine.State.LOADING
                     && s != CastStateMachine.State.BUFFERING)
                 return;
-            if (machine.transition(
-                    CastStateMachine.Event.ERROR)) {
-                stage("load-timeout", loadScheme);
-                cancelTick();
-                if (player != null && !player.isReleased()) {
-                    try { player.stop(); }
-                    catch (Exception ignored) {}
+            // Invalidate first: from here the load thread
+            // is stale whatever it does next.
+            machine.invalidateLoad();
+            if (!machine.transition(
+                    CastStateMachine.Event.ERROR)) return;
+            stage(resolvePhase ? "resolve-timeout"
+                    : "load-timeout", loadScheme);
+            cancelTick();
+            appliedRendererId = null;
+            if (nativeGate.tryLock()) {
+                try {
+                    releasePlayer();
+                } finally {
+                    nativeGate.unlock();
                 }
-                releaseLoadedMedia();
                 closeHeld();
-                lastError = new CastError(
-                        CastError.Code.E_LOAD_TIMEOUT,
-                        "scheme=" + loadScheme)
-                        .withLogTail(castLogTail());
-                broadcastState();
+            } else {
+                // Load thread inside setMedia/parse: do not
+                // touch the native player concurrently.
+                // Quarantine it; the thread posts the flush
+                // on leaving the section. Held files are
+                // field-only here (the thread owns its own
+                // locals), so closing them is safe.
+                if (player != null
+                        && !pendingPlayerReleases.contains(player))
+                    pendingPlayerReleases.add(player);
+                player = null;
+                closeHeld();
             }
+            setLiveError(new CastError(
+                    resolvePhase
+                            ? CastError.Code.E_RESOLVE_TIMEOUT
+                            : CastError.Code.E_LOAD_TIMEOUT,
+                    "scheme=" + loadScheme)
+                    .withLogTail(castLogTail()));
+            broadcastState();
         };
-        main.postDelayed(loadTimeout, LOAD_TIMEOUT_MS);
+        main.postDelayed(loadTimeout, resolvePhase
+                ? resolveTimeoutMs(loadScheme, loadFileSizeBytes)
+                : LOAD_TIMEOUT_MS);
+    }
+
+    /** Release a watchdog-quarantined player once the load
+     *  thread has left its native section. Main thread.
+     *  loadedMedia is NOT released here: by flush time it
+     *  may already be a retry load's media; the field
+     *  reference keeps the old one releasable at the next
+     *  load/stop, and the quarantined player's own current
+     *  media is released inside releasePlayerInternal. */
+    private void flushPendingPlayerRelease(MediaPlayer mine) {
+        // Only the player whose load thread just left the
+        // native section; another quarantined player may
+        // still be inside its own section.
+        if (!pendingPlayerReleases.remove(mine)) return;
+        if (player == mine) {
+            player = null;
+            appliedRendererId = null;
+        } else if (player == null) {
+            appliedRendererId = null;
+        }
+        // Else a retry already created/applied a new
+        // player: its appliedRendererId must survive.
+        releasePlayerInternal(mine, false);
     }
 
     private void cancelLoadTimeout() {
@@ -1752,6 +1992,14 @@ final class CastVlcEngine implements CastBridge.Backend,
         final MediaPlayer mine = player;
         player = null;
         appliedRendererId = null;
+        releasePlayerInternal(mine, true);
+    }
+
+    /** Release one specific player (the current field
+     *  player, or a watchdog-quarantined one). Main
+     *  thread; the native release itself runs on IO. */
+    private void releasePlayerInternal(final MediaPlayer mine,
+                                       boolean releaseLoaded) {
         stage("release");
         try { mine.setEventListener(null); }
         catch (Exception ignored) {}
@@ -1768,6 +2016,9 @@ final class CastVlcEngine implements CastBridge.Backend,
         try {
             if (!mine.isReleased()) current = mine.getMedia();
         } catch (Exception ignored) {}
+        // current == loadedMedia is released via
+        // releaseLoadedMedia below, or retained with the
+        // field reference when releaseLoaded is false.
         if (current != null && current != loadedMedia) {
             try { current.setEventListener(null); }
             catch (Exception ignored) {}
@@ -1775,7 +2026,7 @@ final class CastVlcEngine implements CastBridge.Backend,
                 if (!current.isReleased()) current.release();
             } catch (Exception ignored) {}
         }
-        releaseLoadedMedia();
+        if (releaseLoaded) releaseLoadedMedia();
         final CountDownLatch latch = new CountDownLatch(1);
         releaseLatch = latch;
         new Thread(() -> {

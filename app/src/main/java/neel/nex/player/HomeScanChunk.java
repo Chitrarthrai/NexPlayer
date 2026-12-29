@@ -105,11 +105,41 @@ abstract class HomeScanChunk extends HomeStateChunk {
     }
 
     protected void openUsbVolume(UsbStorageMonitor.UsbVolume vol) {
+        if (!vol.readable) {
+            // Mounted but scoped storage blocks File access to the
+            // root: honest access route, never a dead/empty browser.
+            // All-files access is the full-browsing route for the
+            // path-based browser; a SAF grant alone cannot give it
+            // a document tree, so it is not offered as a fake fix.
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle(vol.label)
+                    .setMessage(R.string.home_usb_access_msg)
+                    .setPositiveButton(R.string.home_usb_access_open,
+                            (d, w) -> openAllFilesSettings())
+                    .setNegativeButton(R.string.browser_cancel, null)
+                    .show();
+            return;
+        }
         Intent i = new Intent(this, BrowserActivity.class);
         i.putExtra(BrowserActivity.EXTRA_MODE, BrowserActivity.MODE_INTERNAL);
         i.putExtra(BrowserActivity.EXTRA_URI, vol.path);
         i.putExtra(BrowserActivity.EXTRA_TITLE, vol.label);
         startActivity(i);
+    }
+
+    private void openAllFilesSettings() {
+        try {
+            Intent i = new Intent(
+                    android.provider.Settings
+                            .ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+            i.setData(android.net.Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception ignored) {
+            try {
+                startActivity(new Intent(android.provider.Settings
+                        .ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            } catch (Exception ignored2) {}
+        }
     }
 
     protected void openAllVideos() {

@@ -38,6 +38,12 @@
     <string name="remote_pair_note">Pairing with %1$s</string>
     <string name="remote_pair">Pair</string>
     <string name="remote_pair_failed">Pairing failed. Check the code on the TV and try again.</string>
+    <string name="remote_pair_wrong_code">That code doesn\'t match the TV. Check it and retype.</string>
+    <string name="remote_pair_unreachable">Couldn\'t reach the TV to pair. Check it is on and on the same Wi-Fi, then try again.</string>
+    <string name="remote_pair_ec">This TV uses a certificate type pairing can\'t verify, so it can\'t be paired.</string>
+    <string name="remote_pair_clock">The TV\'s certificate looks expired or not yet valid. Check the date and time on your phone and TV, then try again.</string>
+    <string name="remote_tv_off">TV is off — press Power to wake it</string>
+    <string name="remote_app_launch_failed">Couldn\'t launch that app — check the TV connection</string>
     <string name="remote_paired">Paired with %1$s</string>
     <string name="remote_save_failed">Paired, but the TV could not be saved securely.</string>
     <string name="remote_discovery_unavailable">TV discovery is not available in this build yet.</string>
@@ -62,6 +68,7 @@
     <string name="remote_connected">Connected</string>
     <string name="remote_connecting">Connecting…</string>
     <string name="remote_pair_again">Pair this TV again to reconnect</string>
+    <string name="remote_pair_again_menu">Pair again</string>
     <string name="remote_not_connected">Not connected — tap a button to reconnect</string>
 
     <!-- Device pill menu -->
@@ -90,4 +97,12 @@
     <string name="remote_app_crunchyroll_desc">Launch Crunchyroll on TV</string>
     <string name="remote_app_youtube_desc">Launch YouTube on TV</string>
     <string name="remote_app_nexplayer_desc">Launch NexPlayer on TV</string>
+
+    <!-- Grace session foreground-service notification: TV name
+         only, never its IP address. -->
+    <string name="remote_grace_channel">TV Remote session</string>
+    <string name="remote_grace_channel_desc">Keeps the TV remote connected briefly after you leave it, so returning is instant</string>
+    <string name="remote_grace_notif_title">TV Remote</string>
+    <string name="remote_grace_notif_text">%1$s · tap to open the remote</string>
+    <string name="remote_grace_notif_text_generic">Tap to open the remote</string>
 </resources>

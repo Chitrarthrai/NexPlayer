@@ -4,7 +4,7 @@
 # dex, manifest + icon/banner, zip as .nx. Nothing is preloaded:
 # no assets/ entries ship, the user loads their own wallpaper
 # and icons at runtime. Signature covers manifest+dex+icon+banner.
-# Output: ../nexplayer-theme-1.0.7.nx  Signing key: ../module-keys/
+# Output: ../nexplayer-theme-1.0.8.nx  Signing key: ../module-keys/
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
@@ -40,8 +40,8 @@ cat > "$WORK/pkg/manifest.json" << 'JSON'
 {
   "id": "neel.nex.playertheme",
   "name": "NexPlayer Theme",
-  "version": "1.0.7",
-  "versionCode": 8,
+  "version": "1.0.8",
+  "versionCode": 9,
   "contract": 1,
   "minHost": 77,
   "signing": 2,
@@ -65,8 +65,8 @@ if [ "${NX_SIGN_V2:-1}" = 1 ]; then
   bash "$ROOT/tools/nx-sign-v2.sh" "$WORK/pkg" "$KEY_DIR/vault-signing-private.pem"
   V2_ENTRY=signature-v2.bin
 fi
-rm -f "$ROOT/../nexplayer-theme-1.0.7.nx"
-(cd "$WORK/pkg" && zip -q -X "$ROOT/../nexplayer-theme-1.0.7.nx" manifest.json classes.dex icon.png banner.png publickey.der signature.bin $V2_ENTRY)
-ls -l "$ROOT/../nexplayer-theme-1.0.7.nx"
-sha256sum "$ROOT/../nexplayer-theme-1.0.7.nx"
-unzip -l "$ROOT/../nexplayer-theme-1.0.7.nx"
+rm -f "$ROOT/../nexplayer-theme-1.0.8.nx"
+(cd "$WORK/pkg" && zip -q -X "$ROOT/../nexplayer-theme-1.0.8.nx" manifest.json classes.dex icon.png banner.png publickey.der signature.bin $V2_ENTRY)
+ls -l "$ROOT/../nexplayer-theme-1.0.8.nx"
+sha256sum "$ROOT/../nexplayer-theme-1.0.8.nx"
+unzip -l "$ROOT/../nexplayer-theme-1.0.8.nx"

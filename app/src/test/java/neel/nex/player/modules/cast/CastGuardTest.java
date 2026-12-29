@@ -390,7 +390,8 @@ public class CastGuardTest {
         assertFalse(mode.contains("setVolume"));
         assertFalse(mode.contains("Cast volume"));
         String ui = host("PlayerCastUi.java");
-        assertTrue(ui.contains("ic_cast_outline"));
+        assertTrue(ui.contains("CastIconChunk.apply"));
+        assertFalse(ui.contains("ic_cast_outline"));
         assertFalse(ui.contains("ic_cast_filled"));
         assertFalse(ui.contains("Cast volume"));
         String screen = host("CastScreen.java");
@@ -411,10 +412,12 @@ public class CastGuardTest {
         assertTrue(manifest.contains("CastPlaybackService"));
         assertTrue(manifest.contains(
                 "foregroundServiceType=\"mediaPlayback\""));
-        // Cast icon every header + player, filled/outline.
+        // Cast icon every header + player: exact supplied
+        // black normal / orangish active files (7.5.2).
         String header = host("CastHeader.java");
         assertFalse(header.contains("cast-filled.png"));
-        assertTrue(header.contains("cast.png"));
+        assertTrue(header.contains("CastIconChunk.apply"));
+        assertFalse(header.contains("cast.png\")"));
         assertTrue(header.contains("enabledEnabler"));
         for (String layout : new String[]{
                 "activity_browser.xml", "activity_modules.xml",

@@ -539,6 +539,7 @@ abstract class PlayerDialogsChunk extends PlayerControlsChunk {
                                             clearReturnFrame();
                                         }
                                         try { player.pause(); } catch (Exception ignored) {}
+                                        abandonVideoAudioFocus();
                                         savePosition();
                                     }
                                     if (btnSleep != null) btnSleep.setText("");

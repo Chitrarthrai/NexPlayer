@@ -163,10 +163,11 @@ final class CastVlcOptions {
         return options;
     }
 
-    /** VLCOptions.setMediaOptions(hasRenderer=true) copied:
-     *  HW acceleration from the pref (VLC AUTOMATIC = no
-     *  call, FULL/DECODING = setHWDecoderEnabled(true,true)
-     *  in the engine, DECODING also adds the :no-*-dr pair,
+    /** VLCOptions.setMediaOptions(hasRenderer=true) copied,
+     *  with one deliberate divergence: the :no-*-dr pair is
+     *  ALWAYS added (below). HW acceleration from the pref
+     *  (VLC AUTOMATIC = no call, FULL/DECODING =
+     *  setHWDecoderEnabled(true,true) in the engine,
      *  DISABLED = (false,false)), passthrough=true at media
      *  level (VLC media pref default), conversion quality 2,
      *  :start-time always (PlaybackController adds it
@@ -186,13 +187,18 @@ final class CastVlcOptions {
         options.add(":sout-chromecast-conversion-quality=2");
         String metaTitle = metaTitleOption(title);
         if (!metaTitle.isEmpty()) options.add(metaTitle);
-        // VLC setMediaOptions: :no-*-dr only in DECODING
-        // mode. 5.4.14 added it always (with forced HW);
-        // 5.4.15 returns to VLC-exact automatic.
-        if ("decoding".equals(hwMode)) {
-            options.add(":no-mediacodec-dr");
-            options.add(":no-omxil-dr");
-        }
+        // Always, every hwMode (7.5.3): direct-render frames
+        // cannot feed the sout transcode scaler and the cast
+        // player has no surface for an opaque vout. Default
+        // HW=full without this pair demuxed, failed vout
+        // creation repeatedly, produced no first block, and
+        // libVLC never sent LAUNCH (receiver stayed on
+        // Backdrop, buffering forever — 7.5.2 log). VLC adds
+        // the pair only in DECODING mode because its player
+        // can fall back to a surface; cast cannot. hwMode
+        // still governs the engine's setHWDecoderEnabled.
+        options.add(":no-mediacodec-dr");
+        options.add(":no-omxil-dr");
         options.add(":start-time="
                 + Math.max(0, startPositionMs) / 1000L);
         return options;

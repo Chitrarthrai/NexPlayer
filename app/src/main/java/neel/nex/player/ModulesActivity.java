@@ -31,6 +31,10 @@ public class ModulesActivity extends ThemedActivity {
     private static final int REQ_PICK_NX = 91;
     private LinearLayout listBox;
     private String detailId;
+    private ProgressDialog deleteDialog;
+    /** One delete at a time, across rotation (D13). */
+    private static final java.util.concurrent.atomic.AtomicBoolean
+            DELETING = new java.util.concurrent.atomic.AtomicBoolean();
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -47,8 +51,25 @@ public class ModulesActivity extends ThemedActivity {
         BottomNav.attach(this, BottomNav.MODULES);
         CastHeader.attach(this, findViewById(R.id.btnCast),
                 false);
+        if (savedInstanceState != null)
+            detailId = savedInstanceState.getString("detailId");
         refresh();
     }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("detailId", detailId);
+    }
+
+    @Override protected void onDestroy() {
+        if (deleteDialog != null) {
+            try { deleteDialog.dismiss(); } catch (Exception ignored) {}
+            deleteDialog = null;
+        }
+        super.onDestroy();
+    }
+
+    private boolean uiAlive() { return !isFinishing() && !isDestroyed(); }
 
     @Override protected void onResume() {
         super.onResume();
@@ -118,7 +139,8 @@ public class ModulesActivity extends ThemedActivity {
             first = false;
             TextView row = new TextView(this);
             row.setText(q.file.getName() + " — could not load\n"
-                    + q.reason + "\nTap to delete this file");
+                    + q.reason + "\nInstall a fresh copy to repair, "
+                    + "or tap to delete this file");
             row.setTextSize(15);
             row.setTextColor(Themes.color(this, R.attr.nexText2));
             row.setPadding(0, (int) dp(14), 0, (int) dp(14));
@@ -132,7 +154,11 @@ public class ModulesActivity extends ThemedActivity {
     private void confirmDeleteQuarantined(ModuleLoader.Quarantined q) {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Delete refused module file?")
-                .setMessage(q.file.getName() + "\n" + q.reason)
+                .setMessage(q.file.getName() + "\n" + q.reason
+                        + "\n\nInstalling a fresh copy of this module "
+                        + "repairs it and keeps its saved data. "
+                        + "Deleting only removes the file; saved data "
+                        + "stays on the device.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete", (d, w) -> {
                     try {
@@ -185,9 +211,16 @@ public class ModulesActivity extends ThemedActivity {
                 NxPackage.Parsed p = ModuleLoader.inspect(bytes);
                 NxPackage.Parsed old =
                         ModuleLoader.existing(this, p.manifest.id);
-                runOnUiThread(() -> warnAndInstall(bytes, p, old));
-            } catch (Exception e) {
-                runOnUiThread(() -> toast("Module refused: " + e.getMessage()));
+                boolean corrupt = ModuleLoader.existingCorrupt(
+                        this, p.manifest.id);
+                runOnUiThread(() -> {
+                    if (uiAlive()) warnAndInstall(bytes, p, old, corrupt);
+                });
+            } catch (Throwable e) {
+                runOnUiThread(() -> {
+                    if (uiAlive())
+                        toast("Module refused: " + e.getMessage());
+                });
             }
         }, "nex-module-inspect").start();
     }
@@ -208,13 +241,13 @@ public class ModulesActivity extends ThemedActivity {
     }
 
     private void warnAndInstall(byte[] bytes, NxPackage.Parsed p,
-            NxPackage.Parsed old) {
+            NxPackage.Parsed old, boolean corruptRepair) {
         boolean official = ModuleLoader.isOfficial(p.fingerprint);
         // Verdict is the fixed dialog title, above module text;
         // AlertDialog message scrolls (H6/C1).
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(ModuleConsent.verdict(official))
-                .setMessage(ModuleConsent.body(p, old, official))
+                .setMessage(ModuleConsent.body(p, old, official, corruptRepair))
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Install", (d, w) -> install(bytes, p))
                 .create();
@@ -223,23 +256,39 @@ public class ModulesActivity extends ThemedActivity {
     }
 
     private void install(byte[] bytes, NxPackage.Parsed p) {
+        if (!ModuleLoader.tryBeginInstall()) {
+            toast("Another module install is already running");
+            return;
+        }
         new Thread(() -> {
             try {
                 boolean live = ModuleLoader.install(this, bytes);
                 runOnUiThread(() -> {
+                    if (!uiAlive()) return;
                     toast(live ? p.manifest.name + " installed"
                             : p.manifest.name + " updated — restart NexPlayer to load it");
                     refresh();
                 });
-            } catch (Exception e) {
-                runOnUiThread(() -> toast("Install failed: " + e.getMessage()));
+            } catch (Throwable e) {
+                runOnUiThread(() -> {
+                    if (uiAlive())
+                        toast("Install failed: " + e.getMessage());
+                });
+            } finally {
+                ModuleLoader.endInstall();
             }
         }, "nex-module-install").start();
     }
 
     // ------------------------------------------------ delete
     private void confirmDelete(ModuleLoader.Loaded l) {
-        String prompt = l.module.removalPrompt(this);
+        String prompt;
+        try {
+            prompt = l.module.removalPrompt(this);
+        } catch (Throwable t) {
+            // D3: a broken module must stay deletable.
+            prompt = null;
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Delete " + l.manifest.name + "?")
                 .setMessage(prompt != null ? prompt
@@ -250,7 +299,12 @@ public class ModulesActivity extends ThemedActivity {
     }
 
     private void delete(ModuleLoader.Loaded l) {
+        if (!DELETING.compareAndSet(false, true)) {
+            toast("Another module delete is already running");
+            return;
+        }
         ProgressDialog pd = new ProgressDialog(this);
+        deleteDialog = pd;
         pd.setTitle(l.manifest.name);
         pd.setMessage("Removing…");
         pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
@@ -267,14 +321,33 @@ public class ModulesActivity extends ThemedActivity {
                     pd.setMessage(String.format(Locale.US,
                             "Restoring… %d%% · %.0f MiB/s", pct, mbps));
                 }), err);
-            } catch (Exception e) {
+            } catch (Throwable e) {
+                // D3: an Error from module code must not kill
+                // this thread with the dialog up.
                 r = new int[]{0, 1};
-                err[0] = e.getMessage();
+                err[0] = String.valueOf(e.getMessage());
             }
-            final int ok = r[0], failed = r[1];
-            final String error = err[0];
+            if (r == null || r.length < 2) r = new int[]{0, 1};
+            final int ok = Math.max(0, r[0]);
+            final int failed = Math.max(0, r[1]);
+            final String error = err[0] == null ? "" : err[0];
             runOnUiThread(() -> {
-                pd.dismiss();
+                DELETING.set(false);
+                if (deleteDialog == pd) deleteDialog = null;
+                try { pd.dismiss(); } catch (Exception ignored) {}
+                if (!uiAlive()) {
+                    // Rotated away mid-delete: onRemove already
+                    // ran, so finish the file delete silently on
+                    // success; on failure the module is kept and
+                    // the user can retry from the new screen.
+                    if (failed == 0) {
+                        try {
+                            ModuleLoader.deleteFile(this, l);
+                            CastHostState.moduleRemoved(this, l);
+                        } catch (Exception ignored) {}
+                    }
+                    return;
+                }
                 if (failed > 0) {
                     // M14: a failing onRemove must not make the
                     // module undeletable forever. Offer force

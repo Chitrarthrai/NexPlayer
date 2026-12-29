@@ -404,10 +404,19 @@ final class FileOps {
             if (caseOnly && dst.exists()) {
                 // Case-insensitive filesystem (FAT USB/SD): the
                 // destination "exists" because it IS the source.
-                // Two steps via a temporary name in the same folder.
+                // But on a case-SENSITIVE filesystem (ext4/f2fs)
+                // Movie.mkv and movie.mkv are two files, and the
+                // two-step would overwrite the second. Proof by
+                // movement: move source to a temp name first —
+                // if the destination still exists afterwards it
+                // is a distinct file: roll back and refuse.
                 File tmp = tempSibling(src);
                 if (tmp == null || !src.renameTo(tmp)) {
                     return Outcome.failed(a.getString(R.string.rename_not_allowed_local));
+                }
+                if (dst.exists()) {
+                    tmp.renameTo(src); // roll back, best effort
+                    return Outcome.failed(a.getString(R.string.rename_exists, newName));
                 }
                 if (!tmp.renameTo(dst)) {
                     tmp.renameTo(src); // roll back, best effort
@@ -487,10 +496,26 @@ final class FileOps {
                     return Outcome.failed(a.getString(R.string.rename_exists, newName));
                 }
                 if (caseOnly && dst.exists()) {
+                    // Same proof as local: on a case-sensitive
+                    // share Movie.mkv/movie.mkv are distinct
+                    // files. Move source aside first; a
+                    // destination that still exists is distinct
+                    // — roll back and refuse, never overwrite.
                     String tmpUri = childUri(parentOf(item),
                             ".nex-rename-" + System.nanoTime(), true, item.isDirectory);
                     SmbFile tmp = smb.openFile(tmpUri, creds[0], creds[1]);
                     src.renameTo(tmp);
+                    boolean distinct;
+                    try {
+                        distinct = dst.exists();
+                    } catch (Exception e) {
+                        try { tmp.renameTo(src); } catch (Exception ignored) {}
+                        throw e;
+                    }
+                    if (distinct) {
+                        try { tmp.renameTo(src); } catch (Exception ignored) {}
+                        return Outcome.failed(a.getString(R.string.rename_exists, newName));
+                    }
                     try {
                         tmp.renameTo(dst);
                     } catch (Exception e) {

@@ -208,6 +208,8 @@ abstract class PlayerLifecycleChunk extends PlayerReturnChunk {
     }
 
     @Override protected void onPause() {
+        cancelBufferingWatchdog();
+        abandonVideoAudioFocus();
         // Pause FIRST, promptly: Home/lock/recents/app-switch stops
         // whatever is playing NOW, captures the exact position and
         // the frozen frame, and arms the manual-Play-only return.
@@ -302,6 +304,8 @@ abstract class PlayerLifecycleChunk extends PlayerReturnChunk {
     }
 
     @Override protected void onDestroy() {
+        cancelBufferingWatchdog();
+        abandonVideoAudioFocus();
         // Save + stop audio promptly, restore preview volume, then
         // release exactly once (fields nulled as we go). All pending
         // handler work is dropped so nothing can touch the released

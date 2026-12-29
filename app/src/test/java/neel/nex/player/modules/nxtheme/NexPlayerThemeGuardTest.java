@@ -1,5 +1,6 @@
 package neel.nex.player.modules.nxtheme;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -33,5 +34,27 @@ public class NexPlayerThemeGuardTest {
         assertFalse(src.contains("TruncateAt"));
         // Buttons stacked under the label, equal weight.
         assertTrue(src.contains("btnRow.setPadding"));
+    }
+
+    @Test public void exifOrientationPlan() {
+        // android.media.ExifInterface orientation values 1-8.
+        assertArrayEquals(new int[]{0, 0},
+                ThemeImageNorm.orientationPlan(1));
+        assertArrayEquals(new int[]{0, 1},
+                ThemeImageNorm.orientationPlan(2));
+        assertArrayEquals(new int[]{180, 0},
+                ThemeImageNorm.orientationPlan(3));
+        assertArrayEquals(new int[]{180, 1},
+                ThemeImageNorm.orientationPlan(4));
+        assertArrayEquals(new int[]{90, 1},
+                ThemeImageNorm.orientationPlan(5));
+        assertArrayEquals(new int[]{90, 0},
+                ThemeImageNorm.orientationPlan(6));
+        assertArrayEquals(new int[]{270, 1},
+                ThemeImageNorm.orientationPlan(7));
+        assertArrayEquals(new int[]{270, 0},
+                ThemeImageNorm.orientationPlan(8));
+        assertArrayEquals(new int[]{0, 0},
+                ThemeImageNorm.orientationPlan(0));
     }
 }

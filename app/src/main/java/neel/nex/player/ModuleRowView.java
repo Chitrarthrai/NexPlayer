@@ -21,7 +21,10 @@ import android.widget.TextView;
  *  The tile glyph is the module's own signed icon.png from its
  *  .nx (white alpha mask), tinted nexAccentInk by the host so it
  *  follows the theme; a module with no icon (or a bad one) gets
- *  the host's generic glyph. The host ships no per-module icons.
+ *  the host's generic glyph. One exception (7.5.2): the Cast
+ *  enabler (cast + home-actions contract) wears Neel's exact
+ *  supplied Cast files, black normal / orangish active, never
+ *  tinted — same as every other host Cast surface.
  *  Tapping the row opens the module detail page; Delete lives
  *  inside the detail, never on the list. */
 final class ModuleRowView {
@@ -35,8 +38,9 @@ final class ModuleRowView {
         return v * ctx.getResources().getDisplayMetrics().density;
     }
 
-    /** Uniform tile: nexAccentSoft fill, glyph tinted nexAccentInk.
-     *  Same size/radius on list and detail (detail passes bigger). */
+    /** Uniform tile: nexAccentSoft fill, glyph tinted nexAccentInk
+     *  (Cast enabler: exact supplied file, untinted). Same
+     *  size/radius on list and detail (detail passes bigger). */
     static View tile(Context ctx, ModuleLoader.Loaded l, int sizeDp) {
         float d = ctx.getResources().getDisplayMetrics().density;
         int size = (int) (sizeDp * d);
@@ -47,17 +51,35 @@ final class ModuleRowView {
         bg.setColor(Themes.color(ctx, R.attr.nexAccentSoft));
         frame.setBackground(bg);
         ImageView glyph = new ImageView(ctx);
-        Bitmap icon = moduleIcon(l.icon);
-        if (icon != null) glyph.setImageBitmap(icon);
-        else glyph.setImageResource(R.drawable.ic_module_generic);
-        glyph.setColorFilter(Themes.color(ctx, R.attr.nexAccentInk));
-        int g = (int) (sizeDp * 0.55f * d);
+        int surface = Themes.color(ctx, R.attr.nexAccentSoft);
+        boolean cast = isCastEnabler(l);
+        if (cast) {
+            CastIconChunk.apply(glyph, CastHeader.connected(),
+                    surface);
+            CastIconChunk.register(glyph, surface);
+        } else {
+            Bitmap icon = moduleIcon(l.icon);
+            if (icon != null) glyph.setImageBitmap(icon);
+            else glyph.setImageResource(R.drawable.ic_module_generic);
+            glyph.setColorFilter(
+                    Themes.color(ctx, R.attr.nexAccentInk));
+        }
+        // Full-canvas Cast glyph is ~70% of frame: bigger box.
+        int g = (int) (sizeDp * (cast ? 0.78f : 0.55f) * d);
         FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(g, g);
         glp.gravity = Gravity.CENTER;
         glyph.setLayoutParams(glp);
         glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         frame.addView(glyph);
         return frame;
+    }
+
+    /** Cast enabler contract, never a module id. */
+    static boolean isCastEnabler(ModuleLoader.Loaded l) {
+        return l != null && l.manifest.permissions
+                .contains(CastBridge.PERMISSION)
+                && l.manifest.permissions
+                .contains(HomeModuleSlots.PERMISSION);
     }
 
     /** The module's signed icon.png decoded near tile size, or null

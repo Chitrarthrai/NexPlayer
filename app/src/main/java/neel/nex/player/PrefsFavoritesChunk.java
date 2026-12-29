@@ -29,7 +29,13 @@ abstract class PrefsFavoritesChunk extends PrefsSettingsChunk {
      *  same folder pinned under two titles is ONE favourite).
      *  Local paths keep exact case. Pure. Tested. */
     static String favoriteKey(String entry) {
-        String uri = favoriteUri(entry);
+        return favoriteKeyForUri(favoriteUri(entry));
+    }
+
+    /** Dedupe identity of a bare URI (same rule as
+     *  favoriteKey, without entry parsing — a '|' inside an
+     *  SMB path must not be read as an entry separator). */
+    static String favoriteKeyForUri(String uri) {
         if (uri == null) return "";
         if (!uri.regionMatches(true, 0, "smb://", 0, 6)) return uri;
         // Fold the default SMB port: nas and nas:445 are one host.
@@ -165,7 +171,10 @@ abstract class PrefsFavoritesChunk extends PrefsSettingsChunk {
      *  a different title. */
     public boolean isFavoriteUri(String uri) {
         if (uri == null) return false;
-        for (String e : favorites()) if (uri.equals(favoriteUri(e))) return true;
+        // Same identity as dedupe: smb://NAS/TV/ pinned,
+        // smb://nas:445/tv/ browsed = the same favourite.
+        String key = favoriteKeyForUri(uri);
+        for (String e : favorites()) if (key.equals(favoriteKey(e))) return true;
         return false;
     }
 
@@ -176,17 +185,18 @@ abstract class PrefsFavoritesChunk extends PrefsSettingsChunk {
 
     private void removeFavoriteUriLocked(final String uri) {
         if (uri == null) return;
+        final String targetKey = favoriteKeyForUri(uri);
         List<String> favs = favorites();
         boolean changed = false;
         for (java.util.Iterator<String> it = favs.iterator(); it.hasNext(); ) {
-            if (uri.equals(favoriteUri(it.next()))) { it.remove(); changed = true; }
+            if (targetKey.equals(favoriteKey(it.next()))) { it.remove(); changed = true; }
         }
         if (changed) setFavorites(favs);
         // Scrub the backup too (also when the entry only exists
         // there): an unpinned favourite must not resurrect.
         scrubFavoritesBak(new DataWipe.KeyMatcher() {
             @Override public boolean matches(String key) {
-                return uri.equals(key);
+                return targetKey.equals(favoriteKeyForUri(key));
             }
         });
     }

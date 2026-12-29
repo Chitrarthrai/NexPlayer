@@ -90,6 +90,12 @@ abstract class ApkPromptChunk extends ApkDiagChunk {
                                      final String user, final String pass,
                                      final SmbClient smb) {
         if (activity == null || activity.isFinishing() || item == null) return;
+        if (!acquireInstall()) {
+            Toast.makeText(activity,
+                    "An APK install is already in progress.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
         // v1.5: fresh diagnostics for this attempt.
         diagLines.setLength(0);
         diagStep = "";
@@ -173,10 +179,17 @@ abstract class ApkPromptChunk extends ApkDiagChunk {
                 }
                 activity.runOnUiThread(new Runnable() {
                     @Override public void run() {
-                        if (activity.isFinishing()) return;
+                        if (activity.isFinishing()) {
+                            releaseInstall();
+                            return;
+                        }
                         String sizeText = fSize > 0
                                 ? MediaItem.formatSize(fSize) : "Unknown";
+                        final boolean[] proceeded = {false};
                         AlertDialog.Builder b = new AlertDialog.Builder(activity)
+                                .setOnDismissListener(d -> {
+                                    if (!proceeded[0]) releaseInstall();
+                                })
                                 .setTitle("Install " + item.name + "?")
                                 .setMessage("File: " + item.name
                                         + "\nSize: " + sizeText
@@ -185,6 +198,7 @@ abstract class ApkPromptChunk extends ApkDiagChunk {
                                 .setPositiveButton(R.string.apk_install_install,
                                         new DialogInterface.OnClickListener() {
                                     @Override public void onClick(DialogInterface d, int which) {
+                                        proceeded[0] = true;
                                         checkPermissionAndDownload(activity, item,
                                                 creds == null ? "" : creds.user,
                                                 creds == null ? "" : creds.pass, smb);
@@ -235,6 +249,7 @@ abstract class ApkPromptChunk extends ApkDiagChunk {
                         }
                     })
                     .setNegativeButton(android.R.string.cancel, null)
+                    .setOnDismissListener(d -> releaseInstall())
                     .show();
             return;
         }
@@ -294,7 +309,10 @@ abstract class ApkPromptChunk extends ApkDiagChunk {
         clearPending();
         boolean granted = grantResults != null && grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-        if (activity == null || activity.isFinishing() || it == null) return;
+        if (activity == null || activity.isFinishing() || it == null) {
+            releaseInstall();
+            return;
+        }
         ApkInstaller.downloadAndInstall(activity, it, u, p, s, granted);
     }
 

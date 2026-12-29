@@ -500,12 +500,12 @@ public final class VaultScreen {
                         if (!DocumentsContract.deleteDocument(activity.getContentResolver(), uri))
                             keptOriginal++;
                     } catch (Exception ex) { keptOriginal++; }
-                } catch (Exception ex) { error = ex.getMessage(); }
+                } catch (Throwable ex) { error = String.valueOf(ex.getMessage()); }
             }
             final int fOk = ok, fKept = keptOriginal;
             final String fErr = error;
             activity.runOnUiThread(() -> {
-                pd.dismiss();
+                try { pd.dismiss(); } catch (Exception ignored) {}
                 toast(fOk + " hidden in vault"
                         + (fKept > 0 ? "; original kept for " + fKept + " (delete manually)" : "")
                         + (fErr.isEmpty() ? "" : "; error: " + fErr));
@@ -519,9 +519,9 @@ public final class VaultScreen {
         new Thread(() -> {
             String msg;
             try { msg = "Restored to " + store.restore(e, VaultModule.progress(activity, pd, "Restoring")).getAbsolutePath(); }
-            catch (Exception ex) { msg = "Restore failed, file kept in vault: " + ex.getMessage(); }
+            catch (Throwable ex) { msg = "Restore failed, file kept in vault: " + ex.getMessage(); }
             final String m = msg;
-            activity.runOnUiThread(() -> { pd.dismiss(); toast(m); refresh(false); });
+            activity.runOnUiThread(() -> { try { pd.dismiss(); } catch (Exception ignored) {} toast(m); refresh(false); });
         }, "nex-vault-restore").start();
     }
 
@@ -531,9 +531,14 @@ public final class VaultScreen {
                 .setMessage(e.name + "\n\nThis cannot be undone. The encrypted vault copy is destroyed.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete", (d, w) -> new Thread(() -> {
+                    String err = null;
                     try { store.deleteForever(e); }
-                    catch (Exception ignored) {}
-                    activity.runOnUiThread(() -> refresh(false));
+                    catch (Throwable ex) { err = String.valueOf(ex.getMessage()); }
+                    final String fErr = err;
+                    activity.runOnUiThread(() -> {
+                        if (fErr != null) toast("Delete failed: " + fErr);
+                        refresh(false);
+                    });
                 }, "nex-vault-delete").start())
                 .show();
     }

@@ -55,7 +55,8 @@ final class VaultCrypto {
         String entryId; String headerHash;
     }
 
-    private static SecretKey kek() throws Exception {
+    // D7: atomic get-then-generate across threads.
+    private static synchronized SecretKey kek() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
         KeyStore.Entry e = ks.getEntry(ALIAS, null);

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pack Private Vault as vault-<version>.nx — compile against contract only,
 # dex, manifest + author signature, zip as .nx.
-# Output: ../vault-1.0.7.nx   Signing key: ../module-keys/ (outside source)
+# Output: ../vault-1.0.8.nx   Signing key: ../module-keys/ (outside source)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
@@ -37,8 +37,8 @@ cat > "$WORK/pkg/manifest.json" << 'JSON'
 {
   "id": "neel.nex.vault",
   "name": "Private Vault",
-  "version": "1.0.7",
-  "versionCode": 8,
+  "version": "1.0.8",
+  "versionCode": 9,
   "contract": 1,
   "minHost": 77,
   "signing": 2,
@@ -62,8 +62,8 @@ if [ "${NX_SIGN_V2:-1}" = 1 ]; then
   bash "$ROOT/tools/nx-sign-v2.sh" "$WORK/pkg" "$KEY_DIR/vault-signing-private.pem"
   V2_ENTRY=signature-v2.bin
 fi
-rm -f "$ROOT/../vault-1.0.7.nx"
-(cd "$WORK/pkg" && zip -q -X "$ROOT/../vault-1.0.7.nx" manifest.json classes.dex icon.png banner.png publickey.der signature.bin $V2_ENTRY)
-ls -l "$ROOT/../vault-1.0.7.nx"
-sha256sum "$ROOT/../vault-1.0.7.nx"
-unzip -l "$ROOT/../vault-1.0.7.nx"
+rm -f "$ROOT/../vault-1.0.8.nx"
+(cd "$WORK/pkg" && zip -q -X "$ROOT/../vault-1.0.8.nx" manifest.json classes.dex icon.png banner.png publickey.der signature.bin $V2_ENTRY)
+ls -l "$ROOT/../vault-1.0.8.nx"
+sha256sum "$ROOT/../vault-1.0.8.nx"
+unzip -l "$ROOT/../vault-1.0.8.nx"
