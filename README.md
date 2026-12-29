@@ -198,10 +198,23 @@ NexPlayer/
   on that base.
 
 TV Remote protocol adapted from Pocket Remote
-(https://github.com/xway98/Ad-free-TV-remote), MIT License.
+(https://github.com/xway98/Ad-free-TV-remote) by Shivu, MIT License.
 
 Built on [VideoLAN](https://www.videolan.org/)'s libVLC and the VLC for Android
-open-source project.
+open-source project. Playback engine: libVLC 3.7.8 by VideoLAN,
+LGPL 2.1 or later. NexPlayer itself is GPLv2.
+
+Other libraries: jcifs-ng (LGPL 2.1), SMBJ (Apache License 2.0),
+AndroidX including Biometric (Apache License 2.0), Bouncy Castle
+(Bouncy Castle Licence, MIT-style), Roboto (Apache License 2.0).
+
+Official modules (12): Private Vault, NexPlayer Theme, Akatsuki
+Theme, Player Controls, Subtitles, Updates, Skip Intro, A-B
+Repeat, Media Info, DLNA, SMB Server and Cast — signed `.nx`
+packages, attached to each release.
+
+Crunchyroll, YouTube and Chromecast names and icons belong to
+their owners; NexPlayer is not affiliated with them.
 
 ## License
 
