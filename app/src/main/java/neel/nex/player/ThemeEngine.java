@@ -117,11 +117,19 @@ public final class ThemeEngine {
                     getInt(p, "accent"), getInt(p, "focus"),
                     getInt(p, "border"), getInt(p, "accentSoft"),
                     getInt(p, "onAccent"));
-            File wall = new File(dir(c), "wallpaper.bin");
-            File acc = new File(dir(c), "accent.bin");
+            // D6 heal: a truncated/corrupt spec (missing owner
+            // or all-zero palette) is absent, not a theme with
+            // invisible text that module deletion cannot clear.
+            if (!specUsable(p)) {
+                healBrokenSpec(c);
+                return null;
+            }
+            File wall = assetFile(c, p, "wallpaperFile", "wallpaper.bin");
+            File acc = assetFile(c, p, "accentFile", "accent.bin");
             Map<String, File> icons = new HashMap<>();
             for (String slot : ICON_SLOTS) {
-                File iconFile = new File(dir(c), "icon-" + slot + ".bin");
+                File iconFile = assetFile(c, p, "icon-" + slot + "File",
+                        "icon-" + slot + ".bin");
                 if (iconFile.isFile()) icons.put(slot, iconFile);
             }
             // Fields added in 5.0.16 default when an older host
@@ -143,6 +151,57 @@ public final class ThemeEngine {
         } catch (Exception e) { return null; }
     }
 
+    static boolean specUsable(Properties p) {
+        if (p == null) return false;
+        String moduleId = p.getProperty("moduleId", "");
+        String themeId = p.getProperty("themeId", "");
+        if (moduleId.isEmpty() || themeId.isEmpty()) return false;
+        String[] roles = {"background", "surface", "text", "secondary",
+                "accent", "focus", "border", "accentSoft", "onAccent"};
+        for (String role : roles)
+            if (getInt(p, role) != 0) return true;
+        return false;
+    }
+
+    private static File assetFile(Context c, Properties p, String key,
+                                  String fallback) {
+        String name = p.getProperty(key, fallback);
+        // Explicit empty = slot left empty by the maker; never
+        // fall back to a previous theme's fixed-name asset.
+        if (name != null && name.isEmpty())
+            return new File(dir(c), ".absent");
+        if (name == null || !name.matches("[A-Za-z0-9._-]+")
+                || name.contains(".."))
+            name = fallback;
+        return new File(dir(c), name);
+    }
+
+    /** Spec is unusable: drop it and, if the theme pref still
+     *  points at the module theme, restore the previous one. */
+    private static void healBrokenSpec(Context c) {
+        try {
+            new File(dir(c), "spec.properties").delete();
+            Prefs prefs = new Prefs(c);
+            if (Themes.MODULE.equals(prefs.theme())) {
+                String prev = previousTheme(c);
+                prefs.setTheme(prev);
+                Themes.applyNightMode(prev);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private static String previousTheme(Context c) {
+        try {
+            File f = new File(dir(c), "previous-theme.txt");
+            if (f.isFile()) {
+                String s = new String(readBytes(f),
+                        StandardCharsets.UTF_8).trim();
+                if (!s.isEmpty() && !Themes.MODULE.equals(s)) return s;
+            }
+        } catch (Exception ignored) {}
+        return "white";
+    }
+
     private static int getInt(Properties p, String k) { return getInt(p, k, 0); }
     private static int getInt(Properties p, String k, int def) {
         try { return Integer.parseInt(p.getProperty(k, "")); }
@@ -157,7 +216,7 @@ public final class ThemeEngine {
     private static void bump(Context c) {
         SharedPreferences sp = c.getSharedPreferences("nexplayer",
                 Context.MODE_PRIVATE);
-        sp.edit().putInt(PREF_VERSION, sp.getInt(PREF_VERSION, 0) + 1).apply();
+        sp.edit().putInt(PREF_VERSION, sp.getInt(PREF_VERSION, 0) + 1).commit();
     }
 
     /** Apply a module theme. Asset bytes come from the module's
@@ -177,10 +236,25 @@ public final class ThemeEngine {
             if (!Themes.MODULE.equals(prev)) {
                 writeText(new File(d, "previous-theme.txt"), prev);
             }
-            storeAsset(d, "wallpaper.bin", assets.get(ASSET_WALLPAPER));
-            storeAsset(d, "accent.bin", assets.get(ASSET_ACCENT));
+            // D6: assets land under a fresh generation name and
+            // the spec (renamed last) points at them, so a kill
+            // mid-apply leaves the OLD theme whole — never an
+            // old spec over new/missing assets.
+            String gen = Long.toString(System.currentTimeMillis(), 36)
+                    + Integer.toString(
+                            (int) (Math.random() * Integer.MAX_VALUE), 36);
+            java.util.Set<String> keep = new java.util.HashSet<>();
+            Map<String, String> assetNames = new HashMap<>();
+            assetNames.put("wallpaperFile", storeAsset(d,
+                    "wallpaper-" + gen + ".bin",
+                    assets.get(ASSET_WALLPAPER), keep));
+            assetNames.put("accentFile", storeAsset(d,
+                    "accent-" + gen + ".bin",
+                    assets.get(ASSET_ACCENT), keep));
             for (String slot : ICON_SLOTS) {
-                storeAsset(d, "icon-" + slot + ".bin", assets.get(slot));
+                assetNames.put("icon-" + slot + "File", storeAsset(d,
+                        "icon-" + slot + "-" + gen + ".bin",
+                        assets.get(slot), keep));
             }
             Properties p = new Properties();
             p.setProperty("moduleId", moduleId);
@@ -204,11 +278,14 @@ public final class ThemeEngine {
             p.setProperty("border", String.valueOf(pal.border));
             p.setProperty("accentSoft", String.valueOf(pal.accentSoft));
             p.setProperty("onAccent", String.valueOf(pal.onAccent));
-            try (FileOutputStream out = new FileOutputStream(
-                    new File(d, "spec.properties"))) {
-                p.store(out, "NexPlayer module theme");
-            }
+            for (Map.Entry<String, String> e : assetNames.entrySet())
+                p.setProperty(e.getKey(), e.getValue());
+            writeProperties(new File(d, "spec.properties"), p);
             prefs.setTheme(Themes.MODULE);
+            // Old-generation assets are unreferenced now.
+            File[] stale = d.listFiles((dir2, name) ->
+                    name.endsWith(".bin") && !keep.contains(name));
+            if (stale != null) for (File f : stale) f.delete();
             Themes.applyNightMode(Themes.MODULE);
             AppIcons.reconcile(c);
             cacheLoaded = false; cached = null;
@@ -217,10 +294,26 @@ public final class ThemeEngine {
         } catch (Exception e) { return false; }
     }
 
-    private static void storeAsset(File dir, String name, byte[] data)
+    private static String storeAsset(File dir, String name, byte[] data,
+                                     java.util.Set<String> keep)
             throws IOException {
-        if (data != null) writeBytes(new File(dir, name), data);
-        else new File(dir, name).delete();
+        if (data == null) return "";
+        writeBytes(new File(dir, name), data);
+        keep.add(name);
+        return name;
+    }
+
+    private static void writeProperties(File f, Properties p)
+            throws IOException {
+        File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            p.store(out, "NexPlayer module theme");
+            out.getFD().sync();
+        }
+        if (!tmp.renameTo(f)) {
+            tmp.delete();
+            throw new IOException("theme spec commit");
+        }
     }
 
     /** Restore the previous host theme. When moduleId is given,
@@ -235,17 +328,18 @@ public final class ThemeEngine {
             return false;
         }
         if (moduleId != null && !moduleId.equals(a.moduleId)) return false;
-        String prev = "white";
-        try {
-            File f = new File(dir(c), "previous-theme.txt");
-            if (f.isFile()) {
-                String s = new String(readBytes(f), StandardCharsets.UTF_8).trim();
-                if (!s.isEmpty() && !Themes.MODULE.equals(s)) prev = s;
-            }
-        } catch (Exception ignored) {}
+        String prev = previousTheme(c);
+        // Commit point first: rename the spec away, then flip
+        // the pref, then delete the rest. A kill anywhere here
+        // heals on next load instead of stranding pref=MODULE
+        // with no spec (or a spec with no assets).
+        File spec = new File(dir(c), "spec.properties");
+        File clearing = new File(dir(c), "spec.properties.clearing");
+        clearing.delete();
+        if (spec.isFile() && !spec.renameTo(clearing)) spec.delete();
+        new Prefs(c).setTheme(prev);
         File[] files = dir(c).listFiles();
         if (files != null) for (File f : files) f.delete();
-        new Prefs(c).setTheme(prev);
         Themes.applyNightMode(prev);
         AppIcons.reconcile(c);
         cacheLoaded = false; cached = null;
@@ -437,9 +531,14 @@ public final class ThemeEngine {
     }
 
     private static void writeBytes(File f, byte[] data) throws IOException {
-        try (FileOutputStream out = new FileOutputStream(f)) {
+        File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(data);
             out.getFD().sync();
+        }
+        if (!tmp.renameTo(f)) {
+            tmp.delete();
+            throw new IOException("theme asset commit");
         }
     }
 

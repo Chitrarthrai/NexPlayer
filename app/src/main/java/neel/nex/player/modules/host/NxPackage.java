@@ -341,8 +341,16 @@ public final class NxPackage {
             throw new IOException("Module classes.dex checksum does not match");
     }
 
+    /** D2: generic asset images are decoded by the host for
+     *  slot icons; a tiny, highly compressible file with huge
+     *  dimensions must not OOM the UI thread on every launch.
+     *  Official assets are at most 1024x512. */
+    static final int MAX_ASSET_DIM = 2048;
+    static final long MAX_ASSET_PIXELS = 4L * 1024 * 1024;
+
     /** Assets: a PNG must end at IEND, a JPEG at EOI. Other types
-     *  have no reliable end marker and rely on the signature. */
+     *  have no reliable end marker and rely on the signature.
+     *  Recognised images also get a dimension cap. */
     static void checkAssetShape(byte[] b, String name) throws IOException {
         if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
             checkPngChunks(b, name);
@@ -351,6 +359,77 @@ public final class NxPackage {
                     || (b[b.length - 1] & 0xFF) != 0xD9)
                 throw new IOException("Module " + name + " is not a complete JPEG");
         }
+        int[] dim = imageDimensions(b);
+        if (dim != null && (dim[0] <= 0 || dim[1] <= 0
+                || dim[0] > MAX_ASSET_DIM || dim[1] > MAX_ASSET_DIM
+                || (long) dim[0] * dim[1] > MAX_ASSET_PIXELS))
+            throw new IOException("Module " + name + " dimensions "
+                    + dim[0] + "x" + dim[1] + " are too large");
+    }
+
+    /** Header dimensions for PNG/JPEG/GIF/WebP, or null when the
+     *  bytes are not a recognised image (or its header is too
+     *  truncated to read — decode then fails safely at use). */
+    static int[] imageDimensions(byte[] b) {
+        if (b == null) return null;
+        // PNG IHDR
+        if (b.length >= 24 && (b[0] & 0xFF) == 0x89 && b[1] == 'P'
+                && b[12] == 'I' && b[13] == 'H' && b[14] == 'D'
+                && b[15] == 'R')
+            return new int[]{be32(b, 16), be32(b, 20)};
+        // GIF logical screen size
+        if (b.length >= 10 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F')
+            return new int[]{le16(b, 6), le16(b, 8)};
+        // WebP: VP8X canvas, VP8L packed, VP8 frame header
+        if (b.length >= 30 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F'
+                && b[3] == 'F' && b[8] == 'W' && b[9] == 'E'
+                && b[10] == 'B' && b[11] == 'P') {
+            if (b[12] == 'V' && b[13] == 'P' && b[14] == '8'
+                    && b[15] == 'X')
+                return new int[]{le24(b, 24) + 1, le24(b, 27) + 1};
+            if (b[12] == 'V' && b[13] == 'P' && b[14] == '8'
+                    && b[15] == 'L' && (b[20] & 0xFF) == 0x2F) {
+                int bits = le32(b, 21);
+                return new int[]{(bits & 0x3FFF) + 1,
+                        ((bits >> 14) & 0x3FFF) + 1};
+            }
+            if (b[12] == 'V' && b[13] == 'P' && b[14] == '8'
+                    && b[15] == ' '
+                    && (b[23] & 0xFF) == 0x9D && (b[24] & 0xFF) == 0x01
+                    && (b[25] & 0xFF) == 0x2A)
+                return new int[]{le16(b, 26) & 0x3FFF,
+                        le16(b, 28) & 0x3FFF};
+            return null;
+        }
+        // JPEG: walk segments to a Start-Of-Frame
+        if (b.length >= 4 && (b[0] & 0xFF) == 0xFF
+                && (b[1] & 0xFF) == 0xD8) {
+            int p = 2;
+            while (p + 4 <= b.length) {
+                if ((b[p] & 0xFF) != 0xFF) return null;
+                int marker = b[p + 1] & 0xFF;
+                if (marker == 0xD9 || marker == 0xDA) return null;
+                int len = ((b[p + 2] & 0xFF) << 8) | (b[p + 3] & 0xFF);
+                if (len < 2 || p + 2 + len > b.length) return null;
+                boolean sof = marker >= 0xC0 && marker <= 0xCF
+                        && marker != 0xC4 && marker != 0xC8
+                        && marker != 0xCC;
+                if (sof && len >= 7) {
+                    int h = ((b[p + 5] & 0xFF) << 8) | (b[p + 6] & 0xFF);
+                    int w = ((b[p + 7] & 0xFF) << 8) | (b[p + 8] & 0xFF);
+                    return new int[]{w, h};
+                }
+                p += 2 + len;
+            }
+        }
+        return null;
+    }
+
+    private static int le16(byte[] b, int off) {
+        return (b[off] & 0xFF) | ((b[off + 1] & 0xFF) << 8);
+    }
+    private static int le24(byte[] b, int off) {
+        return le16(b, off) | ((b[off + 2] & 0xFF) << 16);
     }
 
     /** Walks the chunks after the PNG signature; IEND must end

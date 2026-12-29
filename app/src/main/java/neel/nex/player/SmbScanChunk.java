@@ -259,6 +259,24 @@ abstract class SmbScanChunk extends SmbStateChunk {
                 && subnetBefore.equals(subnetAfter);
     }
 
+    /** Completeness with the /24 proof: the sweep covers one
+     *  /24 slice, so it may prune only when the LAN really is
+     *  that /24. On a /23 (or /25) the same sweep is still
+     *  useful discovery, but absence outside the slice proves
+     *  nothing. Identity (subnet+gateway+network) must also
+     *  be unchanged — the same 192.168.1. base on a different
+     *  network is not the same LAN. Pure. Tested. */
+    public static boolean scanComplete(String identityBefore, String identityAfter,
+                                       boolean sweepFinished, boolean proven24) {
+        return proven24 && scanComplete(identityBefore, identityAfter, sweepFinished);
+    }
+
+    /** DhcpInfo netmask (little-endian int) is exactly
+     *  255.255.255.0. Pure. Tested. */
+    public static boolean isSlash24Netmask(int netmask) {
+        return netmask == 0x00FFFFFF || netmask == 0xFFFFFF00;
+    }
+
     public List<SmbServer> scanServers(Context ctx) {
         return scanServersResult(ctx).servers;
     }
@@ -266,6 +284,8 @@ abstract class SmbScanChunk extends SmbStateChunk {
     public ScanResult scanServersResult(Context ctx) {
         final Map<String, SmbServer> found = Collections.synchronizedMap(new HashMap<String, SmbServer>());
         String subnetBase = scanSubnetBase(ctx);
+        String scanIdentityBefore = scanIdentity(ctx);
+        boolean proven24Before = scanProven24(ctx);
         final List<String> candidates = new ArrayList<>();
         // The gateway first — it is the router on whatever network this is.
         String gateway = gatewayIp(ctx);
@@ -336,18 +356,20 @@ abstract class SmbScanChunk extends SmbStateChunk {
             }
         }
 
-        List<SmbServer> out = new ArrayList<>(found.values());
+        List<SmbServer> out;
+        synchronized (found) { out = new ArrayList<>(found.values()); }
         final String preferred = new Prefs(ctx).preferredServer();
         Collections.sort(out, new Comparator<SmbServer>() {
             @Override public int compare(SmbServer a, SmbServer b) {
                 return compareServers(a, b, preferred);
             }
         });
-        // Subnet snapshot AFTER the sweep: a network change
+        // Identity snapshot AFTER the sweep: a network change
         // mid-scan (Wi-Fi roam/switch) makes absence on the old
-        // subnet prove nothing about the new one.
-        boolean complete = scanComplete(subnetBase, scanSubnetBase(ctx),
-                sweepFinished);
+        // subnet prove nothing about the new one, and only a
+        // proven-/24 LAN may prune (see scanComplete overload).
+        boolean complete = scanComplete(scanIdentityBefore, scanIdentity(ctx),
+                sweepFinished, proven24Before && scanProven24(ctx));
         return new ScanResult(out, complete);
     }
 
@@ -659,6 +681,71 @@ abstract class SmbScanChunk extends SmbStateChunk {
         if (gw == null) return null;
         int dot = gw.lastIndexOf('.');
         return dot > 0 ? gw.substring(0, dot + 1) : null;
+    }
+
+    /** Network identity for scan completeness: subnet base +
+     *  gateway + active-network id. Null when no subnet can
+     *  be swept. A reconnect to a different network with the
+     *  same subnet/gateway spelling still changes the id, so
+     *  the scan reads incomplete and prunes nothing. */
+    protected static String scanIdentity(Context ctx) {
+        String base = scanSubnetBase(ctx);
+        if (base == null) return null;
+        String gw = gatewayIp(ctx);
+        String net = "";
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                android.net.ConnectivityManager cm =
+                        (android.net.ConnectivityManager) ctx
+                                .getApplicationContext().getSystemService(
+                                        Context.CONNECTIVITY_SERVICE);
+                android.net.Network n = cm == null ? null : cm.getActiveNetwork();
+                if (n != null) net = String.valueOf(n);
+            }
+        } catch (Exception ignored) {}
+        return base + "|" + (gw == null ? "" : gw) + "|" + net;
+    }
+
+    /** True only when the swept /24 slice IS the whole LAN:
+     *  Wi-Fi DHCP netmask exactly /24 (or, when DHCP reports
+     *  no netmask, a /24 link address on the active network),
+     *  or the Ethernet path, which already requires /24.
+     *  Unknown/wider/narrower = not proven = no prune. */
+    protected static boolean scanProven24(Context ctx) {
+        try {
+            WifiManager wm = (WifiManager) ctx.getApplicationContext()
+                    .getSystemService(Context.WIFI_SERVICE);
+            DhcpInfo d = wm == null ? null : wm.getDhcpInfo();
+            if (d != null && d.ipAddress != 0) {
+                if (d.netmask != 0) return isSlash24Netmask(d.netmask);
+                return linkPrefix24(ctx);
+            }
+        } catch (Exception ignored) {}
+        return ethernetGateway(ctx) != null;
+    }
+
+    private static boolean linkPrefix24(Context ctx) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 23) return false;
+            android.net.ConnectivityManager cm =
+                    (android.net.ConnectivityManager) ctx
+                            .getApplicationContext().getSystemService(
+                                    Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            android.net.Network n = cm.getActiveNetwork();
+            android.net.LinkProperties lp =
+                    n == null ? null : cm.getLinkProperties(n);
+            if (lp == null) return false;
+            for (android.net.LinkAddress la : lp.getLinkAddresses()) {
+                java.net.InetAddress a = la.getAddress();
+                if (a instanceof java.net.Inet4Address
+                        && la.getPrefixLength() == 24
+                        && LanMedia.isPrivateV4(a.getHostAddress())) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
 
     /** Default-route gateway ONLY on an Ethernet transport with

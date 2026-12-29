@@ -86,7 +86,10 @@ final class SecretStore {
     }
 
     @RequiresApi(Build.VERSION_CODES.M)
-    private static SecretKey key() throws Exception {
+    // Synchronized (D7): get-then-generate must be atomic —
+    // two first-use threads minting keys under one alias can
+    // strand data sealed under the overwritten key.
+    private static synchronized SecretKey key() throws Exception {
         KeyStore ks = KeyStore.getInstance(KEYSTORE);
         ks.load(null);
         KeyStore.Entry entry = ks.getEntry(ALIAS, null);

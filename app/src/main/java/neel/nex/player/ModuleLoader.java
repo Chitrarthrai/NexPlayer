@@ -70,6 +70,17 @@ public final class ModuleLoader {
         Quarantined(File f, String r) { file = f; reason = r; }
     }
 
+    /** One UI install at a time across Modules/NxInstall and
+     *  across rotation (D13): a recreated screen must not offer
+     *  a second concurrent install of the same package. */
+    private static final java.util.concurrent.atomic.AtomicBoolean
+            INSTALLING = new java.util.concurrent.atomic.AtomicBoolean();
+    public static boolean tryBeginInstall() {
+        return INSTALLING.compareAndSet(false, true);
+    }
+    public static void endInstall() { INSTALLING.set(false); }
+    public static boolean installInFlight() { return INSTALLING.get(); }
+
     private static final Map<String, Loaded> LOADED = new LinkedHashMap<>();
     private static final List<Quarantined> QUARANTINED = new ArrayList<>();
     private static boolean scanned;
@@ -121,6 +132,14 @@ public final class ModuleLoader {
         File[] broken = dir.listFiles((d, n) -> n.endsWith(".nx.broken"));
         if (broken != null) for (File b : broken)
             quarantine(b, "Update failed to load and was rolled back", false);
+        // A delete interrupted after the rename (D9) stays
+        // visible/deletable, never an invisible orphan.
+        File[] deleting = dir.listFiles((d, n) -> n.endsWith(".nx.deleting"));
+        if (deleting != null) for (File b : deleting)
+            quarantine(b, "Module delete was interrupted", false);
+        // Install staging from a killed process: never a module.
+        File[] tmps = dir.listFiles((d, n) -> n.endsWith(".nx.tmp"));
+        if (tmps != null) for (File t : tmps) deleteQuietly(t);
         File[] files = dir.listFiles((d, n) -> n.endsWith(".nx"));
         if (files == null) return;
         Arrays.sort(files, (a, b) -> a.getName().compareTo(b.getName()));
@@ -294,8 +313,17 @@ public final class ModuleLoader {
             // Per-module bridge: service slot / picker scoped to this id.
             module.onLoad(new HostBridge(p.manifest.id, p.manifest.permissions,
                     OFFICIAL_FINGERPRINT.equals(p.fingerprint)));
-        } catch (LinkageError e) {
-            throw new IOException("Module does not link against this host: " + e, e);
+        } catch (Throwable e) {
+            // D9: onLoad may have registered listeners/services
+            // before throwing; the module never reaches LOADED,
+            // so delete-cleanup would never run for it. Undo
+            // every host-side registration now.
+            unregister(p.manifest.id);
+            if (e instanceof LinkageError)
+                throw new IOException(
+                        "Module does not link against this host: " + e, e);
+            if (e instanceof Exception) throw (Exception) e;
+            throw new IOException("Module failed to load: " + e, e);
         }
         Loaded loaded = new Loaded(p.manifest, module, file, p.fingerprint,
                 p.icon, p.banner, p.assets);
@@ -354,6 +382,15 @@ public final class ModuleLoader {
         }
     }
 
+    /** True when a .nx with this id is on disk but cannot be
+     *  parsed/verified — installing a fresh copy repairs it
+     *  (the consent screen says so) instead of being refused
+     *  by the unreadable file it replaces. */
+    public static synchronized boolean existingCorrupt(Context c, String id) {
+        File dest = new File(modulesDir(c), id + ".nx");
+        return dest.isFile() && existing(c, id) == null;
+    }
+
     /** Install verified bytes. Returns true if loaded live, false
      *  if it replaced an already-loaded module (restart to load
      *  the new code — the old class stays in memory until then).
@@ -381,13 +418,34 @@ public final class ModuleLoader {
             throw new IOException("Too many modules installed — delete one first");
         NxPackage.Parsed old = null;
         if (dest.isFile()) {
-            old = NxPackage.parseAndVerify(readFile(dest));
-            if (!old.fingerprint.equals(p.fingerprint))
-                throw new IOException("Update is signed by a different author key — refused");
-            if (p.manifest.versionCode < old.manifest.versionCode)
-                throw new IOException("This is older than the installed "
-                        + old.manifest.name + " v" + old.manifest.version
-                        + " — downgrade refused");
+            try {
+                old = NxPackage.parseAndVerify(readFile(dest));
+            } catch (Exception corrupt) {
+                // Corrupt-module repair: the file being replaced
+                // is unreadable, so it cannot pin author/version.
+                // The user picked this package and saw the repair
+                // consent; a still-loaded copy (below) still pins.
+                old = null;
+            }
+            if (old != null) {
+                if (!old.fingerprint.equals(p.fingerprint))
+                    throw new IOException("Update is signed by a different author key — refused");
+                if (p.manifest.versionCode < old.manifest.versionCode)
+                    throw new IOException("This is older than the installed "
+                            + old.manifest.name + " v" + old.manifest.version
+                            + " — downgrade refused");
+            } else {
+                Loaded live = LOADED.get(p.manifest.id);
+                if (live != null) {
+                    if (!live.fingerprint.equals(p.fingerprint))
+                        throw new IOException("Update is signed by a different author key — refused");
+                    if (p.manifest.versionCode < live.manifest.versionCode)
+                        throw new IOException("This is older than the installed "
+                                + live.manifest.name + " v"
+                                + live.manifest.version
+                                + " — downgrade refused");
+                }
+            }
         }
         File tmp = new File(dir, p.manifest.id + ".nx.tmp");
         deleteQuietly(tmp);
@@ -434,7 +492,7 @@ public final class ModuleLoader {
             if (old != null)
                 ModuleFeatureStore.seedNewFeaturesOff(
                         c, old.manifest, p.manifest);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             // Roll back: a failed first load must not persist
             // as an invisible broken install (M14).
             deleteQuietly(dest);
@@ -449,10 +507,38 @@ public final class ModuleLoader {
                     quarantine(dest, reason(e), false);
                 }
             }
-            throw e;
+            if (e instanceof Exception) throw (Exception) e;
+            throw new IOException("Module failed to load: " + e, e);
         }
         deleteQuietly(bak);
         return true;
+    }
+
+    /** Bounds-sampled decode of a module asset image (D2):
+     *  slot icons never decode at full size on the UI thread.
+     *  Returns null on any failure. */
+    public static android.graphics.Bitmap decodeAssetIcon(byte[] bytes,
+            int maxDim) {
+        if (bytes == null || bytes.length == 0) return null;
+        try {
+            android.graphics.BitmapFactory.Options bounds =
+                    new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(
+                    bytes, 0, bytes.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = 1;
+            while (bounds.outWidth / (sample * 2) >= maxDim
+                    && bounds.outHeight / (sample * 2) >= maxDim)
+                sample *= 2;
+            android.graphics.BitmapFactory.Options opts =
+                    new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            return android.graphics.BitmapFactory.decodeByteArray(
+                    bytes, 0, bytes.length, opts);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** Signed asset bytes of a loaded module, or null. */
@@ -469,7 +555,8 @@ public final class ModuleLoader {
         File target = f.getCanonicalFile();
         String name = target.getName();
         if (!dir.equals(target.getParentFile())
-                || !(name.endsWith(".nx") || name.endsWith(".nx.broken")))
+                || !(name.endsWith(".nx") || name.endsWith(".nx.broken")
+                        || name.endsWith(".nx.deleting")))
             throw new IOException("Not a quarantined module file");
         for (Loaded l : LOADED.values())
             if (l.file.getCanonicalFile().equals(target))
@@ -480,42 +567,71 @@ public final class ModuleLoader {
         if (name.endsWith(".nx")) {
             deleteQuietly(bakFile(target));
             deleteQuietly(new File(dir, name + ".broken"));
-        } else if (name.endsWith(".nx.broken")) {
+            deleteQuietly(new File(dir, name + ".deleting"));
+        } else if (name.endsWith(".nx.broken")
+                || name.endsWith(".nx.deleting")) {
+            String suffix = name.endsWith(".nx.broken")
+                    ? ".broken" : ".deleting";
             File base = new File(dir,
-                    name.substring(0, name.length() - ".broken".length()));
+                    name.substring(0, name.length() - suffix.length()));
             deleteQuietly(refusedFile(base));
         }
         QUARANTINED.removeIf(q -> q.file.equals(f));
     }
 
+    /** Undo every host-side registration a module can make.
+     *  Each step is guarded: one failure must not stop the
+     *  rest, or a half-deleted module keeps a live service. */
+    private static void unregister(String id) {
+        try { ModuleForegroundService.forceStop(id, "delete"); }
+        catch (Throwable ignored) {}
+        try { PlayerEventHub.DEFAULT.register(id, null, null); }
+        catch (Throwable ignored) {}
+        try { LanMedia.stopAll(id); } catch (Throwable ignored) {}
+        try { MediaDetailsReader.forget(id); } catch (Throwable ignored) {}
+    }
+
     /** Remove a loaded module's file after its onRemove hook has
      *  succeeded (or was force-skipped by the user, M14). The
      *  class stays in memory unreachable until the process dies;
-     *  every slot hook stops reaching it now. */
+     *  every slot hook stops reaching it now.
+     *
+     *  D9 ordering: rename the file away FIRST — if that fails
+     *  nothing has been touched and the module is intact. Only
+     *  then run side-effects (each guarded), then delete the
+     *  renamed file; an interrupted delete leaves a visible
+     *  .nx.deleting quarantine row, not a resurrected module
+     *  with wiped settings. */
     public static synchronized void deleteFile(Context c, Loaded loaded) throws IOException {
-        // Deleting a Themes module restores the previous theme.
-        if (c != null) ThemeEngine.clear(c, loaded.manifest.id);
-        // Force-stop any module foreground service first, so no
-        // server/socket outlives its module (delete flow already
-        // ran onRemove; this is the host-side belt and braces).
-        ModuleForegroundService.forceStop(loaded.manifest.id, "delete");
-        // 5.1: the module's feature switches go with it.
-        if (c != null) ModuleFeatureStore.wipe(c, loaded.manifest.id);
-        // 5.1: its attention dot goes with it.
-        ModuleAttention.clear(c, loaded.manifest.id);
-        PlayerEventHub.DEFAULT.register(loaded.manifest.id, null, null);
-        // 5.3: its LAN searches stop with it.
-        LanMedia.stopAll(loaded.manifest.id);
-        // Its media-details read thread goes with it too.
-        MediaDetailsReader.forget(loaded.manifest.id);
+        File deleting = new File(loaded.file.getParentFile(),
+                loaded.file.getName() + ".deleting");
+        deleteQuietly(deleting);
+        if (loaded.file.exists()) {
+            loaded.file.setWritable(true);
+            if (!loaded.file.renameTo(deleting))
+                throw new IOException("Could not delete module file");
+        }
         LOADED.remove(loaded.manifest.id);
-        loaded.file.setWritable(true);
-        if (loaded.file.exists() && !loaded.file.delete())
-            throw new IOException("Could not delete module file");
+        QUARANTINED.removeIf(q -> q.file.equals(loaded.file));
+        // Deleting a Themes module restores the previous theme.
+        if (c != null) {
+            try { ThemeEngine.clear(c, loaded.manifest.id); }
+            catch (Throwable ignored) {}
+            try { ModuleFeatureStore.wipe(c, loaded.manifest.id); }
+            catch (Throwable ignored) {}
+            try { ModuleAttention.clear(c, loaded.manifest.id); }
+            catch (Throwable ignored) {}
+        }
+        unregister(loaded.manifest.id);
+        deleteQuietly(deleting);
         deleteQuietly(bakFile(loaded.file));
         deleteQuietly(new File(loaded.file.getParentFile(),
                 loaded.file.getName() + ".broken"));
         clearRefused(loaded.file);
+        if (deleting.exists()) {
+            quarantine(deleting, "Module delete was interrupted", false);
+            throw new IOException("Could not delete module file");
+        }
     }
 
     static byte[] readFile(File f) throws IOException {
