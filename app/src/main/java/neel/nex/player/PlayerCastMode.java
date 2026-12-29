@@ -21,23 +21,10 @@ import java.util.Locale;
 
 import neel.nex.player.modules.host.ModuleHost;
 
-/** VLC-style playback routing + portrait cast screen
- *  (5.4.17 stability round). When a renderer is selected
- *  through the host Cast bridge (all Cast code host-side;
- *  the .nx only enables it, dormant unless installed +
- *  "cast-home" on), playing a file normally casts it and
- *  this screen replaces the landscape player: artwork,
- *  title, filled cast icon + TV name, real played /
- *  remaining time from the engine tick, working
- *  play/pause/seek/-10/+10 only — NO volume control,
- *  portrait only. After 8 s idle the screen goes black
- *  like VLC (tap wakes). Subtitles honestly unsupported
- *  while casting (same-name .vtt rides the load).
- *  Disconnect hands the position back for local playback;
- *  Stop ends the cast and leaves. Back does NOT stop the
- *  cast — the renderer stays selected, exactly like VLC,
- *  and the media notification keeps controls + resume
- *  saving alive. No auto-next, no auto-reconnect. */
+/** VLC-style routing + portrait cast screen: renderer
+ *  selected via host bridge (.nx only enables), artwork,
+ *  real times, play/pause/seek only, 8s idle dim, Back
+ *  keeps cast alive. No auto-next/auto-reconnect. */
 final class PlayerCastMode {
     interface Callbacks {
         void saveCastPosition(long positionMs, long durationMs);
@@ -50,30 +37,26 @@ final class PlayerCastMode {
     private final Activity activity;
     private final CastBridge bridge;
     private final Callbacks callbacks;
-    private final Handler main =
-            new Handler(Looper.getMainLooper());
-    private View root;
-    private View dimOverlay;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private View root, dimOverlay;
     private TextView stateLine, posLabel, remainLabel, totalLabel, info;
     private ImageButton playPause;
+    private ImageView castIcon, castGlyph;
+    private int castSurface, glyphSurface; // icon surfaces
     private ModuleHost.CastState state;
     private String uri = "", title = "", subtitle = "";
     private String smbUser = "", smbPass = "", smbDomain = "";
-    private long fileSizeBytes, knownDurationMs;
-    private long lastSaveMs;
+    private long fileSizeBytes, knownDurationMs, lastSaveMs;
     private boolean closed;
     private boolean inOnState; // 5.4.16 recursion guard
-    private boolean dimmed;
-    // 6.0.2 live renderer (CastLiveState): engine snapshot
-    // is the icon's single source of truth. Built showing
-    // pause, so displayed seeds playing; first differing
-    // snapshot animates like every later change.
+    private boolean dimmed; // engine snapshot = icon truth
     private final CastLiveState.Renderer renderer =
-            new CastLiveState.Renderer(true);
+            new CastLiveState.Renderer(true); // 6.0.2 live renderer
     private ModuleHost.CastState queuedState;
 
     private final Runnable dimRunnable = () -> {
         if (closed || dimOverlay == null) return;
+        if (CastErrorUiChunk.errorShown(state)) return; // never dim over an error
         if (state != null && ("playing".equals(state.stage)
                 || "buffering".equals(state.stage)
                 || "loading".equals(state.stage))) {
@@ -116,15 +99,8 @@ final class PlayerCastMode {
         return s != null && routes(s.deviceId, false);
     }
 
-    /** First .vtt subtitle of the passed sidecars, else "". */
     static String castSubtitle(List<String> subtitles) {
-        if (subtitles == null) return "";
-        for (String sub : subtitles) {
-            if (sub != null && sub.toLowerCase(Locale.ROOT)
-                    .endsWith(".vtt"))
-                return sub;
-        }
-        return "";
+        return CastErrorUiChunk.castSubtitle(subtitles);
     }
 
     static PlayerCastMode create(Activity activity,
@@ -192,11 +168,15 @@ final class PlayerCastMode {
         if (!ok && stateLine != null) {
             ModuleHost.CastState s = bridge.state(activity);
             if (s == null || (!"loading".equals(s.stage)
-                    && !"buffering".equals(s.stage)))
+                    && !"buffering".equals(s.stage))) {
                 stateLine.setText(s != null
                         && !s.error.isEmpty()
                         ? firstLine(s.error) + " — tap Retry"
                         : "Couldn't start on the TV — tap Retry");
+                main.removeCallbacks(dimRunnable);
+                wake();
+                return;
+            }
         }
         poke();
     }
@@ -241,7 +221,14 @@ final class PlayerCastMode {
         stateLine.setText(CastLiveState.controllerLine(
                 s.stage, device,
                 s.error.isEmpty() ? "" : firstLine(s.error)));
-        if (CastLiveState.wakes(s.stage)) wake();
+        CastIconChunk.applyStage(s.stage, castIcon, castGlyph,
+                castSurface, glyphSurface); // thick b/w/orangish
+        if (CastErrorUiChunk.errorShown(state)) {
+            // Error on screen: cancel the dim timer and
+            // undim, so it stays readable/copyable.
+            main.removeCallbacks(dimRunnable);
+            wake();
+        } else if (CastLiveState.wakes(s.stage)) wake();
         renderPlayPause(s.stage);
         updateTimes(s.positionMs, s.durationMs);
         long now = System.currentTimeMillis();
@@ -336,7 +323,7 @@ final class PlayerCastMode {
     private void poke() {
         wake();
         main.removeCallbacks(dimRunnable);
-        if (!closed)
+        if (!closed && !CastErrorUiChunk.errorShown(state))
             main.postDelayed(dimRunnable, DIM_AFTER_MS);
     }
 
@@ -387,9 +374,14 @@ final class PlayerCastMode {
         startInfoPoll();
         dimOverlay = r.dimOverlay;
         stateLine = r.stateLine;
+        CastErrorUiChunk.bindErrorCopy(activity, stateLine,
+                () -> state == null ? "" : state.error);
         posLabel = r.posLabel;
         remainLabel = r.remainLabel;
         playPause = r.playPause;
+        castIcon = r.castIcon; castGlyph = r.glyph;
+        ModuleHost.Palette pal = palette();
+        castSurface = pal.background; glyphSurface = pal.accentSoft;
         totalLabel = r.totalLabel;
         if (r.artwork != null && r.glyph != null)
             loadArtwork(r.artwork, r.glyph);

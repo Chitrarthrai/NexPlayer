@@ -132,14 +132,26 @@ public class CastVlcOptionsTest {
                 o.get(0));
         assertEquals(":sout-chromecast-conversion-quality=2",
                 o.get(1));
-        // 5.4.15 VLC-exact: automatic = no :no-*-dr;
-        // only decoding mode adds the pair.
-        assertFalse(o.contains(":no-mediacodec-dr"));
-        assertFalse(o.contains(":no-omxil-dr"));
-        List<String> dec = CastVlcOptions.mediaOptions(
-                0, "", "decoding");
-        assertTrue(dec.contains(":no-mediacodec-dr"));
-        assertTrue(dec.contains(":no-omxil-dr"));
+        // 7.5.3: always-on no-DR pair, EVERY hwMode —
+        // direct-render frames cannot feed sout and cast
+        // has no opaque vout surface (7.5.2 buffering /
+        // no-LAUNCH log at default HW=full).
+        assertTrue(o.contains(":no-mediacodec-dr"));
+        assertTrue(o.contains(":no-omxil-dr"));
+        for (String mode : new String[]{"auto", "full",
+                "decoding", "disabled", "", null, "bogus"}) {
+            List<String> m = CastVlcOptions.mediaOptions(
+                    0, "", mode);
+            assertTrue(String.valueOf(mode),
+                    m.contains(":no-mediacodec-dr"));
+            assertTrue(String.valueOf(mode),
+                    m.contains(":no-omxil-dr"));
+            // Exactly once each: no duplicate options.
+            assertEquals(m.indexOf(":no-mediacodec-dr"),
+                    m.lastIndexOf(":no-mediacodec-dr"));
+            assertEquals(m.indexOf(":no-omxil-dr"),
+                    m.lastIndexOf(":no-omxil-dr"));
+        }
         assertTrue(o.contains(":start-time=65"));
         // :start-time even at 0 (VLC adds it unconditionally).
         assertTrue(CastVlcOptions.mediaOptions(0, "")

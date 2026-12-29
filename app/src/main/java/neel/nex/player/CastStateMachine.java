@@ -3,11 +3,17 @@ package neel.nex.player;
 /** Pure Cast session state machine (docs/CAST_HARD_PLAN.md §7).
  *  Replaces the Google-era CastLoadGate: exactly one LOAD per
  *  cast action (a load while loading/buffering is dropped,
- *  never queued), controls gated by state, and a generation
- *  counter bumped on every accepted select/load/stop so async
- *  completions from a superseded action are dropped as stale.
- *  Main-thread confined by the engine; no synchronisation here
- *  on purpose. Unit-tested transition by transition. */
+ *  never queued), controls gated by state, and a dedicated
+ *  load token bumped ONLY on an accepted select/load/stop or
+ *  a watchdog fire (invalidateLoad) so async completions from
+ *  a superseded action are dropped as stale. ERROR never
+ *  bumps it (7.5.2): a stray EncounteredError used to stale
+ *  the in-flight load, its completion then dropped play(),
+ *  and BUFFERING/PLAYING were illegal from ERROR, so the
+ *  session wedged at Paused 0:00 until the load timeout.
+ *  Transitions are main-thread confined by the engine; the
+ *  token fields are volatile because the load thread reads
+ *  the token as its stale check. Unit-tested row by row. */
 final class CastStateMachine {
     enum State {
         IDLE, DISCOVERING, SELECTED, LOADING, BUFFERING,
@@ -21,10 +27,38 @@ final class CastStateMachine {
     }
 
     private State state = State.IDLE;
-    private int generation;
+    private volatile int loadToken;
+    /** Token play() was issued for, -1 = not yet this load.
+     *  Gates the pre-play EncounteredError rule and the
+     *  BUFFERING/PLAYING recovery out of ERROR: both are
+     *  only meaningful once this load actually reached
+     *  play() on the player. */
+    private volatile int playIssuedToken = -1;
 
     State state() { return state; }
-    int generation() { return generation; }
+    int loadToken() { return loadToken; }
+
+    boolean isCurrentLoad(int token) {
+        return token == loadToken;
+    }
+
+    /** Engine issued play() for this load (main thread). */
+    void markPlayIssued(int token) {
+        if (token == loadToken) playIssuedToken = token;
+    }
+
+    boolean playIssuedForCurrentLoad() {
+        return playIssuedToken == loadToken;
+    }
+
+    /** Watchdog fire only: stale the in-flight load so its
+     *  thread drops its completion instead of setMedia/play
+     *  racing the watchdog's player release. ERROR itself
+     *  must never do this (see class doc). */
+    void invalidateLoad() {
+        loadToken++;
+        playIssuedToken = -1;
+    }
 
     /** Contract/stage word: "device-lost", "selected", … */
     String stageName() {
@@ -34,12 +68,27 @@ final class CastStateMachine {
 
     /** Apply one event; false = dropped (illegal here). */
     boolean transition(Event event) {
+        // Recovery out of ERROR is only for a load that
+        // really reached play(): the receiver proving the
+        // error was stray/transient. Without play issued
+        // there is nothing to recover to.
+        if (state == State.ERROR
+                && (event == Event.BUFFERING
+                        || event == Event.PLAYING)
+                && !playIssuedForCurrentLoad()) return false;
         State next = next(state, event);
         if (next == null) return false;
         state = next;
+        // Load invalidation is decoupled from ERROR: only
+        // a new select/load/stop (or the watchdog's
+        // invalidateLoad) stales the in-flight load. An
+        // EncounteredError must not drop its play().
         if (event == Event.DEVICE_SELECTED
                 || event == Event.LOAD
-                || event == Event.STOP) generation++;
+                || event == Event.STOP) {
+            loadToken++;
+            playIssuedToken = -1;
+        }
         return true;
     }
 
@@ -69,12 +118,15 @@ final class CastStateMachine {
                 }
             case BUFFERING:
                 // Resume can report buffering before playing.
+                // ERROR recovers too, gated in transition()
+                // on play issued for the current load token.
                 return s == State.LOADING || s == State.PLAYING
-                        || s == State.PAUSED
+                        || s == State.PAUSED || s == State.ERROR
                         ? State.BUFFERING : null;
             case PLAYING:
                 switch (s) {
                     case LOADING: case BUFFERING: case PAUSED:
+                    case ERROR:
                         return State.PLAYING;
                     default: return null;
                 }

@@ -46,7 +46,7 @@ final class PlayerCastUi {
         View dimOverlay;
         TextView stateLine, posLabel, remainLabel, totalLabel, info;
         ImageButton playPause;
-        ImageView artwork, glyph;
+        ImageView artwork, glyph, castIcon;
     }
 
     static Refs build(Activity activity, ModuleHost.Palette p,
@@ -98,7 +98,7 @@ final class PlayerCastUi {
                     return insets;
                 });
 
-        // Top row: back · filled cast icon · device state.
+        // Top row: back · cast icon (state artwork) · device state.
         LinearLayout top = new LinearLayout(activity);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -107,11 +107,13 @@ final class PlayerCastUi {
                 new LinearLayout.LayoutParams(
                         dp(activity, 44), dp(activity, 44)));
         ImageView castIcon = new ImageView(activity);
-        castIcon.setImageResource(R.drawable.ic_cast_outline);
-        castIcon.setColorFilter(p.accent);
+        r.castIcon = castIcon;
+        // This screen exists for a selected renderer, so it
+        // starts orangish; PlayerCastMode swaps by stage.
+        CastIconChunk.apply(castIcon, true, p.background);
         castIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        castIcon.setPadding(dp(activity, 6), dp(activity, 6),
-                dp(activity, 6), dp(activity, 6));
+        castIcon.setPadding(dp(activity, 2), dp(activity, 2),
+                dp(activity, 2), dp(activity, 2));
         castIcon.setContentDescription("Casting");
         LinearLayout.LayoutParams ciLp =
                 new LinearLayout.LayoutParams(
@@ -142,8 +144,7 @@ final class PlayerCastUi {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         r.glyph = new ImageView(activity);
-        r.glyph.setImageResource(R.drawable.ic_cast_outline);
-        r.glyph.setColorFilter(p.focus);
+        CastIconChunk.apply(r.glyph, true, p.accentSoft);
         r.glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
         FrameLayout.LayoutParams glyphLp =
                 new FrameLayout.LayoutParams(

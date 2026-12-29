@@ -348,4 +348,75 @@ public class CastUriResolverTest {
         assertFalse(CastUriResolver.isValidSubtitleUri(
                 "javascript:alert(1)", smb));
     }
+
+    @Test public void mediaAndSlaveSchemeGuard() throws Exception {
+        // Local/content -> Media(String path) + slave
+        // Uri.fromFile; network -> Uri.parse unchanged;
+        // unsupported never reaches Media (7.5.3).
+        for (String u : new String[]{"content://media/1",
+                "file:///sdcard/a%23b.mp4", "/sdcard/a#b?.mp4"}) {
+            CastUriResolver.Kind k = CastUriResolver.classify(u);
+            assertTrue(u, CastUriResolver
+                    .mediaUsesPathConstructor(k));
+            assertTrue(u, CastUriResolver.slaveUsesFromFile(k));
+        }
+        for (String u : new String[]{"smb://h/s/m.mkv",
+                "http://h/m.mp4", "https://h/m.mp4",
+                "ftp://h/m.mp4"}) {
+            CastUriResolver.Kind k = CastUriResolver.classify(u);
+            assertEquals(u, CastUriResolver.Kind.NETWORK, k);
+            assertFalse(u, CastUriResolver
+                    .mediaUsesPathConstructor(k));
+            assertFalse(u, CastUriResolver.slaveUsesFromFile(k));
+        }
+        for (String u : new String[]{"fd://118",
+                "javascript:alert(1)", "rtsp://h/m", "", null}) {
+            CastUriResolver.Kind k = CastUriResolver.classify(u);
+            assertEquals(String.valueOf(u),
+                    CastUriResolver.Kind.UNSUPPORTED, k);
+            assertFalse(CastUriResolver
+                    .mediaUsesPathConstructor(k));
+        }
+        // Resolved local path keeps '#'/'?' as filename.
+        CastUriResolver.Resolved local =
+                new CastUriResolver.Resolved(
+                        "/sdcard/a#b?.mp4", null, "file",
+                        CastUriResolver.Kind.FILE_PATH, "a#b?.mp4");
+        assertTrue(local.isLocalPath());
+        assertFalse(local.isNetwork());
+        assertEquals("/sdcard/a#b?.mp4", local.libVlcUri);
+        CastUriResolver.Resolved net =
+                new CastUriResolver.Resolved(
+                        "smb://h/s/m.mkv", null, "smb",
+                        CastUriResolver.Kind.NETWORK, "");
+        assertFalse(net.isLocalPath());
+        assertTrue(net.isNetwork());
+        // Engine wiring: path ctor + fromFile for local,
+        // Uri.parse retained for network.
+        String engine = readHost("CastVlcEngine.java");
+        assertTrue(engine.contains(
+                "new Media(vlc, mediaRes.libVlcUri)"));
+        assertTrue(engine.contains(
+                "Uri.parse(mediaRes.libVlcUri)"));
+        assertTrue(engine.contains("slaveUsesFromFile("));
+        assertTrue(engine.contains(".fromFile("));
+        assertTrue(engine.contains(
+                "Uri.parse(\n                                                        heldS.slaveUri())")
+                || engine.contains("heldS.slaveUri()"));
+    }
+
+    private static String readHost(String name) throws Exception {
+        String[] candidates = {
+                "app/src/main/java/neel/nex/player/" + name,
+                "src/main/java/neel/nex/player/" + name,
+                "../app/src/main/java/neel/nex/player/" + name};
+        for (String c : candidates) {
+            java.io.File f = new java.io.File(c);
+            if (f.isFile()) return new String(
+                    java.nio.file.Files.readAllBytes(f.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8);
+        }
+        fail("cannot locate " + name);
+        return "";
+    }
 }

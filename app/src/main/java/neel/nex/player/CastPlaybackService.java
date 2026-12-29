@@ -426,7 +426,7 @@ public class CastPlaybackService extends Service {
                         new PlaybackStateCompat.CustomAction
                                 .Builder(CUSTOM_OUTPUT,
                                         "Output",
-                                        R.drawable.ic_cast_outline)
+                                        R.drawable.ic_cast_connected)
                                 .build())
                     // Position + speed: the system extrapolates
                     // the seek bar between engine ticks.
@@ -499,7 +499,7 @@ public class CastPlaybackService extends Service {
         boolean playing = playing();
         NotificationCompat.Builder b =
                 new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_cast_outline)
+                .setSmallIcon(R.drawable.ic_cast_connected)
                 .setContentTitle(displayTitle())
                 .setContentText(stateLine())
                 .setLargeIcon(artwork())
@@ -523,7 +523,7 @@ public class CastPlaybackService extends Service {
                 .addAction(R.drawable.ic_forward,
                         "Forward 10 seconds",
                         serviceAction(ACTION_FORWARD, 4723))
-                .addAction(R.drawable.ic_cast_outline, "Output",
+                .addAction(R.drawable.ic_cast_connected, "Output",
                         outputIntent())
                 .setStyle(new MediaStyle()
                         .setMediaSession(session == null ? null
