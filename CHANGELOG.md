@@ -2,68 +2,71 @@
 
 ## 7.8.7 — 30 Dec 2026 (versionCode 158)
 
-Built on 7.6.0; everything in it is included. No release file
-for this source update yet.
+One update with everything new since 7.5.3. Install it over
+the previous version: settings, history, saved logins, paired
+TVs and modules carry over.
 
-### Kept
-- Chitrarthrai's 7.6.0 work is the base of this build:
-  Profiles with the Privacy module, Backup and Watch Stats
-  modules, and his VAPT audit and hardening. [kept]
-- Playback, SMB login, Cast, themes, favourites and official
-  modules work as before. [kept]
-- TV Remote protocol adapted from Pocket Remote
-  (https://github.com/xway98/Ad-free-TV-remote), MIT License.
-  [kept]
+Chitrarthrai's work is the base of this build: Profiles with
+the Privacy module, the Backup and Watch Stats modules, and
+his VAPT security audit and hardening.
 
 ### Added
-- Remote Mode: a remote-only layout (Remote and Settings)
-  with its own coral launcher icon and NexRemote name;
-  switching back restores the regular icon and name. Paired
-  TVs carry over both ways. [added]
-- Remote notification with Power, Play/Pause and Mute only,
-  sending real TV keys in any TV app. Custom layout on
-  Android 13+, system media-style controls on Android 12 and
-  below. Toggle in Settings in both modes. [added]
+- Privacy module: Kids, Guest or your own profiles. Choose
+  which folders each profile can see, then lock NexPlayer to
+  it with a PIN. Settings, modules, deleting and history stay
+  closed until the PIN is entered.
+- Backup module: settings, favourites, history, servers,
+  profiles and module data in one file, with an optional
+  password (required for server logins). Restoring never
+  deletes anything.
+- Watch Stats module: hours watched per week, month, year
+  and all time, top shows and streaks. Videos only; Vault
+  and hidden folders are never counted, and everything stays
+  on the phone.
+- Remote Mode: a remote-only layout with just Remote and
+  Settings, its own coral icon and the name NexRemote.
+  Switching back restores the regular icon and name. Paired
+  TVs carry over both ways.
+- Remote notification with Power, Play/Pause and Mute only.
+  It sends real TV keys, so it works in any TV app. Turn it
+  on or off in Settings in both modes.
 - Remote icon at the top-right of every regular-mode page
-  when TV Remote is enabled. [added]
-- Multiple phones can pair with the same TV; each phone has
-  its own identity. [added]
-- Power button on each paired-TV list row. [added]
+  when TV Remote is enabled.
+- More than one phone can now pair with the same TV; each
+  phone has its own identity.
+- Power button on each paired-TV row in the list.
+- Module install screens now say in plain words what a
+  module can do.
 
 ### Fixed
-- Any remote input wakes, reconnects and replays, first try.
-  [fixed]
-- Apps panel: flat theme background edge-to-edge including
-  the notch area, status bar hidden while open, no flicker.
-  [fixed]
-- Skip-setup dialog button gap, stronger swipe haptic,
-  clearer app-mode setting labels, smaller aligned header
-  icons. [fixed]
+- Any remote press now wakes the TV, reconnects and does
+  what you pressed, first try.
+- The Apps panel background is flat and seamless
+  edge-to-edge, including the notch area, with no flicker.
+- All Videos and big folders no longer close the app when
+  names differ only in upper and lower case, and names sort
+  the same way whatever the case.
+- Choosing a folder for a module says "Choose a folder",
+  not "Copy to…".
+- Starting a profile ends the TV Remote session; its
+  notification keys and Quick Settings tile stay off until
+  the PIN is entered.
+- Skip-setup dialog button gap, stronger swipe vibration,
+  clearer app-mode setting labels, and smaller, aligned
+  header icons.
 
 ### Removed
-- Remote grace foreground service; leaving the pad pauses,
-  returning reconnects instantly. [removed]
-- Apps panel blur and its animation code, dead notification
-  layouts and unused assets. [removed]
+- The Remote background grace service. Leaving the pad
+  pauses the session; coming back reconnects instantly.
+- The Apps panel blur, and unused code and assets.
 
-## 7.6.0 — 29 Dec 2026 (versionCode 140)
-
-Built on 7.5.3; everything in it is included.
-
-### Added
-- New official module: Privacy. Kids and Guest profiles, or your own: choose which folders each one sees, then lock NexPlayer to it with a PIN. Settings, modules, deleting and your history stay closed until the PIN is entered. Needs 7.6.0.
-- New official module: Backup. Settings, favorites, history, servers, profiles and module data in one file, with an optional password (required for server logins). Restoring never deletes anything. Needs 7.6.0.
-
-### Security
-- Install screens say in plain words what a module can do.
-- Starting a profile ends the TV Remote session; its notification keys and Quick Settings tile stay off until the PIN is entered.
-
-### Fixed
-- All videos and big folders no longer close the app when names differ only in upper and lower case. Names now sort the same way whatever the case. [fixed]
-- Choosing a folder for a module says "Choose a folder", not "Copy to…". [fixed]
-
-### Added (module only, no app update needed)
-- New official module: Watch Stats. Hours watched per week, month, year and all time, top shows and streaks. Works on NexPlayer 5.3.0. Videos only; Vault and hidden folders are never counted, and everything stays on the phone.
+### Kept
+- Playback, SMB login, Cast, themes, favourites and the
+  official modules work as before. Existing modules keep
+  working; no module update is needed for this build.
+- Chitrarthrai's VAPT audit and hardening, kept and built on.
+- TV Remote protocol adapted from Pocket Remote
+  (https://github.com/xway98/Ad-free-TV-remote), MIT License.
 
 ## 7.5.3 — 29 Dec 2026 (versionCode 138)
 

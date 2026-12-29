@@ -14,20 +14,28 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **7.6.0** (Dec 2026,
-versionCode 140) · Latest release: [v7.6.0](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.6.0).
+Package: `neel.nex.player` · Current version: **7.8.7** (Dec 2026,
+versionCode 158) · Latest release: [v7.8.7](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.8.7).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
-## What's new in 7.6.0
+## What's new in 7.8.7
 
-- Privacy module: Kids and Guest profiles, or your own. Choose
-  which folders each one sees, then lock NexPlayer to it with a PIN.
-- Backup module: settings, favorites, history, servers and module
-  data in one file, with an optional password.
-- Watch Stats module: hours watched, top shows and streaks.
-- All videos and big folders no longer close the app when names
-  differ only in upper and lower case. See `CHANGELOG.md`.
+- Privacy module: Kids, Guest or your own profiles, locked
+  with a PIN. Backup module: everything in one file, with an
+  optional password. Watch Stats module: hours watched, top
+  shows and streaks, all kept on the phone.
+- Remote Mode: a remote-only layout with its own coral icon
+  and the name NexRemote; paired TVs carry over both ways.
+- Remote notification with Power, Play/Pause and Mute that
+  works in any TV app, a Remote icon on every regular-mode
+  page, pairing for more than one phone per TV, and a Power
+  button on each paired-TV row.
+- Any remote press wakes the TV, reconnects and does what
+  you pressed, first try. The Apps panel is flat and
+  seamless edge-to-edge, with no flicker.
+- Existing modules keep working; no module update needed.
+  See `CHANGELOG.md`.
 
 ## What's new in 7.5.3
 
