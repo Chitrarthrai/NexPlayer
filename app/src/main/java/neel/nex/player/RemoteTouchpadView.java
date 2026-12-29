@@ -6,7 +6,9 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.HapticFeedbackConstants;
+import android.os.Bundle;
 import android.view.MotionEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.View;
 
 /**
@@ -29,7 +31,10 @@ import android.view.View;
 final class RemoteTouchpadView extends View {
 
     interface OnKeyListener {
-        void onKey(int keyCode, int direction);
+        /** @return true if the key was accepted (sent or
+         *  queued); haptics fire only then, never for a
+         *  refused press. */
+        boolean onKey(int keyCode, int direction);
     }
 
     private static final long TAP_MS = 300L;
@@ -51,6 +56,10 @@ final class RemoteTouchpadView extends View {
     private boolean twoFinger;
     private boolean twoMoved;
     private boolean gestureConsumed;
+    /** An arrow already fired this gesture: a later
+     *  two-finger tap must not also fire Back (A22). */
+    private boolean strokeFired;
+    private boolean suppressClick;
     private long twoDownAt;
     private float twoDownX, twoDownY, twoLastX, twoLastY;
 
@@ -59,9 +68,11 @@ final class RemoteTouchpadView extends View {
             if (!twoFinger && maxMoveDp < TAP_SLOP_DP
                     && !stroke.isStroking()) {
                 longSent = true;
-                fire(RemoteUiChunk.KEY_CENTER,
-                        RemoteUiChunk.DIR_START_LONG);
-                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                if (fire(RemoteUiChunk.KEY_CENTER,
+                        RemoteUiChunk.DIR_START_LONG)) {
+                    performHapticFeedback(
+                            HapticFeedbackConstants.LONG_PRESS);
+                }
             }
         }
     };
@@ -96,15 +107,19 @@ final class RemoteTouchpadView extends View {
 
     void setOnKeyListener(OnKeyListener l) { listener = l; }
 
-    private void fire(int keyCode, int direction) {
+    private boolean fire(int keyCode, int direction) {
         OnKeyListener l = listener;
-        if (l != null) l.onKey(keyCode, direction);
+        return l != null && l.onKey(keyCode, direction);
     }
 
-    /** One stroke actually sent: arrow + its haptic tick. */
+    /** One stroke actually sent: arrow + its subtle tick,
+     *  only when the stroke was accepted. */
     private void dispatchStroke(int keyCode) {
-        fire(keyCode, RemoteUiChunk.DIR_SHORT);
-        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        strokeFired = true;
+        if (fire(keyCode, RemoteUiChunk.DIR_SHORT)) {
+            performHapticFeedback(
+                    HapticFeedbackConstants.CLOCK_TICK);
+        }
     }
 
     /** Stroke earned by a move: send it, restart tick cadence. */
@@ -145,6 +160,7 @@ final class RemoteTouchpadView extends View {
                 twoFinger = false;
                 twoMoved = false;
                 gestureConsumed = false;
+                strokeFired = false;
                 stroke.begin(downX / density, downY / density, now);
                 stopRepeat();
                 handler.postDelayed(longOk, LONG_OK_MS);
@@ -195,16 +211,37 @@ final class RemoteTouchpadView extends View {
                 return true;
             }
             case MotionEvent.ACTION_POINTER_UP: {
+                // Only the 2 -> 1 transition ends a two-finger
+                // gesture; a third finger lifting is ignored
+                // (A22).
+                if (!twoFinger || e.getPointerCount() != 2) {
+                    return true;
+                }
                 stopRepeat();
                 twoStroke.onUp(now);
-                if (twoFinger && !twoMoved && !gestureConsumed
+                if (!twoMoved && !gestureConsumed && !strokeFired
                         && now - twoDownAt < TWO_FINGER_TAP_MS
                         && now - downAt < TWO_FINGER_TAP_MS) {
                     gestureConsumed = true;
-                    fire(RemoteUiChunk.KEY_BACK,
-                            RemoteUiChunk.DIR_SHORT);
-                    performHapticFeedback(
-                            HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (fire(RemoteUiChunk.KEY_BACK,
+                            RemoteUiChunk.DIR_SHORT)) {
+                        performHapticFeedback(
+                                HapticFeedbackConstants.VIRTUAL_KEY);
+                    }
+                }
+                if (!gestureConsumed) {
+                    // Re-anchor the remaining finger as a fresh
+                    // one-finger stroke instead of leaving the
+                    // pad dead until all fingers lift (A22).
+                    // maxMoveDp at slop: its release is no tap.
+                    int remaining = 1 - e.getActionIndex();
+                    twoFinger = false;
+                    downAt = now;
+                    downX = lastX = e.getX(remaining);
+                    downY = lastY = e.getY(remaining);
+                    maxMoveDp = TAP_SLOP_DP;
+                    stroke.begin(downX / density,
+                            downY / density, now);
                 }
                 return true;
             }
@@ -218,16 +255,20 @@ final class RemoteTouchpadView extends View {
                         releaseLong();
                     } else if (now - downAt < TAP_MS
                             && maxMoveDp < TAP_SLOP_DP) {
-                        fire(RemoteUiChunk.KEY_CENTER,
-                                RemoteUiChunk.DIR_SHORT);
-                        performHapticFeedback(
-                                HapticFeedbackConstants.KEYBOARD_TAP);
+                        if (fire(RemoteUiChunk.KEY_CENTER,
+                                RemoteUiChunk.DIR_SHORT)) {
+                            performHapticFeedback(
+                                    HapticFeedbackConstants
+                                            .VIRTUAL_KEY);
+                        }
                     }
                 } else {
                     releaseLong();
                 }
                 twoFinger = false;
+                suppressClick = true;
                 performClick();
+                suppressClick = false;
                 return true;
             }
             case MotionEvent.ACTION_CANCEL: {
@@ -297,8 +338,47 @@ final class RemoteTouchpadView extends View {
         super.onDetachedFromWindow();
     }
 
+    /** Accessibility activation is a real OK (A21); touch
+     *  release suppresses it because the gesture already
+     *  fired its own key. Scroll actions map to arrows. */
     @Override public boolean performClick() {
         super.performClick();
+        if (!suppressClick && fire(RemoteUiChunk.KEY_CENTER,
+                RemoteUiChunk.DIR_SHORT)) {
+            performHapticFeedback(
+                    HapticFeedbackConstants.VIRTUAL_KEY);
+        }
         return true;
+    }
+
+    @Override public void onInitializeAccessibilityNodeInfo(
+            AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        info.addAction(AccessibilityNodeInfo
+                .AccessibilityAction.ACTION_SCROLL_UP);
+        info.addAction(AccessibilityNodeInfo
+                .AccessibilityAction.ACTION_SCROLL_DOWN);
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(0x10001, "Left"));
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(0x10002, "Right"));
+    }
+
+    @Override public boolean performAccessibilityAction(
+            int action, Bundle args) {
+        int key = action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.getId()
+                ? RemoteUiChunk.KEY_UP
+                : action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.getId()
+                        ? RemoteUiChunk.KEY_DOWN
+                        : action == 0x10001
+                                ? RemoteUiChunk.KEY_LEFT
+                                : action == 0x10002
+                                        ? RemoteUiChunk.KEY_RIGHT : 0;
+        if (key != 0) {
+            if (fire(key, RemoteUiChunk.DIR_SHORT)) {
+                performHapticFeedback(
+                        HapticFeedbackConstants.VIRTUAL_KEY);
+            }
+            return true;
+        }
+        return super.performAccessibilityAction(action, args);
     }
 }

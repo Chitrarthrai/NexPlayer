@@ -40,14 +40,17 @@ public class RemoteUiGuardTest {
                 new RemoteStoreChunk.Tv("Living Room TV",
                         "192.168.1.50", PIN64),
                 new RemoteStoreChunk.Tv("Bed\troom\nTV\\x",
-                        "10.0.0.9", PIN64));
+                        "10.0.0.9",
+                        "fedcba9876543210fedcba9876543210"
+                                + "fedcba9876543210"
+                                + "fedcba9876543210"));
         List<RemoteStoreChunk.Tv> back =
                 RemoteStoreChunk.decode(RemoteStoreChunk.encode(tvs));
         assertEquals(2, back.size());
         assertEquals("Living Room TV", back.get(0).name);
         assertEquals("192.168.1.50", back.get(0).host);
         assertEquals(PIN64, back.get(0).pin);
-        assertEquals("Bed\troom\nTV\\x", back.get(1).name);
+        assertEquals("Bed room TV\\x", back.get(1).name); // control chars sanitized
         assertEquals("10.0.0.9", back.get(1).host);
         assertTrue(RemoteStoreChunk.decode("").isEmpty());
         assertTrue(RemoteStoreChunk.decode(null).isEmpty());
@@ -499,5 +502,128 @@ public class RemoteUiGuardTest {
                 "@drawable/remote_app_tile_crunchyroll"));
         assertTrue(layout.contains(
                 "@drawable/remote_app_tile_youtube"));
+    }
+
+    // ---- wake wedge / intent queue (7.5.1 area A) ------------
+
+    @Test public void intentExpiryIsStrict() {
+        assertTrue(RemoteUiChunk.intentFresh(2_000L, 1_999L));
+        assertFalse(RemoteUiChunk.intentFresh(2_000L, 2_000L));
+        assertFalse(RemoteUiChunk.intentFresh(0L, 1L));
+    }
+
+    @Test public void setActiveAndConfigureShapes() {
+        // Proactive set_active is field 2 carrying the bits.
+        java.util.List<RemotePbChunk.Field> active =
+                RemotePbChunk.parse(
+                        RemoteSessionChunk.setActiveMessage(0x253));
+        RemotePbChunk.Field f2 = RemotePbChunk.find(active, 2);
+        assertTrue(f2 != null);
+        assertEquals(0x253L,
+                RemotePbChunk.find(f2.sub(), 1).num);
+        java.util.List<RemotePbChunk.Field> conf =
+                RemotePbChunk.parse(
+                        RemoteSessionChunk.configureMessage(0x253));
+        RemotePbChunk.Field f1 = RemotePbChunk.find(conf, 1);
+        assertTrue(f1 != null);
+        assertEquals(0x253L,
+                RemotePbChunk.find(f1.sub(), 1).num);
+        // Split budgets: patient handshake, short TCP.
+        assertTrue(RemoteSessionChunk.HANDSHAKE_TIMEOUT_MS
+                > RemoteSessionChunk.TCP_TIMEOUT_MS);
+    }
+
+    @Test public void readyDeadlineAndBundledFields()
+            throws Exception {
+        String ui = read(
+                "src/main/java/neel/nex/player/RemoteUiChunk.java");
+        // Deadline armed on transport-up, clears in-flight,
+        // generation-owned.
+        assertTrue(ui.contains("onTransportUp"));
+        assertTrue(ui.contains("armReadyDeadline(gen, tv,"));
+        assertTrue(ui.contains("onConfigured"));
+        assertTrue(ui.contains("READY_DEADLINE_MS"));
+        assertTrue(ui.contains("cancelReadyDeadline()"));
+        String session = read(
+                "src/main/java/neel/nex/player/RemoteSessionChunk.java");
+        // Bundled fields: no else-if chain in handle().
+        int handle = session.indexOf("private void handle(");
+        String body = session.substring(handle,
+                session.indexOf("private static int clampVolume",
+                        handle));
+        assertFalse(body.contains("} else if"));
+        // Proactive set_active right after configure reply.
+        assertTrue(body.contains("configureMessage(active)"));
+        assertTrue(body.contains("setActiveMessage(active)"));
+    }
+
+    @Test public void powerDoneAppsIntentsQueue()
+            throws Exception {
+        String ui = read(
+                "src/main/java/neel/nex/player/RemoteUiChunk.java");
+        assertTrue(ui.contains("pendingPowerUntil"));
+        assertTrue(ui.contains("pendingEnterUntil"));
+        assertTrue(ui.contains("pendingLaunchPkg"));
+        assertTrue(ui.contains("deliverIntents(session)"));
+        assertTrue(ui.contains("clearIntents()"));
+        // WoL on its own thread, not behind the bg executor.
+        assertTrue(ui.contains("nexplayer-tv-remote-wake"));
+    }
+
+    @Test public void manualIpAllowsEveryDot() throws Exception {
+        String layout = read(
+                "src/main/res/layout/dialog_remote_manual_ip.xml");
+        assertTrue(layout.contains("android:inputType=\"textUri\""));
+        assertFalse(layout.contains("numberDecimal"));
+        String list = read(
+                "src/main/java/neel/nex/player/RemoteListChunk.java");
+        assertTrue(list.contains("DigitsKeyListener"));
+        assertTrue(list.contains("\"0123456789.\""));
+    }
+
+    @Test public void toggleOffPageAndRepairRoute()
+            throws Exception {
+        String activity = read(
+                "src/main/java/neel/nex/player/RemoteActivity.java");
+        assertTrue(activity.contains(
+                "if (!BottomNav.remoteTabShown(this))"));
+        assertTrue(activity.contains("onPairAgainNeeded"));
+        assertTrue(activity.contains("listChunk.beginRepair(tv)"));
+        String list = read(
+                "src/main/java/neel/nex/player/RemoteListChunk.java");
+        assertTrue(list.contains("void beginRepair("));
+        assertTrue(list.contains("remote_pair_again_menu"));
+        String ui = read(
+                "src/main/java/neel/nex/player/RemoteUiChunk.java");
+        // Record pin authoritative, per-host one-shot fallback.
+        assertTrue(ui.contains("tryPinFallback(tv)"));
+        assertTrue(ui.contains("onPairAgainNeeded(tv)"));
+    }
+
+    @Test public void discoveryResolveAndCandidateGuards()
+            throws Exception {
+        String disc = read(
+                "src/main/java/neel/nex/player/RemoteDiscoveryChunk.java");
+        assertTrue(disc.contains("RESOLVE_TIMEOUT_MS"));
+        assertTrue(disc.contains("lostServices"));
+        assertTrue(disc.contains("seq != resolveSeq"));
+        String ui = read(
+                "src/main/java/neel/nex/player/RemoteUiChunk.java");
+        assertTrue(ui.contains("evaluateKnownCandidates()"));
+        assertTrue(ui.contains("pendingCandidates"));
+        assertTrue(ui.contains("NAME_GATE_FAILURES"));
+        assertTrue(ui.contains("restartDiscovery"));
+    }
+
+    @Test public void pairingCapAndPaste() throws Exception {
+        String ui = read(
+                "src/main/java/neel/nex/player/RemoteUiChunk.java");
+        assertTrue(ui.contains("MAX_PAIR_CODE_ATTEMPTS"));
+        assertTrue(ui.contains("pairCodeAttempts"));
+        String list = read(
+                "src/main/java/neel/nex/player/RemoteListChunk.java");
+        // Strip-then-cap paste, not LengthFilter(6) truncation.
+        assertFalse(list.contains("LengthFilter(6)"));
+        assertTrue(list.contains("clean.substring(0, 6)"));
     }
 }

@@ -21,9 +21,16 @@ import android.view.View;
  * All protocol work routes through RemoteUiChunk.Controller;
  * this activity owns page state, the pill fade, the phone
  * volume rocker (TV volume while the remote page is open) and
- * lifecycle: session/discovery close when the page leaves, and
- * the controller registers itself so Settings toggle-off can
- * shut it down before wiping paired TVs + identity.
+ * lifecycle. Leaving with the pad open arms a 12-minute grace
+ * session (RemoteGraceChunk + RemoteSessionService): the
+ * controller is retained, not disconnected, and returning —
+ * same instance, recreated instance, or notification tap —
+ * reattaches to it without reconnecting if it is still live.
+ * Leaving from the list, closing the pad, toggle-off, unpair
+ * and grace expiry all close the session as before. The
+ * controller registers itself so Settings toggle-off can shut
+ * it down before wiping paired TVs + identity, including
+ * while retained with no live activity.
  */
 public class RemoteActivity extends ThemedActivity
         implements RemoteListChunk.Host, RemotePadChunk.Host {
@@ -41,7 +48,6 @@ public class RemoteActivity extends ThemedActivity
     private View addTv;
     private boolean padOpen;
     private String padHost;
-    private boolean wasStopped;
     // Page-transition state. The layout root is a FrameLayout:
     // the pages frame is always full-height and header/pill
     // overlay it, so a transition frame is alpha/translation/
@@ -80,15 +86,44 @@ public class RemoteActivity extends ThemedActivity
         bottomNav.setAccessibilityTraversalAfter(
                 R.id.remotePageList);
 
-        controller = RemoteUiChunk.create(this);
+        // Grace/instant-resume: adopt a retained pad session
+        // (return after Home, rotation, task removal, or the
+        // grace notification tap) instead of building a fresh
+        // controller and reconnecting from zero. adopt()
+        // validates toggle + pairing and tears down anything
+        // expired/invalid; a null controller in the result
+        // means the session expired but the TV may resume on
+        // a fresh controller, straight onto the pad.
+        RemoteGraceChunk.consumePrepared(this);
+        RemoteGraceChunk.Resume resume =
+                RemoteGraceChunk.adopt(this, this);
+        controller = resume != null && resume.controller != null
+                ? resume.controller
+                : RemoteUiChunk.create(this);
         controller.setListener(listener);
         RemoteUiChunk.registerActive(controller);
         listChunk = new RemoteListChunk(this, this);
         padChunk = new RemotePadChunk(this, this);
         listChunk.refresh();
         BottomNav.attach(this, BottomNav.REMOTE);
+        if (BottomNav.remoteTabShown(this)) {
+            RemoteGraceChunk.ensureNetworkCallback(this);
+        }
 
-        if (savedInstanceState != null) {
+        if (resume != null) {
+            // Prefer the current store record for this host
+            // (pin/MAC may have been re-paired since the
+            // retained record was captured).
+            RemoteStoreChunk.Tv tv = resume.tv;
+            for (RemoteStoreChunk.Tv paired
+                    : RemoteStoreChunk.list(this)) {
+                if (paired.host.equals(tv.host)) {
+                    tv = paired;
+                    break;
+                }
+            }
+            openRemote(tv);
+        } else if (savedInstanceState != null) {
             // Saved state carries only the host's SHA-256 tag,
             // never the TV's IP itself (VAPT L6). A legacy raw
             // host from an older build still matches once.
@@ -108,22 +143,73 @@ public class RemoteActivity extends ThemedActivity
 
     @Override protected void onResume() {
         super.onResume();
+        // Toggle-off dead page (A7): Remote was turned off
+        // (and paired TVs wiped) while this page sat in the
+        // back stack. Its controller is shut down and every
+        // control would silently no-op, so leave instead of
+        // stranding the user on a dead pad/list.
+        if (!BottomNav.remoteTabShown(this)) {
+            finish();
+            return;
+        }
         // Re-attach so toggling the tab off elsewhere (or a
         // theme change) settles/strands exactly like Modules —
         // including from the pad page, where the pill itself
         // stays faded out (attach never touches its alpha).
         BottomNav.attach(this, BottomNav.REMOTE);
-        if (!padOpen) listChunk.refresh();
+        RemoteStoreChunk.noteEnabled();
+        // Re-register after a non-grace stop released it;
+        // Wi-Fi returning then kicks a dropped pad session.
+        RemoteGraceChunk.ensureNetworkCallback(this);
+        if (controller.isShutdown()) {
+            // Toggle-off killed this controller while the page
+            // was in the back stack; even if the tab is back
+            // on, this instance can never connect again (A7).
+            finish();
+            return;
+        }
+        if (!padOpen) {
+            listChunk.refresh();
+        } else if (!controller.isConnectingOrConnected()
+                && padChunk.currentTv() != null) {
+            // Resume reconnect (A12): multi-window/PiP/dialog
+            // returns that never went through onStop/onStart
+            // still revive a dead session. Live attempts are
+            // untouched.
+            controller.connect(padChunk.currentTv());
+        }
     }
 
     @Override protected void onStop() {
-        // Nothing network runs while the page is not visible:
-        // session closes, discovery stops, held keys release.
-        // The pad page reconnects on return via onStart.
-        wasStopped = true;
         settlePageState();
+        // Held keys always release: a key must never stick on
+        // the TV while the page is gone, grace or not.
         controller.releaseAllKeys();
-        controller.disconnect();
+        // Grace: pad open + toggle on + TV still paired + FGS
+        // running (started at pad-open, while foreground)
+        // retains the session for 12 minutes instead of
+        // disconnecting. Anything else keeps the old rule —
+        // nothing network runs while the page is not visible:
+        // session closes, discovery stops. A stale instance
+        // whose session a newer instance adopted must not
+        // disconnect the shared controller.
+        boolean grace = padOpen && padChunk.currentTv() != null
+                && BottomNav.remoteTabShown(this)
+                && RemoteGraceChunk.armGrace(this, this);
+        if (!grace
+                && !RemoteGraceChunk.ownedByOther(this, controller)) {
+            controller.disconnect();
+            if (padOpen) {
+                // No grace will protect this session, so the
+                // FGS/holder must not outlive the stop either.
+                RemoteGraceChunk.onPadClosed(this);
+            }
+            RemoteGraceChunk.releaseNetworkCallbackIfIdle(this);
+        }
+        // UI hygiene either way: dialogs/sheets/keyboard close,
+        // typed text clears, add-TV discovery/pairing stops.
+        // Session rediscovery (wantConnected && !ready) is
+        // unaffected by stopDiscovery and continues in grace.
         listChunk.closeAll();
         padChunk.closeAll();
         super.onStop();
@@ -131,16 +217,62 @@ public class RemoteActivity extends ThemedActivity
 
     @Override protected void onStart() {
         super.onStart();
-        if (wasStopped && padOpen && padChunk.currentTv() != null
-                && BottomNav.remoteTabShown(this)) {
+        if (!padOpen || padChunk.currentTv() == null
+                || !BottomNav.remoteTabShown(this)) {
+            return;
+        }
+        if (controller.isShutdown()) {
+            // Grace expired while away (toggle-off is handled
+            // by the onResume finish below): if the TV is
+            // still paired, swap in a fresh controller and
+            // reconnect on the same pad page instead of
+            // stranding the user. Wiped/unpaired stays on the
+            // A7 finish path.
+            if (!padTvStillPaired()) return;
+            RemoteUiChunk.unregisterActive(controller);
+            controller = RemoteUiChunk.create(this);
+            controller.setListener(listener);
+            RemoteUiChunk.registerActive(controller);
+        }
+        // Instant resume: cancel the grace deadline, make sure
+        // the FGS/holder describe this pad again, and connect
+        // only if the retained session is not already
+        // connecting/connected — connect() tears a live
+        // session down first, so calling it unconditionally
+        // (the old onStart) destroyed the very session grace
+        // kept alive.
+        RemoteGraceChunk.onPadOpened(this, this, controller,
+                padChunk.currentTv());
+        if (!controller.isConnectingOrConnected()) {
             controller.connect(padChunk.currentTv());
         }
-        wasStopped = false;
+    }
+
+    private boolean padTvStillPaired() {
+        if (padHost == null) return false;
+        for (RemoteStoreChunk.Tv tv : RemoteStoreChunk.list(this)) {
+            if (padHost.equals(tv.host)) return true;
+        }
+        return false;
     }
 
     @Override protected void onDestroy() {
-        RemoteUiChunk.unregisterActive(controller);
-        controller.shutdown();
+        if (RemoteGraceChunk.ownedByOther(this, controller)) {
+            // A newer instance adopted this controller
+            // (CLEAR_TOP recreation): it owns the listener,
+            // the active registration and the session now.
+            super.onDestroy();
+            return;
+        }
+        boolean retained = RemoteGraceChunk.onActivityDestroyed(
+                this, this, controller, isFinishing());
+        if (!retained) {
+            RemoteUiChunk.unregisterActive(controller);
+            controller.shutdown();
+        }
+        // Retained: controller stays registered as active so
+        // toggle-off can still shut it down, listener already
+        // nulled by the grace chunk, deadline bounds it.
         super.onDestroy();
     }
 
@@ -201,8 +333,29 @@ public class RemoteActivity extends ThemedActivity
     @Override public void openRemote(RemoteStoreChunk.Tv tv) {
         padOpen = true;
         padHost = tv.host;
+        // Instant resume: a retained session for this same TV
+        // that is already connecting/connected must not be
+        // connect()ed again — Impl.connect() closes the
+        // session first, which would throw away the grace
+        // window's whole point. Switching TVs, or a dropped
+        // session, connects as before. Retaining + starting
+        // the grace FGS happens here, while the activity is
+        // foreground (an onStop FGS start can be refused on
+        // Android 12+); onStop only arms the deadline.
+        boolean alreadyLive = RemoteGraceChunk
+                .sessionWantedFor(controller, tv.host)
+                && controller.isConnectingOrConnected();
         padChunk.open(tv);
-        controller.connect(tv);
+        RemoteGraceChunk.onPadOpened(this, this, controller, tv);
+        if (!alreadyLive) {
+            controller.connect(tv);
+        } else if (controller.isConnected()) {
+            // padChunk.open() seeds "Connecting…" and a live
+            // retained session fires no new state event, so
+            // sync the status explicitly or instant resume
+            // would show Connecting forever on a working pad.
+            padChunk.setStatus(RemoteUiChunk.STATE_CONNECTED, null);
+        }
         if (pageList.getHeight() <= 0) {
             // Restored before first layout: nothing on screen
             // to crossfade from, settle instantly.
@@ -258,6 +411,10 @@ public class RemoteActivity extends ThemedActivity
         padHost = null;
         controller.releaseAllKeys();
         controller.disconnect();
+        // User closed the pad: grace ends immediately, FGS
+        // stops, holder clears. Controller stays alive for
+        // the list page.
+        RemoteGraceChunk.onPadClosed(this);
         padChunk.closeAll();
         // The saved-TV list rebuild runs while header/list/
         // pill are still GONE, so even if it crosses a vsync
@@ -438,6 +595,10 @@ public class RemoteActivity extends ThemedActivity
     }
 
     @Override public void onTvRemoved(String host) {
+        // Unpairing the current TV stops grace + FGS as well
+        // as the session (the service tick's paired-check is
+        // the backstop for removals that bypass this page).
+        RemoteGraceChunk.onTvRemoved(this, host);
         if (host != null && host.equals(padHost)) {
             controller.disconnect();
         }
@@ -461,7 +622,14 @@ public class RemoteActivity extends ThemedActivity
 
                 @Override public void onConnectionState(int state,
                                                         String message) {
-                    if (padOpen) padChunk.setStatus(state, message);
+                    if (padOpen) {
+                        padChunk.setStatus(state, message);
+                    } else if (state
+                            == RemoteUiChunk.STATE_DISCONNECTED) {
+                        // Mute dimming must not survive into the
+                        // next pad open (A28).
+                        padChunk.resetMute();
+                    }
                 }
 
                 @Override public void onVolume(int level, int max,
@@ -470,8 +638,7 @@ public class RemoteActivity extends ThemedActivity
                 }
 
                 @Override public void onPower(boolean on) {
-                    // Power state has no dedicated UI; the status
-                    // line already tells the truth about the link.
+                    if (padOpen) padChunk.onPower(on);
                 }
 
                 @Override public void onKeyboardRequested() {
@@ -488,7 +655,21 @@ public class RemoteActivity extends ThemedActivity
                 @Override public void onTvAddressChanged(
                         RemoteStoreChunk.Tv tv) {
                     padHost = tv.host;
+                    // Keep the grace holder on the proven new
+                    // record, or its paired-check would kill
+                    // the session as "unpaired".
+                    RemoteGraceChunk.onTvAddressChanged(tv);
                     padChunk.onTvAddressChanged(tv);
+                }
+
+                @Override public void onPairAgainNeeded(
+                        RemoteStoreChunk.Tv tv) {
+                    // Pin no longer matches: straight into
+                    // re-pairing this TV (Cancel stays
+                    // available) instead of a dead status line
+                    // with no route forward (A8).
+                    if (padOpen) closeRemote();
+                    listChunk.beginRepair(tv);
                 }
             };
 }

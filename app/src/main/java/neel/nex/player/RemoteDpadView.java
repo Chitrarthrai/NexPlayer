@@ -9,7 +9,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
 import android.view.HapticFeedbackConstants;
+import android.os.Bundle;
 import android.view.MotionEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.View;
 
 /**
@@ -32,7 +34,10 @@ import android.view.View;
 final class RemoteDpadView extends View {
 
     interface OnKeyListener {
-        void onKey(int keyCode, int direction);
+        /** @return true if the key was accepted (sent or
+         *  queued); haptics fire only then, never for a
+         *  refused press. */
+        boolean onKey(int keyCode, int direction);
     }
 
     private static final int ZONE_NONE = 0, ZONE_UP = 1, ZONE_DOWN = 2,
@@ -50,13 +55,21 @@ final class RemoteDpadView extends View {
 
     private OnKeyListener listener;
     private int pressedZone = ZONE_NONE;
+    private int startedZone = ZONE_NONE;
+    private int activePointerId = MotionEvent.INVALID_POINTER_ID;
     private boolean centerLongSent;
+    private boolean suppressClick;
 
     private final Runnable repeat = new Runnable() {
         @Override public void run() {
             int key = keyFor(pressedZone);
             if (key != 0 && pressedZone != ZONE_CENTER) {
-                fire(key, RemoteUiChunk.DIR_SHORT);
+                if (fire(key, RemoteUiChunk.DIR_SHORT)) {
+                    // Held-repeat step: subtle tick per
+                    // accepted repeat, like a swipe step.
+                    performHapticFeedback(
+                            HapticFeedbackConstants.CLOCK_TICK);
+                }
                 handler.postDelayed(this, REPEAT_MS);
             }
         }
@@ -66,8 +79,11 @@ final class RemoteDpadView extends View {
         @Override public void run() {
             if (pressedZone == ZONE_CENTER) {
                 centerLongSent = true;
-                fire(RemoteUiChunk.KEY_CENTER, RemoteUiChunk.DIR_START_LONG);
-                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                if (fire(RemoteUiChunk.KEY_CENTER,
+                        RemoteUiChunk.DIR_START_LONG)) {
+                    performHapticFeedback(
+                            HapticFeedbackConstants.LONG_PRESS);
+                }
             }
         }
     };
@@ -116,9 +132,9 @@ final class RemoteDpadView extends View {
 
     void setOnKeyListener(OnKeyListener l) { listener = l; }
 
-    private void fire(int keyCode, int direction) {
+    private boolean fire(int keyCode, int direction) {
         OnKeyListener l = listener;
-        if (l != null) l.onKey(keyCode, direction);
+        return l != null && l.onKey(keyCode, direction);
     }
 
     private static int keyFor(int zone) {
@@ -191,6 +207,14 @@ final class RemoteDpadView extends View {
     }
 
     private int zoneAt(float x, float y) {
+        return zoneAt(x, y, ZONE_NONE);
+    }
+
+    /** Zone with boundary hysteresis (A21): while a direction
+     *  is pressed, the other axis must win by 15% before the
+     *  zone switches, so jitter on a diagonal does not fire
+     *  alternating arrows. */
+    private int zoneAt(float x, float y, int current) {
         float cx = getWidth() / 2f;
         float cy = getHeight() / 2f;
         float dx = x - cx;
@@ -199,9 +223,14 @@ final class RemoteDpadView extends View {
         float dist = (float) Math.hypot(dx, dy);
         if (dist > r) return ZONE_NONE;
         if (dist <= r * 0.39f) return ZONE_CENTER;
-        if (Math.abs(dx) > Math.abs(dy)) {
-            return dx > 0 ? ZONE_RIGHT : ZONE_LEFT;
+        float ax = Math.abs(dx), ay = Math.abs(dy);
+        boolean horizontal = ax > ay;
+        if (current == ZONE_LEFT || current == ZONE_RIGHT) {
+            horizontal = ay <= ax * 1.15f;
+        } else if (current == ZONE_UP || current == ZONE_DOWN) {
+            horizontal = ax > ay * 1.15f;
         }
+        if (horizontal) return dx > 0 ? ZONE_RIGHT : ZONE_LEFT;
         return dy > 0 ? ZONE_DOWN : ZONE_UP;
     }
 
@@ -210,11 +239,26 @@ final class RemoteDpadView extends View {
             case MotionEvent.ACTION_DOWN: {
                 int zone = zoneAt(e.getX(), e.getY());
                 if (zone == ZONE_NONE) return false;
+                activePointerId = e.getPointerId(0);
+                startedZone = zone;
                 press(zone);
                 return true;
             }
+            case MotionEvent.ACTION_POINTER_DOWN:
+                // Extra fingers never steal the gesture (A21).
+                return true;
             case MotionEvent.ACTION_MOVE: {
-                int zone = zoneAt(e.getX(), e.getY());
+                int idx = e.findPointerIndex(activePointerId);
+                if (idx < 0) return true;
+                int zone = zoneAt(e.getX(idx), e.getY(idx),
+                        pressedZone);
+                // Sliding into the centre from a direction is
+                // not an OK press (A21): centre only counts
+                // when the gesture started there.
+                if (zone == ZONE_CENTER
+                        && startedZone != ZONE_CENTER) {
+                    zone = ZONE_NONE;
+                }
                 if (zone != pressedZone) {
                     releaseCenterLong();
                     stopTimers();
@@ -227,23 +271,48 @@ final class RemoteDpadView extends View {
                 }
                 return true;
             }
+            case MotionEvent.ACTION_POINTER_UP: {
+                if (e.getPointerId(e.getActionIndex())
+                        == activePointerId) {
+                    // The tracked finger lifted: end the press
+                    // cleanly; remaining fingers are ignored
+                    // until all lift (no coordinate jump).
+                    releaseCenterLong();
+                    stopTimers();
+                    pressedZone = ZONE_NONE;
+                    activePointerId =
+                            MotionEvent.INVALID_POINTER_ID;
+                    invalidate();
+                }
+                return true;
+            }
             case MotionEvent.ACTION_UP: {
-                boolean wasCenter = pressedZone == ZONE_CENTER;
+                boolean wasCenter = pressedZone == ZONE_CENTER
+                        && startedZone == ZONE_CENTER;
                 boolean longSent = centerLongSent;
                 releaseCenterLong();
                 stopTimers();
                 pressedZone = ZONE_NONE;
+                startedZone = ZONE_NONE;
+                activePointerId = MotionEvent.INVALID_POINTER_ID;
                 invalidate();
-                if (wasCenter && !longSent) {
-                    fire(RemoteUiChunk.KEY_CENTER, RemoteUiChunk.DIR_SHORT);
+                if (wasCenter && !longSent
+                        && fire(RemoteUiChunk.KEY_CENTER,
+                                RemoteUiChunk.DIR_SHORT)) {
+                    performHapticFeedback(
+                            HapticFeedbackConstants.VIRTUAL_KEY);
                 }
+                suppressClick = true;
                 performClick();
+                suppressClick = false;
                 return true;
             }
             case MotionEvent.ACTION_CANCEL: {
                 releaseCenterLong();
                 stopTimers();
                 pressedZone = ZONE_NONE;
+                startedZone = ZONE_NONE;
+                activePointerId = MotionEvent.INVALID_POINTER_ID;
                 invalidate();
                 return true;
             }
@@ -256,11 +325,16 @@ final class RemoteDpadView extends View {
         pressedZone = zone;
         centerLongSent = false;
         invalidate();
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         if (zone == ZONE_CENTER) {
+            // No key is sent yet (tap fires on release,
+            // long-OK at LONG_OK_MS), so no tick yet either:
+            // feedback means the input was accepted.
             handler.postDelayed(longOk, LONG_OK_MS);
         } else {
-            fire(keyFor(zone), RemoteUiChunk.DIR_SHORT);
+            if (fire(keyFor(zone), RemoteUiChunk.DIR_SHORT)) {
+                performHapticFeedback(
+                        HapticFeedbackConstants.VIRTUAL_KEY);
+            }
             handler.postDelayed(repeat, REPEAT_FIRST_MS);
         }
     }
@@ -305,11 +379,53 @@ final class RemoteDpadView extends View {
         releaseCenterLong();
         stopTimers();
         pressedZone = ZONE_NONE;
+        startedZone = ZONE_NONE;
+        activePointerId = MotionEvent.INVALID_POINTER_ID;
         super.onDetachedFromWindow();
     }
 
+    /** Accessibility activation is a real OK (A21); touch
+     *  release suppresses it because the gesture already
+     *  fired its own key. Directional scroll actions map to
+     *  the arrows. */
     @Override public boolean performClick() {
         super.performClick();
+        if (!suppressClick && fire(RemoteUiChunk.KEY_CENTER,
+                RemoteUiChunk.DIR_SHORT)) {
+            performHapticFeedback(
+                    HapticFeedbackConstants.VIRTUAL_KEY);
+        }
         return true;
+    }
+
+    @Override public void onInitializeAccessibilityNodeInfo(
+            AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        info.addAction(AccessibilityNodeInfo
+                .AccessibilityAction.ACTION_SCROLL_UP);
+        info.addAction(AccessibilityNodeInfo
+                .AccessibilityAction.ACTION_SCROLL_DOWN);
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(0x10001, "Left"));
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(0x10002, "Right"));
+    }
+
+    @Override public boolean performAccessibilityAction(
+            int action, Bundle args) {
+        int key = action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.getId()
+                ? RemoteUiChunk.KEY_UP
+                : action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.getId()
+                        ? RemoteUiChunk.KEY_DOWN
+                        : action == 0x10001
+                                ? RemoteUiChunk.KEY_LEFT
+                                : action == 0x10002
+                                        ? RemoteUiChunk.KEY_RIGHT : 0;
+        if (key != 0) {
+            if (fire(key, RemoteUiChunk.DIR_SHORT)) {
+                performHapticFeedback(
+                        HapticFeedbackConstants.VIRTUAL_KEY);
+            }
+            return true;
+        }
+        return super.performAccessibilityAction(action, args);
     }
 }
