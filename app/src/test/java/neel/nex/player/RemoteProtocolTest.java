@@ -140,11 +140,11 @@ public class RemoteProtocolTest {
         // Public host and missing identity are refused before
         // any socket exists.
         try {
-            new RemotePairingChunk(null, "8.8.8.8", "NexPlayer");
+            new RemotePairingChunk(null, "8.8.8.8");
             fail();
         } catch (IllegalArgumentException expected) {}
         try {
-            new RemotePairingChunk(null, "192.168.1.20", "NexPlayer");
+            new RemotePairingChunk(null, "192.168.1.20");
             fail();
         } catch (IllegalArgumentException expected) {}
     }

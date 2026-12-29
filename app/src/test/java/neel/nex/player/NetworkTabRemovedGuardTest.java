@@ -32,7 +32,7 @@ public class NetworkTabRemovedGuardTest {
         assertTrue(nav.contains("if (tab == NETWORK) return false"));
         assertTrue(nav.contains("jelly.setTabSelectable(NETWORK, false)"));
         assertTrue(nav.contains("jelly.setTabWeight(NETWORK, 0f)"));
-        assertTrue(nav.contains("(stranded || active == NETWORK) ? HOME : active"));
+        assertTrue(nav.contains("(stranded || active == NETWORK) ? fallback : active"));
         // Routing/deep-link case intact.
         assertTrue(nav.contains("case NETWORK:"));
         assertTrue(nav.contains("BrowserActivity.MODE_LOCAL"));

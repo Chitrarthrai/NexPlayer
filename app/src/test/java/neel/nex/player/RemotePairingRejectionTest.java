@@ -184,8 +184,10 @@ public class RemotePairingRejectionTest {
         int probe = ui.indexOf(
                 "probePairedSession(p.identity(), host,",
                 grace);
+        // E: identity + unique name + pin commit atomically
+        // at the old savePin point, after the probe.
         int save = ui.indexOf(
-                "RemoteIdentityChunk.savePin(", probe);
+                "RemoteIdentityChunk.commitPairedIdentity(", probe);
         int paired = ui.indexOf("cb.onPaired(pinHex)", save);
         assertTrue(finish > 0 && closeSync > finish
                 && grace > closeSync && probe > grace

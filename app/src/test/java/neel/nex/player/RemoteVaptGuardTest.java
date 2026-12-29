@@ -231,8 +231,11 @@ public class RemoteVaptGuardTest {
         assertTrue(ui.contains("gen != pairGen.get()"));
         // Secret writes carry the captured generation.
         assertTrue(ui.contains("secretGen"));
-        assertTrue(ui.contains("savePin(\n                                ctx, host, pin, secretGen)")
-                || ui.contains("ctx, host, pin, secretGen"));
+        // E: pairing commit (identity + name + pin) carries
+        // the captured secret generation, like savePin did.
+        assertTrue(ui.contains("commitPairedIdentity(")
+                && ui.contains("ctx, p.identity(), host, pin,")
+                && ui.contains("secretGen);"));
         // Bounded background queue.
         assertTrue(ui.contains("new ArrayBlockingQueue<Runnable>(8)"));
         assertTrue(ui.contains("executeBg"));

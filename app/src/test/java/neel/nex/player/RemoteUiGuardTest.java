@@ -340,7 +340,7 @@ public class RemoteUiGuardTest {
         assertTrue(ui.contains("new RemoteDiscoveryChunk(ctx)"));
         assertTrue(ui.contains("new RemotePairingChunk("));
         assertTrue(ui.contains("new RemoteSessionChunk("));
-        assertTrue(ui.contains("RemoteIdentityChunk.savePin"));
+        assertTrue(ui.contains("RemoteIdentityChunk.commitPairedIdentity"));
         assertTrue(ui.contains("shutdownActive"));
         // Wrong code: SecurityException keeps the socket open
         // for a retype (protocol API), it is not a dead pairing.
@@ -477,7 +477,7 @@ public class RemoteUiGuardTest {
         assertEquals(0.5f, RemoteAppsChunk.pivotFraction(5, 0, 0),
                 0.001f);
         // Frame path is transform/alpha only: no layout calls
-        // in applyFrame, blur pre-calculated in captureSnapshot,
+        // in applyFrame, flat solid backdrop (no blur),
         // bouncy overshoot opening.
         String chunk = read(
                 "src/main/java/neel/nex/player/RemoteAppsChunk.java");
@@ -487,15 +487,12 @@ public class RemoteUiGuardTest {
         assertFalse(frameBody.contains("setLayoutParams"));
         assertFalse(frameBody.contains("requestLayout"));
         assertFalse(frameBody.contains("setPadding"));
-        assertTrue(chunk.contains("captureSnapshot"));
+        assertFalse(chunk.contains("captureSnapshot"));
         assertTrue(chunk.contains("OvershootInterpolator"));
         assertTrue(chunk.contains("LAYER_TYPE_HARDWARE"));
-        // Frost covers EVERYTHING: snapshot filled opaque
-        // with nexBg before the page draw (7.0.14 transparent
-        // snapshot let sharp UI show through), blur view
-        // opaque too, brand tiles restored.
-        assertTrue(chunk.contains("canvas.drawColor(bg)"));
-        assertTrue(chunk.contains("blur.setBackgroundColor(bg)"));
+        // Backdrop opaque nexBg flat solid,
+        // brand tiles restored.
+        assertTrue(chunk.contains("backdrop.setBackgroundColor(bg)"));
         String layout = read(
                 "src/main/res/layout/activity_remote.xml");
         assertTrue(layout.contains(

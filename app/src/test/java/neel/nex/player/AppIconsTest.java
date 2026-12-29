@@ -88,7 +88,9 @@ public class AppIconsTest {
                 {".LauncherAuroraLight", "false",
                         "@mipmap/ic_launcher_aurora_light\""},
                 {".LauncherAuroraDark", "false",
-                        "@mipmap/ic_launcher_aurora_dark\""}};
+                        "@mipmap/ic_launcher_aurora_dark\""},
+                {".LauncherNexRemote", "false",
+                        "@mipmap/ic_launcher_nexremote\""}};
         for (String[] alias : aliases) {
             String block = aliasBlock(manifest, alias[0]);
             assertTrue(alias[0], block.contains(
