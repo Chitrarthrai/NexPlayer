@@ -245,7 +245,7 @@ final class PlayerModuleControls {
         byte[] png = ModuleLoader.asset(b.entry.moduleId, b.button.iconAsset);
         if (png == null) return null;
         try {
-            Bitmap bm = BitmapFactory.decodeByteArray(png, 0, png.length);
+            Bitmap bm = ModuleLoader.decodeAssetIcon(png, 256);
             if (bm == null) return null;
             BitmapDrawable dr = new BitmapDrawable(player.getResources(), bm);
             dr.setBounds(0, 0, size, size);

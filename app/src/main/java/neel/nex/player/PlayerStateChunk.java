@@ -139,6 +139,7 @@ abstract class PlayerStateChunk extends AppCompatActivity {
     protected abstract void liftStartCoverOnPlaying();
     protected abstract void savePosition();
     protected abstract void savePositionAsync();
+    protected abstract void setPlayIcon(boolean playing);
     protected abstract void applyOrientation();
     protected abstract String videoOrientation();
     public static final String EXTRA_URI = "uri";
@@ -296,6 +297,35 @@ abstract class PlayerStateChunk extends AppCompatActivity {
     protected boolean controlsVisible = true;
     /** True while the user pressed pause themselves (not a track switch). */
     protected boolean userPaused = false;
+    /** Audio focus + becoming-noisy (PlayerAudioFocus): a call,
+     *  another app, or a headset disconnect pauses the video;
+     *  nothing auto-resumes on focus gain. Cast mode is exempt
+     *  (audio is on the TV, not this phone). */
+    protected PlayerAudioFocus audioFocus;
+
+    protected void requestVideoAudioFocus() {
+        if (castMode != null) return;
+        if (audioFocus == null) {
+            audioFocus = new PlayerAudioFocus(this, new PlayerAudioFocus.PauseCallback() {
+                @Override public void onFocusPause() {
+                    if (castMode != null || player == null || seekPreview
+                            || backgrounded || isFinishing() || isDestroyed()) return;
+                    try {
+                        if (!player.isPlaying()) return;
+                        userPaused = true;
+                        player.pause();
+                        setPlayIcon(false);
+                        savePosition();
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
+        audioFocus.request();
+    }
+
+    protected void abandonVideoAudioFocus() {
+        if (audioFocus != null) audioFocus.abandon();
+    }
     /** 4.1: skip forward / back step from Settings (default 10 s). */
     protected long seekStepMs = 10_000L;
     /** 4.1: while paused, where the last skip went — libVLC's

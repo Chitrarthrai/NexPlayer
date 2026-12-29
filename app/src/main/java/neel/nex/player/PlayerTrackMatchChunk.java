@@ -245,11 +245,33 @@ abstract class PlayerTrackMatchChunk extends PlayerTracksChunk {
     }
 
     protected static boolean nameMatchesLang(String name, String langCode) {
+        if (name == null) return false;
         String n = name.toLowerCase(java.util.Locale.US);
         for (String needle : langNeedles(langCode)) {
-            if (n.contains(needle)) return true;
+            if (containsLangToken(n, needle)) return true;
         }
         return false;
+    }
+
+    /** Language needle as a whole token, never a substring:
+     *  "Bengali" contains "eng" but is not English, and
+     *  "English" must match by its name, not by "eng"
+     *  inside it. Brackets/parens/spaces/dashes bound a
+     *  token ("[eng]", "Track 2 - English", "en"). Pure. */
+    protected static boolean containsLangToken(String lowerName, String needle) {
+        if (lowerName == null || needle == null || needle.isEmpty()) return false;
+        int from = 0;
+        while (true) {
+            int idx = lowerName.indexOf(needle, from);
+            if (idx < 0) return false;
+            int end = idx + needle.length();
+            boolean leftOk = idx == 0
+                    || !Character.isLetterOrDigit(lowerName.charAt(idx - 1));
+            boolean rightOk = end >= lowerName.length()
+                    || !Character.isLetterOrDigit(lowerName.charAt(end));
+            if (leftOk && rightOk) return true;
+            from = idx + 1;
+        }
     }
 
     /** First track whose name equals the given name (case-insensitive,
@@ -304,12 +326,25 @@ abstract class PlayerTrackMatchChunk extends PlayerTracksChunk {
         return -1;
     }
 
-    /** Language name + ISO code needles for a stored preference code. */
+    /** Language name + ISO code needles for a stored preference code.
+     *  An unknown/non-English code must never fall back to
+     *  English needles (a stored "bn" preference matching an
+     *  English track is the Bengali/eng bug in reverse). */
     protected static String[] langNeedles(String code) {
-        if ("ja".equals(code)) return new String[]{"japanese", "jpn"};
-        if ("de".equals(code)) return new String[]{"german", "deu", "ger"};
-        if ("fr".equals(code)) return new String[]{"french", "fra", "fre"};
-        if ("es".equals(code)) return new String[]{"spanish", "spa"};
-        return new String[]{"english", "eng"}; // "en" default
+        if ("ja".equals(code) || "jpn".equals(code)) return new String[]{"japanese", "jpn", "ja"};
+        if ("de".equals(code) || "deu".equals(code)) return new String[]{"german", "deu", "ger", "de"};
+        if ("fr".equals(code) || "fra".equals(code)) return new String[]{"french", "fra", "fre", "fr"};
+        if ("es".equals(code) || "spa".equals(code)) return new String[]{"spanish", "spa", "es"};
+        if ("bn".equals(code) || "ben".equals(code)) return new String[]{"bengali", "bangla", "ben", "bn"};
+        if ("hi".equals(code) || "hin".equals(code)) return new String[]{"hindi", "hin", "hi"};
+        if ("ko".equals(code) || "kor".equals(code)) return new String[]{"korean", "kor", "ko"};
+        if ("zh".equals(code) || "zho".equals(code)) return new String[]{"chinese", "mandarin", "zho", "chi", "zh"};
+        if ("ar".equals(code) || "ara".equals(code)) return new String[]{"arabic", "ara", "ar"};
+        if ("ta".equals(code) || "tam".equals(code)) return new String[]{"tamil", "tam", "ta"};
+        if ("te".equals(code) || "tel".equals(code)) return new String[]{"telugu", "tel", "te"};
+        if ("en".equals(code) || "eng".equals(code) || code == null)
+            return new String[]{"english", "eng", "en"};
+        // Unknown code: match the code itself as a token only.
+        return new String[]{code.toLowerCase(java.util.Locale.US)};
     }
 }

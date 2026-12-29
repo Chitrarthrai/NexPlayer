@@ -100,6 +100,10 @@ public class HistoryStore {
     public void flush() {
         synchronized (LOCK) {
             try {
+                // Reload first: another instance may have saved
+                // since this one cached, and committing the stale
+                // cache would roll the whole history back.
+                load();
                 if (cachedRaw != null && !cachedRaw.isEmpty()) {
                     prefs.commitHistoryJson(cachedRaw, prefs.historyJsonBak());
                 }
@@ -179,7 +183,10 @@ public class HistoryStore {
     /** Save a playback position. Marks watched if inside the finish tail. */
     public void savePosition(String uri, long positionMs, long durationMs) {
         synchronized (LOCK) {
-        if (uri == null || positionMs < 0) return;
+        // A transient 0 (player not yet at the resume point,
+        // error before Playing, cast snapshot at 0) must never
+        // erase a real resume point or create a pos-0 entry.
+        if (uri == null || positionMs <= 0) return;
         if (recordBlocked(uri)) return; // 4.5.2: record nothing at all
         try {
             JSONObject all = load();

@@ -122,6 +122,50 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
      *  makes sense for a start-up (auth) failure, never for an
      *  error after playback was already running. */
     private boolean reachedPlaying;
+    /** Initial-buffering watchdog: a start that never reaches
+     *  Playing (half-open SMB, sleeping disk, dead DLNA) used
+     *  to sit on a black screen forever with no error. Safe
+     *  shape only: armed at play(), cancelled by Playing /
+     *  Paused / End / Error / background / user pause, fires
+     *  once after a generous bound, and then only pauses +
+     *  shows the normal playback error — no seek, no retry,
+     *  no position save (a save at 0 would erase resume).
+     *  Mid-playback rebuffering is never touched: once
+     *  Playing was reached, this never arms again for the
+     *  item. Generation-guarded against engine rebuilds. */
+    private static final long BUFFERING_WATCHDOG_MS = 90_000L;
+    private int bufferingWatchdogGeneration;
+    private Runnable bufferingWatchdog;
+
+    protected void armBufferingWatchdog() {
+        cancelBufferingWatchdog();
+        if (reachedPlaying || castMode != null) return;
+        final int generation = ++bufferingWatchdogGeneration;
+        final MediaPlayer mine = player;
+        bufferingWatchdog = new Runnable() {
+            @Override public void run() {
+                if (generation != bufferingWatchdogGeneration) return;
+                bufferingWatchdog = null;
+                if (reachedPlaying || player == null || player != mine
+                        || castMode != null || backgrounded || backgroundPaused
+                        || userPaused || seekPreview
+                        || isFinishing() || isDestroyed()) return;
+                try { player.pause(); } catch (Exception ignored) {}
+                abandonVideoAudioFocus();
+                setPlayIcon(false);
+                showErrorDialog(getString(R.string.player_error_playback));
+            }
+        };
+        handler.postDelayed(bufferingWatchdog, BUFFERING_WATCHDOG_MS);
+    }
+
+    protected void cancelBufferingWatchdog() {
+        bufferingWatchdogGeneration++;
+        if (bufferingWatchdog != null) {
+            handler.removeCallbacks(bufferingWatchdog);
+            bufferingWatchdog = null;
+        }
+    }
     // ---- 5.1: module player events (PlayerEventHub) ----
     private PlayerEventHub.Session moduleSession;
     private String moduleSessionUri;
@@ -373,6 +417,7 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                 switch (event.type) {
                     case MediaPlayer.Event.Playing:
                         reachedPlaying = true;
+                        cancelBufferingWatchdog();
                         // First real frames: the start cover may
                         // lift (held cold-start cover: two frames
                         // + fade; otherwise geometry-guarded).
@@ -458,6 +503,7 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                         restoreStartupVolume();
                         break;
                     case MediaPlayer.Event.Paused:
+                        cancelBufferingWatchdog();
                         setPlayIcon(false);
                         // v7: libVLC can briefly report Paused right after
                         // an audio/subtitle track change even though the
@@ -480,6 +526,8 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                         setPlayIcon(false);
                         break;
                     case MediaPlayer.Event.EndReached:
+                        cancelBufferingWatchdog();
+                        abandonVideoAudioFocus();
                         // A paused-seek preview must never finish the
                         // player or trigger repeat-one (seeking to
                         // the last moment used to do both). End the
@@ -525,6 +573,7 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                             // Repeat one: replay the same file from the start.
                             try {
                                 safeSetTime(0);
+                                requestVideoAudioFocus();
                                 player.play();
                             } catch (Exception ignored) { finish(); }
                         } else {
@@ -532,6 +581,7 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                         }
                         break;
                     case MediaPlayer.Event.EncounteredError:
+                        cancelBufferingWatchdog();
                         // v8/v9: one retry with the OTHER SMB mode before
                         // giving up. SMB1 -> SMB2/3 (upward) is always
                         // allowed; SMB2/3 -> SMB1 (downward, unsigned,
@@ -575,10 +625,12 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                             // restart, no dialog in the background).
                             startPlayback(forceSmb1, false);
                         } else if (backgrounded) {
+                            abandonVideoAudioFocus();
                             pendingErrorMessage = getString(R.string.player_error_playback);
                             backgroundPaused = true;
                             setPlayIcon(false);
                         } else {
+                            abandonVideoAudioFocus();
                             showErrorDialog(getString(R.string.player_error_playback));
                         }
                         break;
@@ -725,6 +777,13 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                 startupMuted = false;
             }
         }
+        requestVideoAudioFocus();
+        // Speed survives an engine rebuild (error retry,
+        // disconnect-to-local): a fresh MediaPlayer starts at
+        // 1.0x while the label still showed the chosen rate.
+        if (playbackRate != 1.0f) {
+            try { player.setRate(playbackRate); } catch (Exception ignored) {}
+        }
         try {
             player.play();
         } catch (Exception e) {
@@ -733,6 +792,7 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
             showErrorDialog(getString(R.string.player_error_playback));
             return false;
         }
+        armBufferingWatchdog();
         return true;
     }
 

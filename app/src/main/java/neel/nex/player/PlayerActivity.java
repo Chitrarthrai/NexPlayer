@@ -100,6 +100,16 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         return moduleControls != null && moduleControls.showLevel(kind, level);
     }
 
+    /** Aspect + speed survive recreation (font/dark/locale
+     *  change, fold, process restore): the manifest now
+     *  handles those config changes, and this is the belt
+     *  for a genuine recreate. Resume survives via history. */
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("nex_aspect_index", aspectIndex);
+        outState.putFloat("nex_playback_rate", playbackRate);
+    }
+
     @Override protected void onCreate(Bundle savedInstanceState) {
         // Dimm keeps the black player surface, but its chrome accents
         // (seek, selected track, dialogs) use coral instead of blue.
@@ -123,6 +133,14 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         try { overridePendingTransition(0, 0); }
         catch (Exception ignored) {}
         prefs = new Prefs(this);
+        if (savedInstanceState != null) {
+            int savedAspect = savedInstanceState.getInt("nex_aspect_index", 0);
+            if (savedAspect >= 0 && savedAspect < ASPECTS.length) {
+                aspectIndex = savedAspect;
+            }
+            float savedRate = savedInstanceState.getFloat("nex_playback_rate", 1.0f);
+            if (savedRate >= 0.5f && savedRate <= 2.0f) playbackRate = savedRate;
+        }
         // 6.0.3: parse the intent BEFORE orientation. When a
         // cast target is already known/connected this open
         // is a portrait controller, so latch that first and
@@ -206,6 +224,8 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         centerControls = findViewById(R.id.centerControls);
         btnSpeed = findViewById(R.id.btnSpeed);
         btnSleep = findViewById(R.id.btnSleep);
+        if (tvAspectLabel != null) tvAspectLabel.setText(ASPECT_LABELS[aspectIndex]);
+        updateSpeedLabel();
         tapOverlay = findViewById(R.id.tapOverlay);
         // 4.1: keep the top bar and the bottom controls clear of the
         // camera cutout and of system bars while they show, and fit

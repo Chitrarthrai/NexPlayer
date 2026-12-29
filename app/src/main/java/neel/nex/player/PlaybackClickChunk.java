@@ -341,7 +341,7 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
             if (dot > 0) base = base.substring(0, dot);
             for (MediaItem it : activity.adapter.getItems()) {
                 if (it.isDirectory || !isSubtitle(it.name)) continue;
-                if (!it.name.startsWith(base)) continue;
+                if (!startsWithIgnoreCase(it.name, base)) continue;
                 out.add(it.isSmb ? SmbClient.stripCredentials(it.uri) : it.uri);
             }
         } catch (Exception ignored) {}
@@ -363,13 +363,22 @@ abstract class PlaybackClickChunk extends PlaybackChipChunk {
         if (sibs == null) return out;
         for (File s : sibs) {
             if (s.isDirectory() || !isSubtitle(s.getName())) continue;
-            if (!s.getName().startsWith(base)) continue;
+            if (!startsWithIgnoreCase(s.getName(), base)) continue;
             out.add(s.getAbsolutePath());
         }
         return out;
     }
 
+    /** Case-insensitive prefix: "Movie.mkv" finds
+     *  "movie.en.SRT" (SMB/FAT listings fold case freely). */
+    protected static boolean startsWithIgnoreCase(String name, String base) {
+        return name != null && base != null
+                && name.length() >= base.length()
+                && name.regionMatches(true, 0, base, 0, base.length());
+    }
+
     protected static boolean isSubtitle(String name) {
+        if (name == null) return false;
         String n = name.toLowerCase(java.util.Locale.US);
         return n.endsWith(".srt") || n.endsWith(".ass") || n.endsWith(".ssa") || n.endsWith(".vtt");
     }
