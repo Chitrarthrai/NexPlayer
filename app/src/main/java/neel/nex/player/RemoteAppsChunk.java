@@ -4,26 +4,25 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
-import android.graphics.Paint;
-import android.graphics.RenderEffect;
-import android.graphics.Shader;
-import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
-import android.widget.ImageView;
+
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 /**
  * Apps side panel on the remote page (Neel's fascinating
  * feature): the Apps button in the old voice slot opens a
  * thin, low right panel — Crunchyroll, YouTube, NexPlayer
- * vertically, cross at the panel bottom — over the whole
- * remote frosted-blurred. Tapping an app launches it on the
+ * vertically, cross at the panel bottom — over a flat
+ * solid theme backdrop (white light / dark dark /
+ * dimm dimm, nexBg). No blur. Tapping an app launches it on the
  * TV (app-link, RemoteSessionChunk.launchApp) and the panel
  * auto-returns to the normal remote; X / outside tap / Back
  * close it the same way.
@@ -38,11 +37,9 @@ import android.widget.ImageView;
  * shifts the panel bottom by the same amount, once, before
  * the animation starts.
  *
- * Frame rate (same rules as the page transition): the
- * frosted blur: remote snapshotted once on open at 1/3
- * scale, native GPU RenderEffect blur on API 31+ (stronger
- * pre-calculated box blur below), only alpha crossfades. The animator touches alpha/scale
- * only (zero layout calls), panel + snapshot ride hardware
+ * Frame rate: flat solid backdrop,
+ * only alpha crossfades. The animator touches alpha/scale
+ * only (zero layout calls), panel + backdrop ride hardware
  * layers during the animation, start frame is seeded before
  * anything becomes visible, reversal continues from the
  * current openness with proportional duration, and item
@@ -112,6 +109,15 @@ final class RemoteAppsChunk {
         return Math.max(0f, Math.min(1f, f));
     }
 
+    /** K: how far the overlay must extend past the padded
+     *  root on one side to reach the physical screen edge:
+     *  the larger of the system-bar and cutout insets on
+     *  that side (the root is padded by exactly that much).
+     *  Pure, guard-tested. */
+    static int edgeExtension(int barInset, int cutoutInset) {
+        return Math.max(0, Math.max(barInset, cutoutInset));
+    }
+
     private static final long OPEN_MS = 480L;
     private static final long CLOSE_MS = 320L;
     private static final float START_SCALE = 0.58f;
@@ -119,7 +125,7 @@ final class RemoteAppsChunk {
     private final Activity a;
     private final Host host;
     private final View overlay;
-    private final ImageView blur;
+    private final View backdrop;
     private final View panel;
     private final View appsButton;
     private final View pagePad;
@@ -129,13 +135,18 @@ final class RemoteAppsChunk {
     private float openness;
     private ValueAnimator anim;
     private int animGen;
-    private Bitmap snapshot;
+    // K: overlay extension past the padded root (px), so the
+    // flat backdrop reaches the physical edges under the transparent
+    // bars instead of stopping at the root padding and
+    // leaving a black status strip. rightExt also shifts the
+    // panel's end margin so it stays on the Apps button.
+    private int rightExt;
 
     RemoteAppsChunk(Activity activity, Host host) {
         this.a = activity;
         this.host = host;
         overlay = a.findViewById(R.id.remoteAppsOverlay);
-        blur = a.findViewById(R.id.remoteAppsBlur);
+        backdrop = a.findViewById(R.id.remoteAppsBackdrop);
         panel = a.findViewById(R.id.remoteAppsPanel);
         appsButton = a.findViewById(R.id.remoteApps);
         pagePad = a.findViewById(R.id.remotePagePad);
@@ -145,7 +156,7 @@ final class RemoteAppsChunk {
                 a.findViewById(R.id.remoteAppNexplayer),
                 a.findViewById(R.id.remoteAppsClose)};
         appsButton.setOnClickListener(v -> toggle());
-        blur.setOnClickListener(v -> close());
+        backdrop.setOnClickListener(v -> close());
         items[0].setOnClickListener(v -> launch(PKG_CRUNCHYROLL));
         items[1].setOnClickListener(v -> launch(PKG_YOUTUBE));
         items[2].setOnClickListener(v -> launch(PKG_NEXPLAYER));
@@ -178,19 +189,17 @@ final class RemoteAppsChunk {
         cancelAnim();
         open = true;
         if (!reversing) {
-            // Pre-calculated frosted blur: snapshot + blur the
-            // remote ONCE, before the first frame. Also shift
-            // the panel bottom by any extra nav clearance the
-            // pad page carries, so panel mid stays on the
-            // button centre. Both are one-time layout/draw
-            // work outside the animator.
-            captureSnapshot();
             syncPanelBottom();
         }
         setItemsEnabled(false);
         setLayers(true);
         applyFrame(from);
+        // K: extend under the bars BEFORE the overlay shows
+        // or the bars hide, so no frame ever draws the black
+        // strip the padded root used to leave at the top.
+        extendOverlayToEdges();
         overlay.setVisibility(View.VISIBLE);
+        setStatusBarHidden(true);
         // Pivot = clicked button centre, in panel coordinates,
         // measured after the overlay is laid out; seed again
         // with the real pivot before the animator's first tick
@@ -206,6 +215,8 @@ final class RemoteAppsChunk {
 
     void close() {
         if (!open && anim == null) return;
+        // X: status stays gone over the fading backdrop;
+        // it returns at settleClosed, nothing shifts.
         float from = openness;
         cancelAnim();
         open = false;
@@ -217,17 +228,116 @@ final class RemoteAppsChunk {
     }
 
     /** Instant settled-closed (onStop / page close / typing):
-     *  no animation, snapshot recycled, transforms exact. */
+     *  no animation, transforms exact. */
     void closeInstant() {
-        animGen++;
+        setStatusBarHidden(false);
+        resetOverlayExtension();
         cancelAnim();
         open = false;
         openness = 0f;
         setLayers(false);
         applyFrame(0f);
         overlay.setVisibility(View.GONE);
-        recycleSnapshot();
     }
+
+    // X (1368, Neel's call): the status bar GOES while
+    // the panel is open — its icons over the backdrop were
+    // the red-marked strip. What shows instead is the
+    // theme background picked from the app UI: the flat
+    // backdrop + overlay are opaque nexBg (white light /
+    // black dark / ivory dimm) extended under the notch
+    // (W cutout mode + extendOverlayToEdges), and the
+    // window background is nexBg too, so the notch area
+    // is seamless theme colour, never a black letterbox.
+    // Status only: the gesture/nav bar stays. Insets are
+    // read ignoring visibility (BottomNav), so hiding
+    // shifts nothing — no V flicker. Restored on settle
+    // close / instant close, never mid-animation.
+    private boolean statusHidden;
+
+    private void setStatusBarHidden(boolean hide) {
+        if (hide == statusHidden) return;
+        Window window = a.getWindow();
+        if (window == null) return;
+        statusHidden = hide;
+        int bg = Themes.color(a, R.attr.nexBg) | 0xFF000000;
+        window.setStatusBarColor(bg);
+        overlay.setBackgroundColor(bg);
+        backdrop.setBackgroundColor(bg);
+        WindowInsetsControllerCompat ctl =
+                WindowCompat.getInsetsController(
+                        window, window.getDecorView());
+        ctl.setSystemBarsBehavior(WindowInsetsControllerCompat
+                .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        if (hide) {
+            ctl.hide(WindowInsetsCompat.Type.statusBars());
+        } else {
+            ctl.show(WindowInsetsCompat.Type.statusBars());
+            window.setStatusBarColor(
+                    android.graphics.Color.TRANSPARENT);
+        }
+    }
+
+    /** K zoom-fill geometry, once on open (never per frame):
+     *  the activity root is padded by the status/cutout
+     *  insets (BottomNav), so a match_parent overlay stops
+     *  below the status bar — that gap was the black border
+     *  in Neel's shot. Negative top/start/end margins grow
+     *  the overlay back out to the physical edges; the flat
+     *  solid backdrop fills the taller area, and the panel
+     *  end margin grows by
+     *  the same right extension so it stays exactly on the
+     *  Apps button. Bottom needs none: the root has no
+     *  bottom padding, the overlay already reaches the
+     *  navigation area. */
+    private void extendOverlayToEdges() {
+        WindowInsetsCompat insets =
+                ViewCompat.getRootWindowInsets(overlay);
+        if (insets == null) {
+            insets = ViewCompat.getRootWindowInsets(pagePad);
+        }
+        int top = 0, left = 0, right = 0;
+        if (insets != null) {
+            Insets bars = insets.getInsetsIgnoringVisibility(
+                    WindowInsetsCompat.Type.systemBars());
+            Insets cutout = insets.getInsets(
+                    WindowInsetsCompat.Type.displayCutout());
+            top = edgeExtension(bars.top, cutout.top);
+            left = edgeExtension(bars.left, cutout.left);
+            right = edgeExtension(bars.right, cutout.right);
+        }
+        rightExt = right;
+        ViewGroup.MarginLayoutParams lp =
+                (ViewGroup.MarginLayoutParams)
+                        overlay.getLayoutParams();
+        if (lp.topMargin != -top || lp.leftMargin != -left
+                || lp.rightMargin != -right) {
+            lp.topMargin = -top;
+            lp.leftMargin = -left;
+            lp.rightMargin = -right;
+            overlay.setLayoutParams(lp);
+        }
+        syncPanelBottom();
+    }
+
+    /** Settled closed / instant close: overlay back to the
+     *  padded root exactly, so nothing about the resting
+     *  layout changed while the panel was away. */
+    private void resetOverlayExtension() {
+        rightExt = 0;
+        ViewGroup.MarginLayoutParams lp =
+                (ViewGroup.MarginLayoutParams)
+                        overlay.getLayoutParams();
+        if (lp.topMargin != 0 || lp.leftMargin != 0
+                || lp.rightMargin != 0) {
+            lp.topMargin = 0;
+            lp.leftMargin = 0;
+            lp.rightMargin = 0;
+            overlay.setLayoutParams(lp);
+        }
+        syncPanelBottom();
+    }
+
 
     private void animateTo(final float target, float from,
             boolean opening) {
@@ -264,7 +374,7 @@ final class RemoteAppsChunk {
     private void applyFrame(float t) {
         openness = t;
         float alpha = Math.max(0f, Math.min(1f, t));
-        blur.setAlpha(alpha);
+        backdrop.setAlpha(alpha);
         panel.setAlpha(alpha);
         float scale = START_SCALE + (1f - START_SCALE) * t;
         panel.setScaleX(scale);
@@ -284,10 +394,22 @@ final class RemoteAppsChunk {
         applyFrame(0f);
         setLayers(false);
         overlay.setVisibility(View.GONE);
-        recycleSnapshot();
+        setStatusBarHidden(false);
+        // X: status returns only once settled, so settle only shrinks the
+        // overlay back inside the padded root — invisible
+        // while the overlay is gone.
+        resetOverlayExtension();
     }
 
     private void cancelAnim() {
+        // V flicker fix: ValueAnimator.cancel() fires
+        // onAnimationEnd synchronously. Bump the generation
+        // FIRST so the cancelled animator's listener is
+        // stale and cannot settleClosed()/settleOpen()
+        // mid-reversal — that showed the bars and hid the overlay
+        // for a frame on every direction change (7.7.6
+        // video: open/close flicker loop, status flicker).
+        animGen++;
         if (anim != null) {
             anim.cancel();
             anim = null;
@@ -298,7 +420,7 @@ final class RemoteAppsChunk {
         int type = on ? View.LAYER_TYPE_HARDWARE
                 : View.LAYER_TYPE_NONE;
         panel.setLayerType(type, null);
-        blur.setLayerType(type, null);
+        backdrop.setLayerType(type, null);
     }
 
     private void setItemsEnabled(boolean enabled) {
@@ -316,8 +438,14 @@ final class RemoteAppsChunk {
         ViewGroup.MarginLayoutParams lp =
                 (ViewGroup.MarginLayoutParams) panel.getLayoutParams();
         int margin = Math.round(53f * d) + extra;
-        if (lp.bottomMargin != margin) {
+        // K: overlay grew rightExt past the root's end edge;
+        // the panel margin grows by the same amount so the
+        // panel stays pixel-on the Apps button.
+        int endMargin = Math.round(12f * d) + rightExt;
+        if (lp.bottomMargin != margin
+                || lp.getMarginEnd() != endMargin) {
             lp.bottomMargin = margin;
+            lp.setMarginEnd(endMargin);
             panel.setLayoutParams(lp);
         }
     }
@@ -338,135 +466,4 @@ final class RemoteAppsChunk {
                 panel.getHeight()) * panel.getHeight());
     }
 
-    // ---- pre-calculated frosted blur ---------------------------
-
-    /** Snapshot the WHOLE remote page once at 1/4 scale and
-     *  blur it before the animation starts.
-     *
-     *  7.0.14 bug (Neel's marked shot): the snapshot bitmap
-     *  was transparent wherever the page itself has no
-     *  background (pagePad is transparent over the root's
-     *  nexBg), so the sharp live UI showed straight through
-     *  the frost — "Connected" stayed readable, button edges
-     *  stayed crisp, only opaque glyphs blurred. Fix: fill
-     *  the bitmap OPAQUE with nexBg before drawing the page,
-     *  and give the blur view the same opaque background, so
-     *  nothing behind can show through anywhere. Stronger
-     *  frost on top: smaller snapshot, bigger native radius,
-     *  heavier theme wash. Still one pre-calculated snapshot,
-     *  only alpha crossfades — no live per-frame blur. */
-    private void captureSnapshot() {
-        recycleSnapshot();
-        int bg = Themes.color(a, R.attr.nexBg) | 0xFF000000;
-        int w = pagePad.getWidth();
-        int h = pagePad.getHeight();
-        if (w <= 0 || h <= 0) {
-            blur.setImageBitmap(null);
-            blur.setBackgroundColor(bg);
-            return;
-        }
-        // Cap the snapshot (A23): the frost needs no more,
-        // and the cap bounds the main-thread draw + pre-31
-        // box blur on large/low-memory displays.
-        int sw = Math.max(1, w / 4);
-        int sh = Math.max(1, h / 4);
-        float cap = Math.min(1f, Math.min(360f / sw, 640f / sh));
-        sw = Math.max(1, Math.round(sw * cap));
-        sh = Math.max(1, Math.round(sh * cap));
-        Bitmap bmp;
-        try {
-            bmp = Bitmap.createBitmap(sw, sh,
-                    Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(bmp);
-            canvas.drawColor(bg);
-            canvas.scale(sw / (float) w, sh / (float) h);
-            pagePad.draw(canvas);
-            if (Build.VERSION.SDK_INT < 31) {
-                // Pre-31 fallback: stronger pre-calculated blur.
-                boxBlur(bmp, 12);
-                boxBlur(bmp, 12);
-                boxBlur(bmp, 12);
-            }
-        } catch (OutOfMemoryError oom) {
-            // Frost degrades to the opaque theme wash; opening
-            // the panel must never crash for a backdrop.
-            blur.setImageBitmap(null);
-            blur.setBackgroundColor(bg);
-            return;
-        }
-        int lum = (((bg >> 16) & 0xFF) * 299
-                + ((bg >> 8) & 0xFF) * 587
-                + (bg & 0xFF) * 114) / 1000;
-        Paint wash = new Paint();
-        wash.setColor(lum < 90 ? 0x61000000 : 0x47FFFFFF);
-        new Canvas(bmp).drawRect(0, 0, sw, sh, wash);
-        snapshot = bmp;
-        blur.setBackgroundColor(bg);
-        blur.setImageBitmap(bmp);
-        if (Build.VERSION.SDK_INT >= 31) {
-            // Native Android blur (GPU RenderEffect), static
-            // radius on the snapshot; only alpha crossfades,
-            // so it stays light during the animation.
-            ColorMatrix sat = new ColorMatrix();
-            sat.setSaturation(1.18f);
-            blur.setRenderEffect(RenderEffect.createChainEffect(
-                    RenderEffect.createBlurEffect(
-                            45f, 45f, Shader.TileMode.CLAMP),
-                    RenderEffect.createColorFilterEffect(
-                            new ColorMatrixColorFilter(sat))));
-        }
-    }
-
-    private void recycleSnapshot() {
-        if (Build.VERSION.SDK_INT >= 31) {
-            blur.setRenderEffect(null);
-        }
-        blur.setImageBitmap(null);
-        if (snapshot != null) {
-            snapshot.recycle();
-            snapshot = null;
-        }
-    }
-
-    /** Separable box blur in place (horizontal then vertical),
-     *  edge-clamped. Runs on the 1/3 snapshot only, once. */
-    private static void boxBlur(Bitmap bmp, int radius) {
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        int[] px = new int[w * h];
-        bmp.getPixels(px, 0, w, 0, 0, w, h);
-        int[] tmp = new int[w * h];
-        blurAxis(px, tmp, w, h, radius, true);
-        blurAxis(tmp, px, w, h, radius, false);
-        bmp.setPixels(px, 0, w, 0, 0, w, h);
-    }
-
-    private static void blurAxis(int[] src, int[] dst,
-            int w, int h, int radius, boolean horizontal) {
-        int window = radius * 2 + 1;
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                long a = 0, r = 0, g = 0, b = 0;
-                for (int k = -radius; k <= radius; k++) {
-                    int sx = horizontal
-                            ? clamp(x + k, w) : x;
-                    int sy = horizontal
-                            ? y : clamp(y + k, h);
-                    int c = src[sy * w + sx];
-                    a += (c >>> 24) & 0xFF;
-                    r += (c >> 16) & 0xFF;
-                    g += (c >> 8) & 0xFF;
-                    b += c & 0xFF;
-                }
-                dst[y * w + x] = (int) ((a / window) << 24
-                        | (r / window) << 16
-                        | (g / window) << 8
-                        | (b / window));
-            }
-        }
-    }
-
-    private static int clamp(int v, int size) {
-        return v < 0 ? 0 : (v >= size ? size - 1 : v);
-    }
 }

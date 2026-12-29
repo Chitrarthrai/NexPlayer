@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Environment;
@@ -13,6 +14,7 @@ import android.os.storage.StorageVolume;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -89,6 +91,19 @@ public final class BottomNav {
      *  are idempotent and can never accumulate insets and lift the
      *  pill. The 6dp bottom is the small margin kept between the
      *  pill and the gesture bar (or the keyboard when it is open). */
+    /** J/K seamless bars: pill + content padding from the
+     *  system-bar insets IGNORING visibility, so hiding the
+     *  status/navigation bars (Apps panel fullscreen) never
+     *  shifts the pill, the pad or the page under the blur,
+     *  and showing them again never shifts it back. The IME
+     *  inset stays visibility-aware (keyboard is real).
+     *  Pure, guard-tested. */
+    static int pillBottomPadding(int baseBottom, int navBottom,
+                                 int imeBottom) {
+        return baseBottom + Math.max(Math.max(0, navBottom),
+                Math.max(0, imeBottom));
+    }
+
     private static final float BAR_SIDE_DP = 12f;
     private static final float BAR_TOP_DP = 6f;
     private static final float BAR_BOTTOM_DP = 6f;
@@ -200,9 +215,15 @@ public final class BottomNav {
         return new Prefs(ctx).modulesTabShown();
     }
 
-    /** TV Remote tab shown? (Prefs, default false.) 7.6: off while
-     *  a profile runs, so its tile and kept session stop too. */
+    /** TV Remote shown? (Prefs, default false.) 7.6: off while
+     *  a profile runs, so its tile and kept session stop too.
+     *  F Remote Mode: Remote is the whole app, so it is shown
+     *  regardless of the Regular toggle — this one gate is
+     *  what the grace notification, QS tile, boot receiver
+     *  and Remote page already check, so all of them work in
+     *  both modes with no mode-specific copies. */
     public static boolean remoteTabShown(Context ctx) {
+        if (new Prefs(ctx).remoteMode()) return !ProfileLock.on();
         return !ProfileLock.on() && new Prefs(ctx).remoteTabShown();
     }
 
@@ -211,6 +232,13 @@ public final class BottomNav {
         // 7.6: a running profile has no Modules, Settings or TV Remote.
         if (ProfileLock.on()) {
             if (tab == MODULES || tab == SETTINGS || tab == REMOTE) return false;
+            return tab == HOME || (tab == VIDEOS && videosTabShown(ctx));
+        }
+        // F Remote Mode: Remote + Settings only. Home, Videos
+        // and Modules cells glide out by the same weight math
+        // as every hideable tab; their data is untouched.
+        if (RemoteMode.isRemote(ctx)) {
+            return RemoteMode.tabVisibleInRemoteMode(tab);
         }
         if (tab == VIDEOS) return videosTabShown(ctx);
         if (tab == MODULES) return modulesTabShown(ctx);
@@ -317,12 +345,17 @@ public final class BottomNav {
         final View bar = a.findViewById(R.id.bottomNav);
         if (bar == null) return;
         final JellyNavView jelly = a.findViewById(R.id.jellyNav);
-        // The Network page has no cell but is a real page: not stranded.
-        final boolean stranded = !tabShown(a, active) && active != NETWORK;
+        // F: the tab a stranded page lands on — Home in
+        // Regular, the Remote list in Remote Mode.
+        final int fallback = RemoteMode.isRemote(a) ? REMOTE : HOME;
+        // The Network page has no cell but is a real page: not stranded
+        // (Regular only; in Remote Mode it is a hidden page).
+        final boolean stranded = !tabShown(a, active)
+                && !(active == NETWORK && fallback == HOME);
         // Local Network page: no Network cell to highlight; Home
         // is where it is entered from, so Home carries the
         // indicator (not stranded — the page stays open).
-        final int shownActive = (stranded || active == NETWORK) ? HOME : active;
+        final int shownActive = (stranded || active == NETWORK) ? fallback : active;
         // Accent ink (not the brighter accent foreground) keeps the
         // active icon/label readable on the soft indicator in every
         // theme — deep coral on Dimm's soft-pink indicator was only
@@ -354,6 +387,14 @@ public final class BottomNav {
                 jelly.setTabSelectable(t, shown);
                 applyTabWeight(jelly, t, shown);
             }
+            // F: Home is a real cell in Regular (weight 1,
+            // always) and gone in Remote Mode (weight 0, not
+            // selectable) — settled instantly, like every
+            // other tab on a recreated nav, so the 2-tab pill
+            // is exact from the first frame after the restart.
+            boolean homeShown = tabShown(a, HOME);
+            jelly.setTabSelectable(HOME, homeShown);
+            jelly.setTabWeight(HOME, homeShown ? 1f : 0f);
             // Network cell permanently gone; siblings reflow by weight.
             jelly.setTabSelectable(NETWORK, false);
             jelly.setTabWeight(NETWORK, 0f);
@@ -417,7 +458,8 @@ public final class BottomNav {
             });
             // setOnClickListener re-enables clickable; a hidden
             // Videos cell must stay out of every input path.
-            if (t != HOME) {
+            // F: same for Home in Remote Mode.
+            if (t != HOME || !tabShown(a, HOME)) {
                 boolean shown = tabShown(a, t);
                 applyItemState(a, item, t, shown, shownActive == t);
                 if (shown && label != null) {
@@ -466,7 +508,7 @@ public final class BottomNav {
             // and isFinishing check keep it to exactly one hop.
             bar.post(new Runnable() {
                 @Override public void run() {
-                    if (!a.isFinishing()) go(a, active, HOME);
+                    if (!a.isFinishing()) go(a, active, fallback);
                 }
             });
         }
@@ -549,10 +591,38 @@ public final class BottomNav {
         Window window = a.getWindow();
         if (window == null) return;
         WindowCompat.setDecorFitsSystemWindows(window, false);
+        // X: window background = theme nexBg (white light /
+        // black dark / ivory dimm), so any notch/status
+        // area the content does not cover — Apps panel
+        // with status hidden — is seamless theme colour,
+        // never black letterbox.
+        window.setBackgroundDrawable(new ColorDrawable(
+                Themes.color(a, R.attr.nexBg) | 0xFF000000));
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false);
             window.setNavigationBarContrastEnforced(false);
+        }
+        // W seamless: the window itself must draw into the
+        // notch/cutout area — without this the system
+        // letterboxes that strip black no matter how far
+        // the content extends (7.7.7 screenshot 1366: black
+        // bar above the Apps blur). Status bar is part of
+        // the UI: page background / Apps frost run under
+        // it and the notch, icons sit over them. Content
+        // stays clear via the root padding below.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp =
+                    window.getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                    Build.VERSION.SDK_INT
+                            >= Build.VERSION_CODES.R
+                    ? WindowManager.LayoutParams
+                            .LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams
+                            .LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(lp);
         }
         ViewGroup content = a.findViewById(android.R.id.content);
         if (content == null || content.getChildCount() == 0) return;
@@ -565,8 +635,14 @@ public final class BottomNav {
                 new androidx.core.view.OnApplyWindowInsetsListener() {
                     @Override public WindowInsetsCompat onApplyWindowInsets(
                             View v, WindowInsetsCompat insets) {
-                        Insets bars = insets.getInsets(
-                                WindowInsetsCompat.Type.systemBars());
+                        // Ignoring visibility (J/K): hiding the
+                        // bars for the fullscreen Apps panel
+                        // must not move content/pill/pad, or
+                        // the blur crossfade shows the shift.
+                        Insets bars = insets
+                                .getInsetsIgnoringVisibility(
+                                        WindowInsetsCompat.Type
+                                                .systemBars());
                         Insets cutout = insets.getInsets(
                                 WindowInsetsCompat.Type.displayCutout());
                         Insets ime = insets.getInsets(
@@ -574,9 +650,16 @@ public final class BottomNav {
                         // Landscape side nav bar must not
                         // overlap content/pill (D14): each
                         // side takes the larger inset.
+                        // W: top takes the larger of status
+                        // bar / cutout too (sides already
+                        // did), so content never slides
+                        // under a taller notch while the
+                        // background + Apps overlay extend
+                        // into that padding to the physical
+                        // edge.
                         root.setPadding(
                                 Math.max(cutout.left, bars.left),
-                                bars.top,
+                                Math.max(cutout.top, bars.top),
                                 Math.max(cutout.right, bars.right),
                                 0);
                         // Pill rests BAR_BOTTOM_DP above whichever is
@@ -584,8 +667,9 @@ public final class BottomNav {
                         // keyboard while it is open. Derived purely
                         // from constants + current insets, so applying
                         // it any number of times gives the same result.
-                        int bottom = Math.max(bars.bottom, ime.bottom);
-                        bar.setPadding(side, top, side, baseBottom + bottom);
+                        bar.setPadding(side, top, side,
+                                pillBottomPadding(baseBottom,
+                                        bars.bottom, ime.bottom));
                         // The remote pad page hides the pill, so it
                         // needs its own clearance: the reference's
                         // 40dp to the screen bottom, or the nav
@@ -669,6 +753,13 @@ public final class BottomNav {
                 break;
             case REMOTE:
                 i = new Intent(a, RemoteActivity.class);
+                // F: in Remote Mode the list is the root tab
+                // (Home's role): reuse the retained instance
+                // instead of stacking a second list.
+                if (RemoteMode.isRemote(a)) {
+                    i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                }
                 break;
             default:
                 i = new Intent(a, SettingsActivity.class);
@@ -688,7 +779,11 @@ public final class BottomNav {
         // fade/slide in attach() are the transition, and the pill
         // must not move or ghost between screens.
         a.overridePendingTransition(0, 0);
-        if (from != HOME) a.finish();
+        // Root tab is retained (Back returns to it); siblings
+        // replace each other. F: the root is Remote in Remote
+        // Mode, Home in Regular.
+        int root = RemoteMode.isRemote(a) ? REMOTE : HOME;
+        if (from != root) a.finish();
     }
 
     /**

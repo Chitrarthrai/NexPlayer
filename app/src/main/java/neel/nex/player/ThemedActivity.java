@@ -42,10 +42,21 @@ public abstract class ThemedActivity extends AppCompatActivity {
      *  here for the whole app. Checked again on start: an old screen can
      *  sit in another app's task. */
     private void closeIfProfileBlocks() {
-        if (isFinishing() || !ProfileLock.blocks(this)) return;
-        android.widget.Toast.makeText(this, R.string.profile_blocked,
-                android.widget.Toast.LENGTH_SHORT).show();
-        finish();
+        if (isFinishing()) return;
+        if (ProfileLock.blocks(this)) {
+            android.widget.Toast.makeText(this, R.string.profile_blocked,
+                    android.widget.Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+        // F Remote Mode: media / modules / Home screens close
+        // however they were reached; their data is hidden,
+        // never deleted (see RemoteMode.blocks).
+        if (RemoteMode.blocks(this)) {
+            android.widget.Toast.makeText(this, R.string.remote_mode_blocked,
+                    android.widget.Toast.LENGTH_LONG).show();
+            finish();
+        }
     }
 
     @Override protected void onStart() {
