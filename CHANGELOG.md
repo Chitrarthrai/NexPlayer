@@ -1,5 +1,51 @@
 # NexPlayer changelog (phone)
 
+## 7.8.7 — 30 Dec 2026 (versionCode 158)
+
+Built on 7.6.0; everything in it is included. No release file
+for this source update yet.
+
+### Kept
+- Chitrarthrai's 7.6.0 work is the base of this build:
+  Profiles with the Privacy module, Backup and Watch Stats
+  modules, and his VAPT audit and hardening. [kept]
+- Playback, SMB login, Cast, themes, favourites and official
+  modules work as before. [kept]
+- TV Remote protocol adapted from Pocket Remote
+  (https://github.com/xway98/Ad-free-TV-remote), MIT License.
+  [kept]
+
+### Added
+- Remote Mode: a remote-only layout (Remote and Settings)
+  with its own coral launcher icon and NexRemote name;
+  switching back restores the regular icon and name. Paired
+  TVs carry over both ways. [added]
+- Remote notification with Power, Play/Pause and Mute only,
+  sending real TV keys in any TV app. Custom layout on
+  Android 13+, system media-style controls on Android 12 and
+  below. Toggle in Settings in both modes. [added]
+- Remote icon at the top-right of every regular-mode page
+  when TV Remote is enabled. [added]
+- Multiple phones can pair with the same TV; each phone has
+  its own identity. [added]
+- Power button on each paired-TV list row. [added]
+
+### Fixed
+- Any remote input wakes, reconnects and replays, first try.
+  [fixed]
+- Apps panel: flat theme background edge-to-edge including
+  the notch area, status bar hidden while open, no flicker.
+  [fixed]
+- Skip-setup dialog button gap, stronger swipe haptic,
+  clearer app-mode setting labels, smaller aligned header
+  icons. [fixed]
+
+### Removed
+- Remote grace foreground service; leaving the pad pauses,
+  returning reconnects instantly. [removed]
+- Apps panel blur and its animation code, dead notification
+  layouts and unused assets. [removed]
+
 ## 7.6.0 — 29 Dec 2026 (versionCode 140)
 
 Built on 7.5.3; everything in it is included.
