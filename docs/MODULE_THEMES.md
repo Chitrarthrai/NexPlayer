@@ -69,14 +69,6 @@ can never supply its own launcher bitmap, and the legacy
 `launcherAlias` ThemeSpec field/constants are inert compatibility
 only — `normalizeLauncher` always returns `default`.
 
-## Akatsuki (reference maker)
-
-`modules-src/themes/`, packed by `tools/pack-themes-nx.sh` as
-`akatsuki-theme-1.0.1.nx`: blur mode at intensity 65, red-moon
-wallpaper, shuriken refresh icon, cloud Modules-tab icon,
-other nav tabs keep host icons.
-Artwork is personal-use fan art inside that `.nx` only.
-
 ## NexPlayer Theme — neutral builder (5.0.18-test)
 
 `modules-src/nexplayertheme/`, packed by

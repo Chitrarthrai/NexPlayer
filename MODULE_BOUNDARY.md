@@ -76,29 +76,7 @@ system NsdManager needs no multicast lock), pickFolder (host
 picker restricted to local/internal storage, plain local path
 result), networkState (Wi-Fi IP/prefix/SSID/gateway/LAN).
 Loader delete force-stops the module's service slot first.
-Backup/transfer exclude files/smbserver/.
 
-SMB Server module (smb-server-1.0.0.nx, source
-modules-src/smbserver/, pack tools/pack-smbserver-nx.sh,
-official key): own pure-Java SMB2.1 server (2.0.2 fallback,
-multi-protocol negotiate) in the module dex — no viable SMB
-server library exists for Android. SPNEGO/NTLMSSP NTLMv2 only
-(LM/v1 refused, guest refused when auth required), HMAC-SHA256
-signing required for authenticated sessions, negotiate/session/
-tree/create/read/write/flush/query-directory/query-info/set-info
-(rename/delete-pending/truncate)/close/echo/logoff/lock,
-IOCTL = NOT_SUPPORTED, compound + credits. Binds only the
-Wi-Fi LAN address, same-subnet private peers only, port 1445
-(445 is privileged): Windows Explorer cannot type a port (use
-New-SmbMapping -TcpPort on newer Windows), macOS/Linux URLs
-carry :1445. mDNS _smb._tcp advertising; NetBIOS UDP 137 best
-effort (privileged, usually unbindable — reported in UI).
-IPC$/srvsvc share enumeration is phase-2 (pipe opens, IOCTL
-NOT_SUPPORTED); direct share + mDNS is the supported path.
-Read-only default on; credentials sealed with the module's own
-Keystore key (password for eye reveal + NT hash for server);
-delete stops the server and wipes creds/settings, shared
-folder untouched.
 
 5.0.15-test: Themes module + host theme engine (additive v1).
 .nx may carry signed assets/<name> entries (each <=4MiB, total
@@ -113,10 +91,6 @@ scrim, frosted translucent cards/rows, palette text/controls,
 frosted bottom-nav pill, player accent tint only). Picking a
 built-in theme in Settings or deleting the Themes module
 restores the previous theme. Backup excludes module-theme/.
-Akatsuki theme (akatsuki-theme-1.0.0.nx, source
-modules-src/themes/, pack tools/pack-themes-nx.sh): red-moon
-wallpaper, cloud icon/banner, shuriken accent; artwork is
-personal-use fan art inside the .nx only.
 
 5.0.16-test: generic theme revision (additive v1, no contract
 bump; old ThemeSpec constructor and installed modules/themes
@@ -137,8 +111,7 @@ vector+PNG icons); exactly one enabled, DONT_KILL_APP,
 MainActivity never disabled. Remove theme / pick built-in /
 delete Themes module restores previous theme + default
 launcher icon; startup reconciles alias after app updates.
-Modules, data, Vault/SMB untouched. Akatsuki 1.0.1: blur 65,
-shuriken refresh+launcher, cloud Modules tab.
+Modules and data untouched.
 7.0.0 supersedes the launcher part above: Settings > Icons is
 the user's own Stock/Simple/Aurora choice; theme launcherAlias
 is inert compatibility and can never change/reset that icon.

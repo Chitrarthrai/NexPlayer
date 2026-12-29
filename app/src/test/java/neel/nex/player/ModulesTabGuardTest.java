@@ -146,8 +146,8 @@ public class ModulesTabGuardTest {
         // No per-module glyph mapping or host assets left.
         assertFalse(row.contains("glyphFor"));
         for (String name : new String[]{"abrepeat","cast","dlna","mediainfo",
-                "playercontrols","playertheme","skipintro","smbserver",
-                "subtitles","themes","updates","vault"}) {
+                "playercontrols","playertheme","skipintro",
+                "subtitles","updates","vault"}) {
             assertFalse(name, row.contains("ic_module_" + name));
             String rel = "src/main/res/drawable-xxxhdpi/ic_module_" + name + ".png";
             for (String c : new String[]{rel, "app/" + rel})

@@ -204,7 +204,6 @@ public class GroupDGuardTest {
             assertTrue(p, ignore.contains(p));
         }
         for (String s : new String[]{"pack-vault-nx.sh",
-                "pack-smbserver-nx.sh", "pack-themes-nx.sh",
                 "pack-nexplayertheme-nx.sh"}) {
             String script = read("tools/" + s);
             assertFalse(s, script.contains("source ~/workspace"));

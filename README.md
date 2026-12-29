@@ -168,7 +168,7 @@ NexPlayer/
 ├── modules-src/                # .nx module sources
 │   ├── abrepeat/  cast/  dlna/  hookprobe/  mediainfo/
 │   ├── nexplayertheme/  playercontrols/  skipintro/
-│   └── smbserver/  subtitles/  themes/  updates/  vault/
+│   └── subtitles/  updates/  vault/
 ├── tools/                      # module pack/sign scripts (pack-*-nx.sh, nx-sign-v2.sh)
 ├── docs/                       # spec, design, module themes, remote protocol, VAPT
 ├── binary-assets/              # base64-encoded binaries (icons, wrapper jar, artwork)
