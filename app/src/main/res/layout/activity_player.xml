@@ -71,9 +71,10 @@
         </LinearLayout>
         <!-- 5.4.17: cast icon back on the player top bar;
              gone unless the Cast module is installed+on,
-             filled while a TV is selected (CastHeader). -->
+             orangish while a TV session is active (CastHeader). -->
         <ImageButton android:id="@+id/btnCast" style="@style/NexPlayerIcon"
-            android:src="@drawable/ic_cast_outline"
+            android:src="@drawable/ic_cast_normal"
+            app:tint="@null"
             android:contentDescription="Cast to TV"
             android:visibility="gone"/>
         <ImageButton android:id="@+id/btnSubtitles" style="@style/NexPlayerIcon"

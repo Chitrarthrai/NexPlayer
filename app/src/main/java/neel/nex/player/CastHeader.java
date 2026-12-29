@@ -1,8 +1,6 @@
 package neel.nex.player;
 
 import android.app.Activity;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.view.View;
 import android.widget.ImageButton;
 
@@ -11,21 +9,19 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-/** Cast icon in every page header (5.4.17): Home, Browser
+/** Cast icon in every page header: Home, Browser
  *  (Videos / Network / folders), Modules, Settings and the
  *  normal player top bar. Shown only while the Cast enabler
  *  module is installed and its "cast-home" feature is on —
- *  dormant otherwise, exactly like routing. Outline glyph
- *  when no TV is selected, filled glyph (accent-tinted on
- *  themed pages) while a renderer is selected/casting, so
- *  the state reads at a glance. 5.4.18 (Neel): the SAME
- *  outline glyph in both states — gray when not connected,
- *  blue/accent when connected, cross-fading on change.
- *  The old filled glyph rendered as a solid blue square
- *  tile. Glyph is the module's signed alpha mask
- *  (cast.png inside the .nx, host-tinted, fitCenter in a
- *  padded 40/44dp button so edges never distort); a
- *  missing mask falls back to the host vector. Tap opens
+ *  dormant otherwise, exactly like routing. 7.5.2 (Neel):
+ *  his exact supplied files in both states — black while
+ *  normal/disconnected, orangish while a session is active
+ *  (selecting/connecting included), cross-fading on change,
+ *  never tinted or redrawn (CastIconChunk; thick white on
+ *  dark/player surfaces, thick black on light, orangish
+ *  connected, no backing disc). The module's cast.png
+ *  asset is still part of the enabler contract, but the
+ *  host no longer reads it for display. Tap opens
  *  Displays (pick / switch / DISCONNECT). */
 final class CastHeader {
     private CastHeader() {}
@@ -45,7 +41,7 @@ final class CastHeader {
 
     /** Wire a header button. Call in onCreate; refresh()
      *  again in onResume (install / feature toggle / theme).
-     *  onPlayer = white glyphs on the black player chrome. */
+     *  onPlayer = black player chrome (white glyph). */
     static void attach(Activity activity, ImageButton button,
                        boolean onPlayer) {
         if (activity == null || button == null) return;
@@ -68,7 +64,7 @@ final class CastHeader {
             if (!known) SLOTS.add(new Slot(activity, button,
                     onPlayer));
         }
-        int pad = Math.round(8 * activity.getResources()
+        int pad = Math.round(6 * activity.getResources()
                 .getDisplayMetrics().density);
         button.setPadding(pad, pad, pad, pad);
         button.setScaleType(
@@ -88,34 +84,26 @@ final class CastHeader {
             return;
         }
         boolean connected = connected();
-        Bitmap bmp = mask(enabler.manifest.id, "cast.png");
-        if (bmp != null) {
-            button.setImageBitmap(bmp);
-        } else {
-            button.setImageResource(R.drawable.ic_cast_outline);
-        }
-        // Same icon, gray -> blue (accent) when connected;
-        // on the black player chrome white -> accent.
-        int tint = connected
-                ? Themes.color(activity, R.attr.nexAccentFg)
-                : onPlayer ? 0xFFFFFFFF
-                : Themes.color(activity, R.attr.nexText2);
+        CastIconChunk.refreshRegistered(connected);
+        int surface = onPlayer ? 0xFF000000
+                : Themes.color(activity, R.attr.nexBg);
         Object prev = button.getTag(R.id.btnCast);
         button.setTag(R.id.btnCast, connected);
         if (prev instanceof Boolean
                 && ((Boolean) prev) != connected
                 && button.getVisibility() == View.VISIBLE) {
-            // Fade like the module toggle: dip, swap tint,
-            // fade back — icon itself never changes shape.
+            // Fade like the module toggle: dip, swap the
+            // thick black/white/orangish file, fade back.
             button.animate().cancel();
             button.animate().alpha(0.25f).setDuration(140)
                     .withEndAction(() -> {
-                        button.setColorFilter(tint);
+                        CastIconChunk.apply(button, connected,
+                                surface);
                         button.animate().alpha(1f)
                                 .setDuration(220).start();
                     }).start();
         } else {
-            button.setColorFilter(tint);
+            CastIconChunk.apply(button, connected, surface);
         }
         button.setContentDescription(connected
                 ? "Casting to " + CastHostState.get().deviceName()
@@ -124,7 +112,7 @@ final class CastHeader {
         button.setVisibility(View.VISIBLE);
     }
 
-    /** A renderer is selected (or being selected): filled. */
+    /** A renderer is selected (or being selected): active. */
     static boolean connected() {
         return CastHostState.get().hasSession();
     }
@@ -146,14 +134,4 @@ final class CastHeader {
         }
     }
 
-    private static Bitmap mask(String moduleId, String asset) {
-        try {
-            byte[] bytes = ModuleLoader.asset(moduleId, asset);
-            if (bytes == null) return null;
-            return BitmapFactory.decodeByteArray(
-                    bytes, 0, bytes.length);
-        } catch (Throwable t) {
-            return null;
-        }
-    }
 }

@@ -141,7 +141,7 @@ final class HomeModuleSlots {
             return;
         }
         // 5.4.17: the Cast enabler's slot is the header cast
-        // icon — outline/filled by connection state, tap
+        // icon — thick black/white/orangish file by state, tap
         // opens Displays (CastHeader owns both).
         if (pick.entry.isCastEnabler(pick.action.id)) {
             CastHeader.attach(activity, button, false);
@@ -149,9 +149,7 @@ final class HomeModuleSlots {
         }
         byte[] bytes = ModuleLoader.asset(pick.entry.moduleId,
                 pick.action.iconAsset);
-        Bitmap bmp = bytes == null ? null
-                : BitmapFactory.decodeByteArray(bytes, 0,
-                        bytes.length);
+        Bitmap bmp = ModuleLoader.decodeAssetIcon(bytes, 256);
         if (bmp == null) {
             button.setVisibility(View.GONE);
             button.setOnClickListener(null);

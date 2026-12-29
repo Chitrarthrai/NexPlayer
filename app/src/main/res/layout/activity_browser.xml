@@ -33,7 +33,8 @@
         <!-- 5.4.17: cast icon in the browser header too;
              gone unless Cast installed+on (CastHeader). -->
         <ImageButton android:id="@+id/btnCast" style="@style/NexIconButton"
-            android:src="@drawable/ic_cast_outline"
+            android:src="@drawable/ic_cast_normal"
+            app:tint="@null"
             android:contentDescription="Cast to TV"
             android:visibility="gone"/>
         <ImageButton android:id="@+id/btnSearch" style="@style/NexIconButton"

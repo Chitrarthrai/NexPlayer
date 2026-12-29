@@ -4,6 +4,7 @@
      install-from-file; Visit repo opens the official module repo.
      Theme attrs only, so every theme colours it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="?attr/nexBg">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -30,7 +31,8 @@
             <ImageButton android:id="@+id/btnCast"
                 android:layout_width="40dp" android:layout_height="40dp"
                 android:background="@drawable/ripple_oval"
-                android:src="@drawable/ic_cast_outline"
+                android:src="@drawable/ic_cast_normal"
+                app:tint="@null"
                 android:contentDescription="Cast to TV"
                 android:visibility="gone"/>
         </LinearLayout>

@@ -139,8 +139,11 @@ final class CastUi {
         return row;
     }
 
-    /** Soft-accent icon tile with the module's own glyph, tinted
-     *  with the accent ink. Falls back to a plain tile. */
+    /** Soft-accent icon tile with Neel's thick Cast file
+     *  (7.5.2): white on a dark tile / black on a light
+     *  one, orangish while a session is active, never
+     *  tinted, no backing disc. Tagged so CastScreen
+     *  can swap it live without rebuilding the page. */
     static View tile(Activity a, ModuleHost host, ModuleHost.Palette p,
                      int sizeDp) {
         LinearLayout tile = new LinearLayout(a);
@@ -148,25 +151,14 @@ final class CastUi {
         tile.setBackground(shape(p.accentSoft, dp(a, 14), 0, 0));
         int size = dp(a, sizeDp);
         tile.setLayoutParams(new LinearLayout.LayoutParams(size, size));
-        byte[] asset = null;
-        try {
-            if (host != null) asset = host.moduleAsset("cast.png");
-        } catch (Exception ignored) {}
-        if (asset != null) {
-            Bitmap bmp = BitmapFactory.decodeByteArray(asset, 0, asset.length);
-            if (bmp != null) {
-                ImageView icon = new ImageView(a);
-                icon.setImageBitmap(bmp);
-                icon.setColorFilter(p.focus);
-                int iconSize = dp(a, Math.round(sizeDp * 0.66f));
-                tile.addView(icon, new LinearLayout.LayoutParams(
-                        iconSize, iconSize));
-                return tile;
-            }
-        }
-        TextView letter = text(a, "C", 20, p.focus, true);
-        letter.setGravity(Gravity.CENTER);
-        tile.addView(letter);
+        ImageView icon = new ImageView(a);
+        icon.setTag("cast-tile-icon");
+        CastIconChunk.apply(icon, CastHeader.connected(),
+                p.accentSoft);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int iconSize = dp(a, Math.round(sizeDp * 0.66f));
+        tile.addView(icon, new LinearLayout.LayoutParams(
+                iconSize, iconSize));
         return tile;
     }
 

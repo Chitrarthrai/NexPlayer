@@ -114,13 +114,32 @@ final class ItemMenu {
             // and .vtt sidecar travel as in normal play.
             if (video && CastHostState.isEnabled(a)) {
                 boolean connected = CastHeader.connected();
-                add(d, list, R.drawable.ic_cast_outline,
+                // Sheet surface is nexCard (sheet_bg), not
+                // nexBg: white glyph on a dark sheet, black
+                // on a light one, orangish connected.
+                int castSurface =
+                        Themes.color(a, R.attr.nexCard);
+                View castRow = add(d, list,
+                        CastIconChunk.resource(connected,
+                                castSurface),
                         connected
                                 ? "Send to TV · "
                                         + CastHostState.get()
                                                 .deviceName()
                                 : "Send to TV",
                         false, () -> sendToTv(item));
+                // Thick supplied file: the sheet's accent
+                // tint must not recolour it, no backing disc.
+                ImageView castIcon = castRow
+                        .findViewById(R.id.actionIcon);
+                CastIconChunk.apply(castIcon, connected,
+                        castSurface);
+                // Full-canvas glyph is ~70% of frame: widen
+                // the box so it matches peer row icons.
+                android.view.ViewGroup.LayoutParams clp =
+                        castIcon.getLayoutParams();
+                clp.width = clp.height = dp(28);
+                castIcon.setLayoutParams(clp);
             }
             if (video) {
                 add(d, list, R.drawable.ic_replay, a.getString(R.string.menu_play_start), false,
@@ -247,9 +266,17 @@ final class ItemMenu {
         if (!item.isSmb) {
             for (ModuleLoader.Loaded mod
                     : neel.nex.player.modules.host.ModuleRegistry.itemMenuModules(a)) {
-                add(d, list, R.drawable.ic_lock, mod.module.itemMenuLabel(), false,
-                        () -> mod.module.onItemMenu(a, new File(item.uri),
-                                item.isDirectory, item.name, () -> a.load()));
+                String label;
+                try { label = mod.module.itemMenuLabel(); }
+                catch (Throwable t) { continue; }
+                add(d, list, R.drawable.ic_lock, label, false,
+                        () -> {
+                            try {
+                                mod.module.onItemMenu(a, new File(item.uri),
+                                        item.isDirectory, item.name,
+                                        () -> a.load());
+                            } catch (Throwable ignored) {}
+                        });
             }
         }
         List<ItemActionSlots.Entry> entries = new ArrayList<>();
@@ -280,7 +307,7 @@ final class ItemMenu {
         if (png == null) return null;
         try {
             android.graphics.Bitmap bm =
-                    android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+                    ModuleLoader.decodeAssetIcon(png, 256);
             return bm == null ? null : new android.graphics.drawable.BitmapDrawable(a.getResources(), bm);
         } catch (Throwable t) {
             return null;
