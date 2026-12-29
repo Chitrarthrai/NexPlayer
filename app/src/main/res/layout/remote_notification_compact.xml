@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 7.7.9 compact: TV name + buttons, chevron reserve. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="16dp" android:paddingEnd="56dp"
+    android:paddingTop="8dp" android:paddingBottom="8dp">
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+        <TextView android:id="@+id/remoteNotifTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="16sp"
+        android:fontFamily="sans-serif-medium"
+        android:textColor="?android:attr/textColorPrimary"
+            android:maxLines="1" android:ellipsize="end"/>
+    </LinearLayout>
+    <ImageButton android:id="@+id/remoteNotifPower"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_remote_notif_power"
+                android:tint="?android:attr/textColorPrimary"
+                android:padding="10dp"
+                android:contentDescription="@string/remote_power_desc"/>
+    <ImageButton android:id="@+id/remoteNotifPlayPause"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_remote_notif_play"
+                android:tint="?android:attr/textColorPrimary"
+                android:padding="10dp"
+                android:contentDescription="@string/remote_play_pause_desc"/>
+    <ImageButton android:id="@+id/remoteNotifMute"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_remote_notif_mute"
+                android:tint="?android:attr/textColorPrimary"
+                android:padding="10dp"
+                android:contentDescription="@string/remote_mute_desc"/>
+</LinearLayout>
