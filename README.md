@@ -14,10 +14,24 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **7.5.0** (Dec 2026,
-versionCode 129) · Latest release: [v7.5.0](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.5.0).
+Package: `neel.nex.player` · Current version: **7.5.3** (Dec 2026,
+versionCode 138) · Latest release: [v7.5.3](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.5.3).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
+
+## What's new in 7.5.3
+
+- TV Remote keeps working through brief disconnects: presses
+  made while the TV is waking or reconnecting are queued and
+  replayed in order, the session stays alive for a short
+  grace window after leaving the pad, and a Quick Settings
+  tile opens the remote. Pairing is more robust.
+- Cast fixes: waking, loading and error reporting are more
+  reliable, with clearer thick Cast icons.
+- USB/OTG drives are detected generically across devices,
+  with an honest access prompt when Android blocks reading.
+- Local Network no longer takes a bottom-bar cell; it opens
+  from Home. Bug fixes since 7.5.0. See `CHANGELOG.md`.
 
 ## What's new in 7.5.0
 
@@ -88,6 +102,17 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
   and show videos in `.nomedia` folders.
 - **Seamless UI** — one merged surface in light and dark mode, matching
   status and navigation bars, with a subtle precalculated frosted header.
+- **TV Remote** — optional (off by default): pair an Android TV,
+  swipe/D-pad control, live typing, volume/power, Wake-on-LAN and
+  an Apps panel. Presses made while the TV wakes or reconnects
+  are queued and replayed in order, the session survives a short
+  grace window after leaving the pad, and a Quick Settings tile
+  opens it. Device addresses are never shown.
+- **Cast** — play to a TV with the Cast module; thick, clear
+  Cast icons on every surface.
+- **USB/OTG** — removable drives are detected generically across
+  devices and Android versions, with a clear access prompt when
+  Android blocks reading a drive.
 
 SMB thumbnails are badges-only: VLC's proper thumbnail API is VLC 4-only
 and this engine is VLC 3.0.22.
@@ -134,8 +159,10 @@ NexPlayer/
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
-│       │   ├── java/           # app source (package neel.nex.player)
-│       │   └── res/            # layouts, drawables, values, themes
+│       │   ├── java/           # app source (package neel.nex.player;
+│       │   │                   #   Remote*, Cast*, player/browser chunks)
+│       │   └── res/            # layouts, drawables (incl. drawable-nodpi
+│       │                       #   Cast icons), values, themes
 │       ├── test/               # unit tests
 │       └── vapt/               # security regression tests
 ├── modules-src/                # .nx module sources

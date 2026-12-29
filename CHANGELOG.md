@@ -1,5 +1,49 @@
 # NexPlayer changelog (phone)
 
+## 7.5.3 — 29 Dec 2026 (versionCode 138)
+
+Since 7.5.0, including the 7.5.1 bug-fix round.
+
+### Added
+- TV Remote any-input queue: presses made while the TV is
+  waking, disconnected or reconnecting are kept in order and
+  replayed when the session is ready, with repeats coalesced
+  and stale presses dropped. [added]
+- TV Remote grace session: leaving the pad keeps the session
+  alive for a short window, so returning is instant; a
+  notification returns to the remote. [added]
+- TV Remote Quick Settings tile. [added]
+- Thick Cast icons (normal, white and connected) on every
+  host surface. [added]
+
+### Fixed
+- TV Remote pairing is more robust: rejected or stale pairing
+  no longer wedges the session, and wake/reconnect handling
+  is separate from input replay. [fixed]
+- Cast loading no longer wedges on a stray pre-play error;
+  wake, load and error reporting are separate, and the last
+  Cast error is kept (redacted) for diagnosis. [fixed]
+- USB/OTG drives are detected generically across devices and
+  Android versions; a drive Android blocks reading shows an
+  honest access prompt instead of an empty browser. [fixed]
+- Bug fixes since 7.5.0: resume/history, audio focus and
+  becoming-noisy pause, recreation state, module and file
+  handling, and security-residual hardening. [fixed]
+
+### Removed
+- Local Network bottom-bar cell; Local Network opens from
+  Home. [removed]
+- Old thin Cast outline/filled drawables. [removed]
+
+### Kept
+- Playback, SMB login, Cast, themes, favourites, TV Remote
+  and official modules work as before. [kept]
+- Chitrarthrai VAPT audit and hardening kept and built on.
+  [kept]
+- Updated modules: Vault 1.0.8, NexPlayer Theme 1.0.8,
+  Updates 1.0.5. Other official modules keep working.
+  [kept]
+
 ## 7.5.0 — 28 Dec 2026 (versionCode 129)
 
 ### Added
