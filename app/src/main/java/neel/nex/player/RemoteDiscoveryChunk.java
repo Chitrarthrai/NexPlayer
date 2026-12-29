@@ -83,6 +83,10 @@ final class RemoteDiscoveryChunk {
     private static final String SERVICE_TYPE = "_androidtvremote2._tcp.";
     static final int MAX_TVS = RemoteStoreChunk.MAX_TVS;
     private static final long FOUND_DEBOUNCE_MS = 250L;
+    /** NSD resolve that never calls back must not wedge the
+     *  queue (A4/A19): after this the next service resolves
+     *  and the late callback is ignored as stale. */
+    static final long RESOLVE_TIMEOUT_MS = 5_000L;
 
     private final NsdManager nsd;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -93,7 +97,16 @@ final class RemoteDiscoveryChunk {
     private NsdManager.DiscoveryListener listener;
     private Callback callback;
     private boolean resolving;
+    private int resolveSeq; // identifies the in-flight resolve
+    private String resolvingService;
+    private Runnable resolveTimeout;
+    // Services lost while their resolve is in flight: the
+    // late callback must not resurrect them (A19 ghost).
+    private final java.util.Set<String> lostServices =
+            new java.util.HashSet<>();
     private int generation; // bumped on every start/stop
+    private int startRetries;
+    private Runnable startRetry;
     // Debounced found reports, latest name per host (main only).
     private final Map<String, String> pendingFound = new HashMap<>();
     private boolean foundFlushQueued;
@@ -112,6 +125,10 @@ final class RemoteDiscoveryChunk {
     boolean start(Callback cb) {
         if (cb == null) throw new IllegalArgumentException("callback required");
         if (nsd == null) return false;
+        if (startRetry != null) {
+            callback = cb;
+            return true; // retry pending counts as running
+        }
         if (listener != null) {
             if (cb != callback) {
                 callback = cb;
@@ -131,11 +148,37 @@ final class RemoteDiscoveryChunk {
                 main.post(new Runnable() {
                     @Override public void run() {
                         if (gen != generation) return;
+                        // Bounded start retry (A19): NSD
+                        // start failures are often transient
+                        // (radio toggling); only the final
+                        // failure is reported. isRunning()
+                        // stays true across the retry so
+                        // callers cannot stack starts.
+                        if (startRetries < 3 && callback != null) {
+                            long delay = startRetries == 0
+                                    ? 2_000L
+                                    : startRetries == 1
+                                            ? 5_000L : 10_000L;
+                            startRetries++;
+                            final Callback cb = callback;
+                            listener = null;
+                            startRetry = new Runnable() {
+                                @Override public void run() {
+                                    startRetry = null;
+                                    if (callback == cb) start(cb);
+                                }
+                            };
+                            main.postDelayed(startRetry, delay);
+                            return;
+                        }
                         generation++; // queued resolves are stale now
                         listener = null;
                         resolveQueue.clear();
                         cancelFoundFlush();
+                        cancelResolveTimeout();
                         resolving = false;
+                        resolvingService = null;
+                        lostServices.clear();
                         Callback c = callback;
                         callback = null;
                         if (c != null) c.onDiscoveryFailed(error);
@@ -144,13 +187,20 @@ final class RemoteDiscoveryChunk {
             }
 
             @Override public void onStopDiscoveryFailed(String type, int error) {}
-            @Override public void onDiscoveryStarted(String type) {}
+            @Override public void onDiscoveryStarted(String type) {
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        if (gen == generation) startRetries = 0;
+                    }
+                });
+            }
             @Override public void onDiscoveryStopped(String type) {}
 
             @Override public void onServiceFound(final NsdServiceInfo info) {
                 main.post(new Runnable() {
                     @Override public void run() {
                         if (gen != generation) return;
+                        lostServices.remove(info.getServiceName());
                         // Dedupe the queue: one pending resolve
                         // per service name is enough.
                         for (NsdServiceInfo queued : resolveQueue) {
@@ -177,6 +227,14 @@ final class RemoteDiscoveryChunk {
                                 return sameService(queued, info);
                             }
                         });
+                        if (info.getServiceName() != null
+                                && info.getServiceName()
+                                        .equals(resolvingService)) {
+                            if (lostServices.size() < MAX_TVS) {
+                                lostServices.add(
+                                        info.getServiceName());
+                            }
+                        }
                         String host = hostByService.remove(info.getServiceName());
                         if (host == null) return;
                         pendingFound.remove(host);
@@ -195,6 +253,18 @@ final class RemoteDiscoveryChunk {
             return true;
         } catch (RuntimeException e) {
             listener = null;
+            if (startRetries < 3) {
+                startRetries++;
+                final Callback cb2 = cb;
+                startRetry = new Runnable() {
+                    @Override public void run() {
+                        startRetry = null;
+                        if (callback == cb2) start(cb2);
+                    }
+                };
+                main.postDelayed(startRetry, 2_000L);
+                return true;
+            }
             callback = null;
             return false;
         }
@@ -204,12 +274,20 @@ final class RemoteDiscoveryChunk {
      *  when already stopped. */
     void stop() {
         generation++;
+        startRetries = 0;
+        if (startRetry != null) {
+            main.removeCallbacks(startRetry);
+            startRetry = null;
+        }
         callback = null;
         resolveQueue.clear();
         cancelFoundFlush();
+        cancelResolveTimeout();
         nameByHost.clear();
         hostByService.clear();
+        lostServices.clear();
         resolving = false;
+        resolvingService = null;
         if (nsd != null && listener != null) {
             try {
                 nsd.stopServiceDiscovery(listener);
@@ -220,22 +298,56 @@ final class RemoteDiscoveryChunk {
     }
 
     boolean isRunning() {
-        return listener != null;
+        return listener != null || startRetry != null;
     }
 
-    /** One resolve at a time; the rest wait in the queue. */
+    private void cancelResolveTimeout() {
+        if (resolveTimeout != null) {
+            main.removeCallbacks(resolveTimeout);
+            resolveTimeout = null;
+        }
+    }
+
+    /** One resolve at a time; the rest wait in the queue. A
+     *  resolve that never calls back times out and the queue
+     *  pumps anyway; its late callback is stale by sequence
+     *  and ignored. A synchronous resolve failure also pumps
+     *  (A19: it used to stall every queued service). */
     private void resolveNext(final int gen) {
         if (resolving || resolveQueue.isEmpty() || nsd == null) return;
         resolving = true;
-        NsdServiceInfo info = resolveQueue.poll();
+        final NsdServiceInfo info = resolveQueue.poll();
+        resolvingService = info == null ? null
+                : info.getServiceName();
+        final int seq = ++resolveSeq;
+        cancelResolveTimeout();
+        resolveTimeout = new Runnable() {
+            @Override public void run() {
+                resolveTimeout = null;
+                if (gen != generation || seq != resolveSeq
+                        || !resolving) {
+                    return;
+                }
+                // Wedged resolve: abandon it and pump. The
+                // sequence bump makes its late callback stale.
+                resolveSeq++;
+                resolving = false;
+                resolvingService = null;
+                resolveNext(gen);
+            }
+        };
+        main.postDelayed(resolveTimeout, RESOLVE_TIMEOUT_MS);
         try {
             nsd.resolveService(info, new NsdManager.ResolveListener() {
                 @Override
                 public void onResolveFailed(NsdServiceInfo i, int error) {
                     main.post(new Runnable() {
                         @Override public void run() {
-                            if (gen != generation) return;
+                            if (gen != generation
+                                    || seq != resolveSeq) return;
+                            cancelResolveTimeout();
                             resolving = false;
+                            resolvingService = null;
                             resolveNext(gen);
                         }
                     });
@@ -245,16 +357,27 @@ final class RemoteDiscoveryChunk {
                 public void onServiceResolved(final NsdServiceInfo i) {
                     main.post(new Runnable() {
                         @Override public void run() {
-                            if (gen != generation) return;
+                            if (gen != generation
+                                    || seq != resolveSeq) return;
+                            cancelResolveTimeout();
                             resolving = false;
-                            report(i);
+                            String service = i.getServiceName();
+                            resolvingService = null;
+                            // Lost while resolving: no ghost.
+                            if (service == null
+                                    || !lostServices.remove(service)) {
+                                report(i);
+                            }
                             resolveNext(gen);
                         }
                     });
                 }
             });
         } catch (RuntimeException e) {
+            cancelResolveTimeout();
             resolving = false;
+            resolvingService = null;
+            resolveNext(gen);
         }
     }
 
