@@ -208,9 +208,9 @@ Other libraries: jcifs-ng (LGPL 2.1), SMBJ (Apache License 2.0),
 AndroidX including Biometric (Apache License 2.0), Bouncy Castle
 (Bouncy Castle Licence, MIT-style), Roboto (Apache License 2.0).
 
-Official modules (12): Private Vault, NexPlayer Theme, Akatsuki
-Theme, Player Controls, Subtitles, Updates, Skip Intro, A-B
-Repeat, Media Info, DLNA, SMB Server and Cast — signed `.nx`
+Official modules (10): Private Vault, NexPlayer Theme,
+Player Controls, Subtitles, Updates, Skip Intro, A-B
+Repeat, Media Info, DLNA and Cast — signed `.nx`
 packages, attached to each release.
 
 Crunchyroll, YouTube and Chromecast names and icons belong to
