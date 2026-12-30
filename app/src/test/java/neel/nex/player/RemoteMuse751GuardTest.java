@@ -101,7 +101,7 @@ public class RemoteMuse751GuardTest {
                 "a\uD83D\uDE00x", "a\uD83D\uDE00y"));
     }
 
-    @Test public void a14TextCursorAtEnd() {
+    @Test public void a14TextInsertRangeAtZero() {
         byte[] msg = RemoteSessionChunk.textMessage("hi", 7, 9);
         List<RemotePbChunk.Field> outer = RemotePbChunk.parse(msg);
         RemotePbChunk.Field batch = RemotePbChunk.find(outer, 21);
@@ -110,8 +110,10 @@ public class RemoteMuse751GuardTest {
         RemotePbChunk.Field field = RemotePbChunk.find(
                 edit.sub(), 2);
         List<RemotePbChunk.Field> f = field.sub();
-        assertEquals(2, RemotePbChunk.find(f, 1).num);
-        assertEquals(2, RemotePbChunk.find(f, 2).num);
+        // AF: bare sendText inserts at offset 0; typing
+        // diffs carry their own old-field offset.
+        assertEquals(0, RemotePbChunk.find(f, 1).num);
+        assertEquals(0, RemotePbChunk.find(f, 2).num);
     }
 
     @Test public void a27KnownFields() {

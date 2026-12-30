@@ -336,25 +336,30 @@ public class RemoteInputQueueChunkTest {
         assertEquals(2, q.size());
     }
 
-    @Test public void textAppendsAtomicallyAndLatestLaunchWins() {
+    @Test public void textDiffsSequentialAndLatestLaunchWins() {
         RemoteInputQueueChunk q = new RemoteInputQueueChunk();
+        // AF: diffs stay in press order (these two are not
+        // contiguous appends, so no coalescing).
         assertTrue(q.offerText("hel", T0, TTL));
-        assertTrue(q.offerText("lo", T0, TTL));
-        assertEquals(1, q.size());
+        assertTrue(q.offerText("hello", T0, TTL));
+        assertEquals(2, q.size());
         StringBuilder big = new StringBuilder();
         for (int i = 0; i < RemoteInputQueueChunk.MAX_TEXT_CHARS;
                 i++) big.append('x');
-        // Overflow refuses atomically; queued text untouched.
-        assertFalse(q.offerText(big.toString(), T0, TTL));
+        // Oversize diff refused; queued text untouched.
+        StringBuilder over = new StringBuilder(big);
+        over.append('x');
+        assertFalse(q.offerText(over.toString(), T0, TTL));
         assertTrue(q.offerLaunch("com.example.one", T0, TTL));
         assertTrue(q.offerKey(RemoteUiChunk.KEY_HOME, T0, TTL));
         assertTrue(q.offerLaunch("com.example.two", T0, TTL));
         List<RemoteInputQueueChunk.Entry> out =
                 q.drainFresh(T0 + 1L);
-        assertEquals(3, out.size());
-        assertEquals("hello", out.get(0).payload);
-        assertEquals(RemoteUiChunk.KEY_HOME, out.get(1).keyCode);
-        assertEquals("com.example.two", out.get(2).payload);
+        assertEquals(4, out.size());
+        assertEquals("hel", out.get(0).payload);
+        assertEquals("hello", out.get(1).payload);
+        assertEquals(RemoteUiChunk.KEY_HOME, out.get(2).keyCode);
+        assertEquals("com.example.two", out.get(3).payload);
     }
 
     @Test public void uiWiringQueuesWakesAndReplays()
@@ -371,7 +376,7 @@ public class RemoteInputQueueChunkTest {
         assertTrue(ui.contains("syncIntentMirrors()"));
         // Every input kind queues through wake + reconnect.
         assertTrue(ui.contains("queueKeyAndWake(keyCode)"));
-        assertTrue(ui.contains("queueTextAndWake(capped)"));
+        assertTrue(ui.contains("queueTextAndWake(capped, sel[0], sel[1])"));
         assertTrue(ui.contains("queueLaunchAndWake(pkg)"));
         assertTrue(ui.contains("wakeAndReconnect(tv)"));
         assertTrue(ui.contains("wake(tv);"));
