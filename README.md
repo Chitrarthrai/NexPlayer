@@ -21,7 +21,7 @@ The Google TV version lives in the separate [NexPlayerTV](https://github.com/Ove
 
 ## Introducing NexRemote and Widgets
 
-![NexRemote widgets](https://github.com/OverhaulxNeel/NexPlayer/releases/download/v7.9.5/nexremote-widget-banner-horizontal.png)
+![NexRemote widgets](docs/assets/nexremote-widget-banner-horizontal.png)
 
 ## What's new in 7.9.5
 
