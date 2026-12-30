@@ -19,6 +19,10 @@ versionCode 177) · Latest release: [v7.8.12](https://github.com/OverhaulxNeel/N
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
+## Introducing NexRemote and Widgets
+
+![NexRemote widgets](https://github.com/OverhaulxNeel/NexPlayer/releases/download/v7.9.5/nexremote-widget-banner-horizontal.png)
+
 ## What's new in 7.9.5
 
 - NexRemote home-screen widgets in eight frosted designs:
