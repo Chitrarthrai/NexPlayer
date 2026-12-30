@@ -31,10 +31,12 @@ public class RemoteActionReceiver extends BroadcastReceiver {
             RemoteNotifyChunk.cancel(context);
             return;
         }
-        RemoteNotifyChunk.fadeTap(context, key);
         final PendingResult pending = goAsync();
+        // AI: reconnect starts before the fade repost, so
+        // notification rendering never delays the key path.
         boolean accepted = RemoteNotifyChunk.sendOneShot(
                 context, tv, key, pending::finish);
         if (!accepted) pending.finish();
+        else RemoteNotifyChunk.fadeTap(context, key);
     }
 }

@@ -241,6 +241,8 @@ public class RemoteActivity extends ThemedActivity
         // session down first, so calling it unconditionally
         // (the old onStart) destroyed the very session grace
         // kept alive.
+        // Reattach the listener for the resumed pad.
+        controller.setListener(listener);
         RemoteGraceChunk.onPadOpened(this, this, controller,
                 padChunk.currentTv());
         if (!controller.isConnectingOrConnected()) {

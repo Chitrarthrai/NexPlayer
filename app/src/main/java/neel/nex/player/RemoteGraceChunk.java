@@ -12,12 +12,18 @@ import android.os.Looper;
  * TV Remote session holder (G: no grace foreground service).
  *
  * Pad open = session active. Leaving the pad page pauses:
- * the controller disconnects, no service runs, Android shows
- * no "1 app is active" chip, and only the plain notification
+ * the session disconnects (AI: AH keep-connected reverted
+ * exact — a background-kept session went stale and
+ * notification taps missed) and only the plain notification
  * (RemoteNotifyChunk: Power / Play-Pause / Mute) remains.
+ * No service runs, Android shows no "1 app is active" chip.
  * Returning adopts the retained controller and reconnects
- * instantly from the saved pairing. Notification/list power
- * taps wake + reconnect + act + pause via one-shot keys.
+ * instantly from the saved pairing. Notification/list
+ * power taps wake + reconnect + act + pause via one-shot
+ * keys. Cast is untouched: this is the Android TV Remote
+ * session only, and the Cast-CONNECT wake stimulus stays
+ * gated on no Cast session (RemoteUiChunk.wake,
+ * sender-nexwake).
  *
  * Toggle-off / unpair / profile start tear the holder down
  * and cancel the notification (pref listener + checkAlive).
@@ -148,8 +154,10 @@ final class RemoteGraceChunk {
             return false;
         }
         if (!stillValid(ctx)) return false;
-        // G pause: disconnect now, retain controller + TV for
-        // instant reconnect on return. Notification remains.
+        // G pause (AI: AH reverted): disconnect now, retain
+        // controller + TV for instant reconnect on return.
+        // Notification remains; no kept background session
+        // to go stale under a notification tap.
         paused = true;
         owner = null;
         controller.releaseAllKeys();
@@ -267,11 +275,12 @@ final class RemoteGraceChunk {
             c.setListener(null);
             if (!paused) {
                 // Rotation/system reclaim from foreground:
-                // pause like leaving, never unbounded live.
+                // pause like leaving (disconnect, retain).
                 paused = true;
                 c.releaseAllKeys();
                 c.disconnect();
                 RemoteNotifyChunk.show(ctx, tv, false);
+                releaseNetworkCallbackIfIdle(ctx);
             }
             return true;
         }
@@ -422,7 +431,8 @@ final class RemoteGraceChunk {
             markPrepared(app, true);
             return;
         }
-        if (padForeground() && !c.isConnectingOrConnected()
+        if (padForeground()
+                && !c.isConnectingOrConnected()
                 && stillValid(app)) {
             c.connect(wanted);
         }
@@ -431,7 +441,10 @@ final class RemoteGraceChunk {
     /** Drop the callback once no session is retained (page
      *  gone for good, non-grace stop, teardown). */
     static void releaseNetworkCallbackIfIdle(Context ctx) {
-        if ((controller != null && !paused) || netCallback == null) return;
+        // A paused holder has no live session to revive;
+        // only a foreground pad keeps the callback.
+        if ((controller != null && !paused)
+                || netCallback == null) return;
         try {
             ConnectivityManager cm = (ConnectivityManager)
                     ctx.getApplicationContext().getSystemService(

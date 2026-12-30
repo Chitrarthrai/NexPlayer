@@ -118,6 +118,20 @@ final class RemoteUiChunk {
         void submitPairingCode(String code);
         void cancelPairing();
         void connect(RemoteStoreChunk.Tv tv);
+        /** AI: notification one-shot connect straight to the
+         *  cached paired host — no mDNS rediscovery racing
+         *  the first attempt. If that attempt fails, the
+         *  normal retry + rediscovery resume, so an address
+         *  change still heals. */
+        default void connectDirect(RemoteStoreChunk.Tv tv) {
+            connect(tv);
+        }
+        /** AI: next queued non-Power replay skips the 700ms
+         *  wake settle (notification Play/Mute: media keys
+         *  land on the ready session; the settle exists for
+         *  pad directions into a just-woken UI). Consumed by
+         *  that replay, cleared on disconnect. */
+        default void skipWakeSettleOnce() {}
         void disconnect();
         boolean isConnected();
         /** Sent live when ready; while disconnected /
@@ -516,6 +530,8 @@ final class RemoteUiChunk {
         private long pendingEnterUntil;
         private long pendingLaunchUntil;
         private boolean wakeSettleDone; // L first-swipe
+        private boolean skipWakeSettle; // AI notification
+        private boolean directConnect; // AI one-shot
         private String pendingLaunchPkg;
         private int pairCodeAttempts; // main-thread only
         private int consecutiveFailures; // main-thread only
@@ -588,7 +604,8 @@ final class RemoteUiChunk {
          */
         private void syncDiscovery() {
             boolean want = !shutdown && (discoveryForAdd
-                    || (wantConnected && !ready));
+                    || (wantConnected && !ready
+                        && !directConnect));
             if (want) {
                 if (discovery == null) {
                     discovery = new RemoteDiscoveryChunk(ctx);
@@ -1121,6 +1138,20 @@ final class RemoteUiChunk {
         // -- session --
 
         @Override public void connect(RemoteStoreChunk.Tv tv) {
+            connectInternal(tv, false);
+        }
+
+        @Override public void connectDirect(
+                RemoteStoreChunk.Tv tv) {
+            connectInternal(tv, true);
+        }
+
+        @Override public void skipWakeSettleOnce() {
+            skipWakeSettle = true;
+        }
+
+        private void connectInternal(RemoteStoreChunk.Tv tv,
+                                     boolean direct) {
             if (tv == null) return;
             if (shutdown) {
                 // Never silently no-op on a dead controller
@@ -1142,12 +1173,15 @@ final class RemoteUiChunk {
             }
             wantConnected = true;
             currentTv = tv;
+            directConnect = direct;
             pendingCandidates.clear();
             attempt(tv, false);
             // Hosts discovery already knows may be this TV at a
             // new address; dedupe means no fresh event is
-            // coming to evaluate them (A4).
-            evaluateKnownCandidates();
+            // coming to evaluate them (A4). AI direct connect
+            // skips this: cached host first, candidates only
+            // after a failed attempt (retry path).
+            if (!direct) evaluateKnownCandidates();
         }
 
         private void attempt(RemoteStoreChunk.Tv tv, boolean candidate) {
@@ -1228,6 +1262,7 @@ final class RemoteUiChunk {
                                     if (gen != connectGen
                                             || stage[3]) return;
                                     stage[3] = true;
+                                    directConnect = false;
                                     attemptInFlight = false;
                                     if (candidate) {
                                         // Candidate has no pin
@@ -1274,6 +1309,7 @@ final class RemoteUiChunk {
                                         if (gen != connectGen
                                                 || stage[3]) return;
                                         stage[2] = true;
+                                        directConnect = false;
                                         cancelReadyDeadline();
                                         attemptInFlight = false;
                                         ready = true;
@@ -1361,6 +1397,7 @@ final class RemoteUiChunk {
                                         if (gen != connectGen
                                                 || stage[3]) return;
                                         stage[3] = true;
+                                        directConnect = false;
                                         cancelReadyDeadline();
                                         attemptInFlight = false;
                                         ready = false;
@@ -1450,6 +1487,7 @@ final class RemoteUiChunk {
                                 if (gen != connectGen
                                         || stage[3]) return;
                                 stage[3] = true;
+                                directConnect = false;
                                 cancelReadyDeadline();
                                 attemptInFlight = false;
                                 ready = false;
@@ -1497,6 +1535,7 @@ final class RemoteUiChunk {
                 // instead of wedging attemptInFlight forever.
                 attemptInFlight = false;
                 ready = false;
+                directConnect = false;
                 consecutiveFailures++;
                 notifyState(STATE_DISCONNECTED, null);
                 // Queue-full is local backpressure, not a TV
@@ -1597,6 +1636,7 @@ final class RemoteUiChunk {
                         return;
                     }
                     stage[3] = true;
+                    directConnect = false;
                     attemptInFlight = false;
                     ready = false;
                     consecutiveFailures++;
@@ -1633,6 +1673,7 @@ final class RemoteUiChunk {
 
         private void clearIntents() {
             wakeSettleDone = false;
+            skipWakeSettle = false;
             inputQueue.clear();
             pendingPowerUntil = 0L;
             pendingEnterUntil = 0L;
@@ -1755,6 +1796,12 @@ final class RemoteUiChunk {
                         && e.keyCode == KEY_POWER)) {
                     hasNonPower = true; break;
                 }
+            }
+            if (hasNonPower && skipWakeSettle) {
+                // AI: notification Play/Mute replay lands
+                // now, no 700ms settle.
+                skipWakeSettle = false;
+                wakeSettleDone = true;
             }
             if (hasNonPower && !wakeSettleDone) {
                 wakeSettleDone = true;
@@ -1906,6 +1953,7 @@ final class RemoteUiChunk {
 
         @Override public void disconnect() {
             wantConnected = false;
+            directConnect = false;
             main.removeCallbacks(retry);
             main.removeCallbacks(restartDiscovery);
             cancelReadyDeadline();

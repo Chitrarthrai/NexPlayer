@@ -43,13 +43,16 @@ import androidx.media.app.NotificationCompat.MediaStyle;
  * 12+ is byte-for-byte the previous behaviour. Glyphs
  * never change with TV state (unknowable for other apps).
  *
- * A tap wakes + reconnects + acts + pauses again: the key
- * goes through a controller (the retained pad controller
- * when the process still holds it, else a fresh one-shot
- * controller for the last paired TV), queued with the same
- * wake/replay rule as a pad press (H), and the session is
- * disconnected once the key has landed or a bounded timeout
- * passes. Only the TV label reaches the notification; the
+ * AI: AH keep-connected reverted exact (7.8.10 reliable
+ * disconnect/one-shot reconnect; a kept background session
+ * went stale and taps missed). Reconnect speed only:
+ * Play/Mute connect direct to the cached paired host (no
+ * mDNS race, no wake stimulus, no 700ms wake settle) and
+ * send live the moment the session is ready; only if that
+ * fast probe fails do they queue + wake + replay (H), so
+ * a tap never misses. Power keeps the two-phase probe (L).
+ * Pad close cancels. Only the TV label reaches the
+ * notification; the
  * host is stored only as its SHA-256 tag in private prefs
  * and never in intents, notifications or logs.
  *
@@ -82,8 +85,11 @@ final class RemoteNotifyChunk {
     private static final String KEY_DISMISSED = "dismissed";
     /** One-shot bound: wake + reconnect + land, then pause. */
     private static final long ONE_SHOT_TIMEOUT_MS = 45_000L;
-    private static final long POLL_MS = 250L;
+    /** AI: ready detection granularity (was 250ms). */
+    private static final long POLL_MS = 50L;
     private static final long SETTLE_MS = 900L;
+    /** AI: Play/Mute direct-connect probe before queue+wake. */
+    private static final long MEDIA_PROBE_MS = 1_500L;
 
     private static MediaSessionCompat mediaSession;
     private static final Handler main =
@@ -93,8 +99,15 @@ final class RemoteNotifyChunk {
     private static boolean oneShotOwns;
     private static long oneShotDeadline;
     private static int oneShotKey;
+    private static RemoteStoreChunk.Tv oneShotTv;
+    private static Context oneShotApp;
     private static boolean oneShotKeySent;
     private static long oneShotProbeUntil;
+    /** AI: Play/Mute held for the direct-connect probe, in
+     *  tap order; sent live on ready, or queued + woken if
+     *  the probe fails. Never dropped. */
+    private static final java.util.ArrayList<Integer>
+            oneShotPending = new java.util.ArrayList<>();
     private static Runnable oneShotDone;
     private static final Runnable oneShotPoll = new Runnable() {
         @Override public void run() { pollOneShot(); }
@@ -477,18 +490,28 @@ final class RemoteNotifyChunk {
         }
         if (!paired) return false;
         final RemoteStoreChunk.Tv target = tv;
-        main.post(() -> startOneShot(app, target, key, done));
+        // AI: start the reconnect in this same main-thread
+        // turn; posting it queued it behind the fade repost.
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            startOneShot(app, target, key, done);
+        } else {
+            main.post(() -> startOneShot(app, target, key, done));
+        }
         return true;
     }
 
     private static void startOneShot(Context app,
                                      RemoteStoreChunk.Tv tv, int key,
                                      Runnable done) {
-        // Pad foreground for this TV: the live session is the
-        // right route, nothing to pause afterwards.
+        // Pad foreground live session sends instantly, no
+        // reconnect, no pause afterwards. Power on a
+        // connected session is the real toggle, exactly
+        // like inside Power (L). Background always takes
+        // the one-shot reconnect below (AI: no kept session).
         RemoteUiChunk.Controller retained =
                 RemoteGraceChunk.retainedController();
-        if (retained != null && RemoteGraceChunk.padForeground()
+        if (retained != null
+                && RemoteGraceChunk.padForeground()
                 && RemoteGraceChunk.sessionWantedFor(retained, tv.host)
                 && !retained.isShutdown()) {
             retained.sendKey(key, RemoteUiChunk.DIR_SHORT);
@@ -496,9 +519,21 @@ final class RemoteNotifyChunk {
             return;
         }
         if (oneShot != null && !oneShot.isShutdown()) {
-            // Already waking/connecting: queue this key on the
-            // same session and extend the bound.
-            oneShot.sendKey(key, RemoteUiChunk.DIR_SHORT);
+            // Already connecting: a Play/Mute tap joins the
+            // probe-held keys (tap order kept) while the
+            // probe is still undecided; anything else flushes
+            // held keys into the queue first, then queues on
+            // the same session. Extend the bound either way.
+            if (key != RemoteUiChunk.KEY_POWER
+                    && !oneShotKeySent) {
+                oneShotPending.add(key);
+            } else {
+                flushPendingQueued(oneShot);
+                if (key != RemoteUiChunk.KEY_POWER) {
+                    oneShot.skipWakeSettleOnce();
+                }
+                oneShot.sendKey(key, RemoteUiChunk.DIR_SHORT);
+            }
             oneShotDeadline = System.currentTimeMillis()
                     + ONE_SHOT_TIMEOUT_MS;
             if (done != null) {
@@ -515,6 +550,8 @@ final class RemoteNotifyChunk {
         RemoteUiChunk.Controller c = owns
                 ? RemoteUiChunk.create(app) : retained;
         oneShot = c;
+        oneShotTv = tv;
+        oneShotApp = app;
         oneShotOwns = owns;
         oneShotDone = done;
         oneShotKey = key;
@@ -526,14 +563,35 @@ final class RemoteNotifyChunk {
         // POWER toggle live (exactly inside Power). Not ready
         // = TV asleep, then queue (WAKEUP semantics, power-on
         // only, never toggle a just-woken TV back off).
-        oneShotProbeUntil = System.currentTimeMillis() + 2_500L;
-        c.connect(tv);
+        // AI Play/Mute: same probe shape, shorter — direct
+        // connect to the cached paired host, key held (not
+        // queued, no wake stimulus, no wake settle), sent
+        // live on ready. Probe failure queues + wakes +
+        // replays, so the tap still lands.
+        oneShotPending.clear();
+        oneShotProbeUntil = System.currentTimeMillis()
+                + (key == RemoteUiChunk.KEY_POWER
+                        ? 2_500L : MEDIA_PROBE_MS);
+        c.connectDirect(tv);
         if (key != RemoteUiChunk.KEY_POWER) {
-            c.sendKey(key, RemoteUiChunk.DIR_SHORT);
-            oneShotKeySent = true;
+            oneShotPending.add(key);
         }
         main.removeCallbacks(oneShotPoll);
         main.postDelayed(oneShotPoll, POLL_MS);
+    }
+
+    /** AI: held Play/Mute keys into the any-input queue
+     *  (wake + reconnect + replay on ready, no wake settle).
+     *  Order preserved; nothing is dropped. */
+    private static void flushPendingQueued(
+            RemoteUiChunk.Controller c) {
+        if (oneShotPending.isEmpty()) return;
+        c.skipWakeSettleOnce();
+        for (int k : oneShotPending) {
+            c.sendKey(k, RemoteUiChunk.DIR_SHORT);
+        }
+        oneShotPending.clear();
+        oneShotKeySent = true;
     }
 
     private static void pollOneShot() {
@@ -545,22 +603,38 @@ final class RemoteNotifyChunk {
         }
         if (c.isConnected()) {
             if (!oneShotKeySent) {
-                // TV was on (probe connected): real toggle.
-                c.sendKey(oneShotKey, RemoteUiChunk.DIR_SHORT);
+                // Probe connected: TV was on. Power = real
+                // toggle live (L); held Play/Mute go live in
+                // tap order, no settle, no queue.
+                if (oneShotKey == RemoteUiChunk.KEY_POWER) {
+                    c.sendKey(oneShotKey,
+                            RemoteUiChunk.DIR_SHORT);
+                }
+                for (int k : oneShotPending) {
+                    c.sendKey(k, RemoteUiChunk.DIR_SHORT);
+                }
+                oneShotPending.clear();
                 oneShotKeySent = true;
             }
-            // Key replayed on ready; brief settle, then pause.
+            // Key landed; brief settle, then pause.
             main.postDelayed(() -> {
                 if (oneShot == c) finishOneShot(true);
             }, SETTLE_MS);
             return;
         }
-        if (!oneShotKeySent
-                && System.currentTimeMillis() >= oneShotProbeUntil) {
-            // Asleep: queue Power = WAKEUP power-on + wake
-            // stimulus/reconnect, same as inside Power queued.
-            c.sendKey(oneShotKey, RemoteUiChunk.DIR_SHORT);
-            oneShotKeySent = true;
+        boolean probeOver = System.currentTimeMillis()
+                >= oneShotProbeUntil;
+        if (!oneShotKeySent && (probeOver
+                || !c.isConnectingOrConnected())) {
+            // Probe failed / TV asleep: queue + wake +
+            // replay. Power queues as WAKEUP power-on only,
+            // never toggles a just-woken TV back off (L);
+            // held Play/Mute queue after it, same session.
+            if (oneShotKey == RemoteUiChunk.KEY_POWER) {
+                c.sendKey(oneShotKey, RemoteUiChunk.DIR_SHORT);
+                oneShotKeySent = true;
+            }
+            flushPendingQueued(c);
         }
         if (System.currentTimeMillis() >= oneShotDeadline) {
             finishOneShot(true);
@@ -576,12 +650,19 @@ final class RemoteNotifyChunk {
         oneShot = null;
         oneShotOwns = false;
         oneShotDone = null;
+        oneShotPending.clear();
         main.removeCallbacks(oneShotPoll);
-        if (c != null && pause && !RemoteGraceChunk.padForeground()) {
+        if (c != null) {
             c.releaseAllKeys();
-            if (owns) c.shutdown(); else c.disconnect();
-        } else if (c != null && owns) {
-            c.shutdown();
+            // AI / 7.8.10 rule: pause after the one-shot —
+            // retained controller disconnects (holder keeps
+            // it for instant pad return), a fresh cold-process
+            // controller shuts down. No kept session.
+            if (owns) c.shutdown();
+            else if (pause
+                    && !RemoteGraceChunk.padForeground()) {
+                c.disconnect();
+            }
         }
         if (done != null) done.run();
     }
