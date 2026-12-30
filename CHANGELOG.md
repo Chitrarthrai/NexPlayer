@@ -27,11 +27,11 @@ his VAPT security audit and hardening.
   Settings, its own coral icon and the name NexRemote.
   Switching back restores the regular icon and name. Paired
   TVs carry over both ways.
-- Remote notification with Power, Play/Pause and Mute only.
+- NexRemote notification with Power, Play/Pause and Mute only.
   It sends real TV keys, so it works in any TV app. Turn it
   on or off in Settings in both modes.
-- Remote icon at the top-right of every regular-mode page
-  when TV Remote is enabled.
+- NexRemote icon at the top-right of every regular-mode page
+  when NexRemote is enabled.
 - More than one phone can now pair with the same TV; each
   phone has its own identity.
 - Power button on each paired-TV row in the list.
@@ -39,15 +39,15 @@ his VAPT security audit and hardening.
   module can do.
 
 ### Fixed
-- On Android 11 and below, the Remote notification now
+- On Android 11 and below, the NexRemote notification now
   stays visible in the shade and on the lock screen,
   silently, instead of hiding until the panel is fully
   pulled down.
-- Remote keyboard typing now works properly in apps like
+- NexRemote keyboard typing now works properly in apps like
   Crunchyroll and YouTube: letters no longer multiply, and
   the cursor, backspace and mid-word edits land where you
   put them.
-- Any remote press now wakes the TV, reconnects and does
+- Any NexRemote press now wakes the TV, reconnects and does
   what you pressed, first try.
 - The Apps panel background is flat and seamless
   edge-to-edge, including the notch area, with no flicker.
@@ -56,7 +56,7 @@ his VAPT security audit and hardening.
   the same way whatever the case.
 - Choosing a folder for a module says "Choose a folder",
   not "Copy to…".
-- Starting a profile ends the TV Remote session; its
+- Starting a profile ends the NexRemote session; its
   notification keys and Quick Settings tile stay off until
   the PIN is entered.
 - Skip-setup dialog button gap, stronger swipe vibration,
@@ -64,7 +64,7 @@ his VAPT security audit and hardening.
   header icons.
 
 ### Removed
-- The Remote background grace service. Leaving the pad
+- The NexRemote background grace service. Leaving the pad
   pauses the session; coming back reconnects instantly.
 - The Apps panel blur, and unused code and assets.
 
@@ -73,7 +73,7 @@ his VAPT security audit and hardening.
   official modules work as before. Existing modules keep
   working; no module update is needed for this build.
 - Chitrarthrai's VAPT audit and hardening, kept and built on.
-- TV Remote protocol adapted from Pocket Remote
+- NexRemote protocol adapted from Pocket Remote
   (https://github.com/xway98/Ad-free-TV-remote), MIT License.
 
 ## 7.5.3 — 29 Dec 2026 (versionCode 138)

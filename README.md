@@ -15,7 +15,7 @@ on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
 Package: `neel.nex.player` · Current version: **7.8.10** (Dec 2026,
-versionCode 161) · Latest release: [v7.8.9](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.8.9).
+versionCode 161) · Latest release: [v7.8.10](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.8.10).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
@@ -27,16 +27,16 @@ The Google TV version lives in the separate [NexPlayerTV](https://github.com/Ove
   shows and streaks, all kept on the phone.
 - Remote Mode: a remote-only layout with its own coral icon
   and the name NexRemote; paired TVs carry over both ways.
-- Remote notification with Power, Play/Pause and Mute that
-  works in any TV app, a Remote icon on every regular-mode
+- NexRemote notification with Power, Play/Pause and Mute that
+  works in any TV app, a NexRemote icon on every regular-mode
   page, pairing for more than one phone per TV, and a Power
   button on each paired-TV row.
-- Any remote press wakes the TV, reconnects and does what
+- Any NexRemote press wakes the TV, reconnects and does what
   you pressed, first try. The Apps panel is flat and
   seamless edge-to-edge, with no flicker.
-- On Android 11 and below, the Remote notification stays
+- On Android 11 and below, the NexRemote notification stays
   visible in the shade and on the lock screen, silently.
-- Remote keyboard typing fixed for Crunchyroll, YouTube and
+- NexRemote keyboard typing fixed for Crunchyroll, YouTube and
   similar apps: no multiplied letters, and cursor and
   backspace work where you put them.
 - Existing modules keep working; no module update needed.
@@ -125,7 +125,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
   and show videos in `.nomedia` folders.
 - **Seamless UI** — one merged surface in light and dark mode, matching
   status and navigation bars, with a subtle precalculated frosted header.
-- **TV Remote** — optional (off by default): pair an Android TV,
+- **NexRemote** — optional TV remote (off by default): pair an Android TV,
   swipe/D-pad control, live typing, volume/power, Wake-on-LAN and
   an Apps panel. Presses made while the TV wakes or reconnects
   are queued and replayed in order, the session survives a short
@@ -220,7 +220,7 @@ NexPlayer/
   redesign, White/Dark/Dimm/System themes. Later fixes and polish build
   on that base.
 
-TV Remote protocol adapted from Pocket Remote
+NexRemote protocol adapted from Pocket Remote
 (https://github.com/xway98/Ad-free-TV-remote) by Shivu, MIT License.
 
 Built on [VideoLAN](https://www.videolan.org/)'s libVLC and the VLC for Android
