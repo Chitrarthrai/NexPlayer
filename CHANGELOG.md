@@ -1,6 +1,6 @@
 # NexPlayer changelog (phone)
 
-## 7.8.7 — 30 Dec 2026 (versionCode 158)
+## 7.8.9 — 30 Dec 2026 (versionCode 160)
 
 One update with everything new since 7.5.3. Install it over
 the previous version: settings, history, saved logins, paired
@@ -39,6 +39,10 @@ his VAPT security audit and hardening.
   module can do.
 
 ### Fixed
+- Remote keyboard typing now works properly in apps like
+  Crunchyroll and YouTube: letters no longer multiply, and
+  the cursor, backspace and mid-word edits land where you
+  put them.
 - Any remote press now wakes the TV, reconnects and does
   what you pressed, first try.
 - The Apps panel background is flat and seamless
