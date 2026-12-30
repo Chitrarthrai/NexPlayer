@@ -1,6 +1,6 @@
 # NexPlayer changelog (phone)
 
-## 7.8.10 — 30 Dec 2026 (versionCode 161)
+## 7.8.12 — 30 Dec 2026 (versionCode 163)
 
 One update with everything new since 7.5.3. Install it over
 the previous version: settings, history, saved logins, paired
@@ -39,6 +39,9 @@ his VAPT security audit and hardening.
   module can do.
 
 ### Fixed
+- NexRemote notification keys (Power, Play/Pause, Mute) now
+  register faster and reliably from outside the app and the
+  lock screen, with no missed taps.
 - On Android 11 and below, the NexRemote notification now
   stays visible in the shade and on the lock screen,
   silently, instead of hiding until the panel is fully
