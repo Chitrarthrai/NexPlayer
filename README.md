@@ -14,10 +14,22 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **7.8.12** (Dec 2026,
-versionCode 163) · Latest release: [v7.8.10](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.8.10).
+Package: `neel.nex.player` · Current version: **7.9.5** (Dec 2026,
+versionCode 177) · Latest release: [v7.8.12](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.8.12).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
+
+## What's new in 7.9.5
+
+- NexRemote home-screen widgets in eight frosted designs:
+  Warm Arcs, Warm Dots, Warm Blob, Coral, Sage, Ocean,
+  Lavender and Charcoal, shown exactly in the widget picker.
+- One saved TV per widget, chosen when adding it; tapping
+  opens NexRemote for that TV directly. Works in Regular
+  mode and Remote Mode, on Android 11 and below as well as
+  Android 12 and above, at one fixed compact size.
+- Existing modules keep working; no module update needed.
+  See `CHANGELOG.md`.
 
 ## What's new in 7.8.12
 

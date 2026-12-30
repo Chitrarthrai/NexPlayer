@@ -1,5 +1,42 @@
 # NexPlayer changelog (phone)
 
+## 7.9.5 — 31 Dec 2026 (versionCode 177)
+
+One update with everything new since 7.8.12. Install it over
+the previous version: settings, history, saved logins, paired
+TVs and modules carry over.
+
+Chitrarthrai's work remains part of this build: Profiles with
+the Privacy module, the Backup and Watch Stats modules, and
+his VAPT security audit and hardening.
+
+### Added
+- NexRemote home-screen widgets in eight frosted designs:
+  Warm Arcs, Warm Dots, Warm Blob, Coral, Sage, Ocean,
+  Lavender and Charcoal. The widget picker shows each design
+  exactly as it will look.
+- Each widget is for one saved TV, chosen when the widget is
+  added. Add more widgets for other TVs. Tapping a widget
+  opens NexRemote for that TV directly, even when NexPlayer
+  is not already open.
+- Widgets work in Regular mode and Remote Mode. In Regular
+  mode, if NexRemote is off, adding or using a widget asks
+  before enabling it.
+- Widgets work on Android 11 and below as well as Android
+  12 and above, at one fixed compact size.
+
+### Fixed
+- Widget text, patterns and waves stay clean and full-bleed
+  at the fixed size, with no clipped TV name, stretched
+  pattern, white gaps or separated frost layer.
+- On Android 11, widgets now place at the smaller fixed
+  size instead of taking too much room.
+
+### Kept
+- Existing modules keep working; no module update needed.
+- NexRemote is based on Pocket Remote
+  (xway98/Ad-free-TV-remote), MIT License.
+
 ## 7.8.12 — 30 Dec 2026 (versionCode 163)
 
 One update with everything new since 7.5.3. Install it over
