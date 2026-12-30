@@ -46,6 +46,10 @@ public class RemoteAlphabetGuardTest {
         assertTrue(manifest.contains("RemoteActionReceiver"));
         String grace = read("src/main/java/neel/nex/player/RemoteGraceChunk.java");
         assertFalse(grace.contains("startForegroundService"));
+        // G disconnect-on-leave (AI reverted AH
+        // keep-connected exact): pause disconnects, holder
+        // retains controller/TV for instant return.
+        assertFalse(grace.contains("keptForNotification"));
         assertTrue(grace.contains("controller.disconnect()"));
         assertTrue(grace.contains("paused = true"));
     }
