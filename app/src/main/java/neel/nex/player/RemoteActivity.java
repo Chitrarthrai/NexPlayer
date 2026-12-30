@@ -1,6 +1,7 @@
 package neel.nex.player;
 
 import android.animation.ValueAnimator;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.ViewGroup;
 import android.view.animation.PathInterpolator;
@@ -36,6 +37,8 @@ public class RemoteActivity extends ThemedActivity
         implements RemoteListChunk.Host, RemotePadChunk.Host {
 
     private static final String STATE_PAD_HOST = "remote_pad_host";
+    /** AJ widget redirect: selected TV host tag (never IP). */
+    static final String EXTRA_WIDGET_TV_TAG = "nexremote_widget_tv_tag";
 
     private RemoteUiChunk.Controller controller;
     private RemoteListChunk listChunk;
@@ -110,7 +113,10 @@ public class RemoteActivity extends ThemedActivity
             RemoteGraceChunk.ensureNetworkCallback(this);
         }
 
-        if (resume != null) {
+        RemoteStoreChunk.Tv widgetTv = widgetTv(getIntent());
+        if (widgetTv != null) {
+            openRemote(widgetTv);
+        } else if (resume != null) {
             // Prefer the current store record for this host
             // (pin/MAC may have been re-paired since the
             // retained record was captured).
@@ -141,6 +147,23 @@ public class RemoteActivity extends ThemedActivity
         }
     }
 
+    private RemoteStoreChunk.Tv widgetTv(Intent intent) {
+        if (intent == null) return null;
+        String tag = intent.getStringExtra(EXTRA_WIDGET_TV_TAG);
+        if (tag == null || tag.isEmpty()) return null;
+        for (RemoteStoreChunk.Tv tv : RemoteStoreChunk.list(this)) {
+            if (tag.equals(RemoteIdentityChunk.hostTag(tv.host))) return tv;
+        }
+        return null;
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        RemoteStoreChunk.Tv tv = widgetTv(intent);
+        if (tv != null && !(padOpen && tv.host.equals(padHost))) {
+            openRemote(tv);
+        }
+    }
     @Override protected void onResume() {
         super.onResume();
         // Toggle-off dead page (A7): Remote was turned off

@@ -61,9 +61,9 @@ android {
         // 7.6.0: profiles and backup calls in the contract ("minHost": 140).
         // A gap after 129: 7.5.x test builds count up one at a time and
         // must never reach the number those modules ask for.
-        versionCode 163
+        versionCode 177
         // Phone test of the Updates module: -PtestVersionName=5.0.0
-        versionName project.findProperty('testVersionName') ?: '7.8.12'
+        versionName project.findProperty('testVersionName') ?: '7.9.5'
         // libVLC AAR ships native libs for arm64-v8a, armeabi-v7a, x86, x86_64.
         // Ship only the two ARM ABIs to keep the APK lean on phones/TVs.
         ndk {

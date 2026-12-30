@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AW: fixed narrower 95x40dp legacy, full-bleed frost, frosted exact preview, minimal picker text. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="95dp" android:minHeight="40dp"
+    android:minResizeWidth="95dp" android:minResizeHeight="40dp"
+    android:targetCellWidth="2" android:targetCellHeight="1"
+    android:maxResizeWidth="95dp" android:maxResizeHeight="40dp"
+    android:updatePeriodMillis="0"
+    android:previewImage="@drawable/widget_preview_warm_dots"
+    android:previewLayout="@layout/widget_nexremote_warm_dots_compact"
+    android:initialLayout="@layout/widget_nexremote_warm_dots_compact"
+    android:configure="neel.nex.player.RemoteWidgetConfigActivity"
+    android:resizeMode="none"
+    android:widgetCategory="home_screen"
+    android:description="@string/widget_nexremote_desc" />

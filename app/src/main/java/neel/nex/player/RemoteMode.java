@@ -81,6 +81,7 @@ final class RemoteMode {
     static boolean blocks(Activity a) {
         if (a == null || !isRemote(a)) return false;
         if (a instanceof RemoteActivity
+                || a instanceof RemoteWidgetConfigActivity
                 || a instanceof SettingsActivity
                 || a instanceof AboutActivity) return false;
         if ((a instanceof WelcomeActivity

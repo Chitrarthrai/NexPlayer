@@ -248,7 +248,83 @@
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".IconsActivity" android:exported="false" />
         <activity android:name=".ModulesActivity" android:exported="false" />
-        <activity android:name=".RemoteActivity" android:exported="false" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name=".RemoteActivity" android:exported="false" android:launchMode="singleTop" android:windowSoftInputMode="adjustNothing" />
+        <!-- AJ: NexRemote widget config/tap redirect + provider.
+             Config is exported for the launcher placement flow;
+             it only lists saved TV labels / asks to enable
+             Remote / redirects to the existing pad. -->
+        <activity android:name=".RemoteWidgetConfigActivity"
+            android:exported="true" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <!-- AL: second widget option, warm concept style. -->
+        <receiver android:name=".RemoteWidgetWarmProvider" android:exported="true"
+            android:label="@string/widget_nexremote_warm_arcs">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_nexremote_warm_arcs_info" />
+        </receiver>
+        <!-- AO: widget design variants 2-8. -->
+        <receiver android:name=".RemoteWidgetWarmDotsProvider" android:exported="true"
+            android:label="@string/widget_nexremote_warm_dots">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_nexremote_warm_dots_info" />
+        </receiver>
+        <receiver android:name=".RemoteWidgetWarmBlobProvider" android:exported="true"
+            android:label="@string/widget_nexremote_warm_blob">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_nexremote_warm_blob_info" />
+        </receiver>
+        <receiver android:name=".RemoteWidgetCoralProvider" android:exported="true"
+            android:label="@string/widget_nexremote_coral">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_nexremote_coral_info" />
+        </receiver>
+        <receiver android:name=".RemoteWidgetSageProvider" android:exported="true"
+            android:label="@string/widget_nexremote_sage">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_nexremote_sage_info" />
+        </receiver>
+        <receiver android:name=".RemoteWidgetOceanProvider" android:exported="true"
+            android:label="@string/widget_nexremote_ocean">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_nexremote_ocean_info" />
+        </receiver>
+        <receiver android:name=".RemoteWidgetLavenderProvider" android:exported="true"
+            android:label="@string/widget_nexremote_lavender">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_nexremote_lavender_info" />
+        </receiver>
+        <receiver android:name=".RemoteWidgetCharcoalProvider" android:exported="true"
+            android:label="@string/widget_nexremote_charcoal">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_nexremote_charcoal_info" />
+        </receiver>
         <!-- TV Remote: no foreground service (G). Plain notification
              buttons via RemoteActionReceiver (non-exported). -->
         <service android:name=".RemoteTileService"
