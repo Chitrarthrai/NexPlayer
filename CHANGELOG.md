@@ -1,6 +1,6 @@
 # NexPlayer changelog (phone)
 
-## 7.8.9 — 30 Dec 2026 (versionCode 160)
+## 7.8.10 — 30 Dec 2026 (versionCode 161)
 
 One update with everything new since 7.5.3. Install it over
 the previous version: settings, history, saved logins, paired
@@ -39,6 +39,10 @@ his VAPT security audit and hardening.
   module can do.
 
 ### Fixed
+- On Android 11 and below, the Remote notification now
+  stays visible in the shade and on the lock screen,
+  silently, instead of hiding until the panel is fully
+  pulled down.
 - Remote keyboard typing now works properly in apps like
   Crunchyroll and YouTube: letters no longer multiply, and
   the cursor, backspace and mid-word edits land where you

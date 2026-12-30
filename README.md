@@ -14,12 +14,12 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **7.8.9** (Dec 2026,
-versionCode 160) · Latest release: [v7.8.7](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.8.7).
+Package: `neel.nex.player` · Current version: **7.8.10** (Dec 2026,
+versionCode 161) · Latest release: [v7.8.9](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.8.9).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
-## What's new in 7.8.9
+## What's new in 7.8.10
 
 - Privacy module: Kids, Guest or your own profiles, locked
   with a PIN. Backup module: everything in one file, with an
@@ -34,6 +34,8 @@ The Google TV version lives in the separate [NexPlayerTV](https://github.com/Ove
 - Any remote press wakes the TV, reconnects and does what
   you pressed, first try. The Apps panel is flat and
   seamless edge-to-edge, with no flicker.
+- On Android 11 and below, the Remote notification stays
+  visible in the shade and on the lock screen, silently.
 - Remote keyboard typing fixed for Crunchyroll, YouTube and
   similar apps: no multiplied letters, and cursor and
   backspace work where you put them.
