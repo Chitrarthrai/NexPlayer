@@ -33,7 +33,14 @@ import androidx.media.app.NotificationCompat.MediaStyle;
  * (custom PNG form silently vanished on Android 11, no
  * fallback ever fired). Android 13+ unchanged 7.8.4
  * custom RemoteViews (big centred icons, tap fade);
- * custom notify failure there falls back to emoji. Glyphs
+ * custom notify failure there falls back to emoji. AG:
+ * Android <=11 only, that MediaStyle form is ongoing on a
+ * fresh default-importance channel with sound/vibration
+ * off, public on the lock screen, session PLAYING — the
+ * silent/paused/dismissible form was demoted out of the
+ * shade and off the lock screen there. Still no service,
+ * so no "app is active" chip; pad close cancels. Android
+ * 12+ is byte-for-byte the previous behaviour. Glyphs
  * never change with TV state (unknowable for other apps).
  *
  * A tap wakes + reconnects + acts + pauses again: the key
@@ -64,6 +71,10 @@ final class RemoteNotifyChunk {
 
     private static final String CHANNEL_ID = "remote_session_v2";
     private static final String CHANNEL_ID_V3 = "remote_session_v3";
+    /** AG <=11: fresh id so the silent settings below are
+     *  the ones the channel is born with (channel sound /
+     *  vibration cannot be changed after creation). */
+    private static final String CHANNEL_ID_AG = "remote_session_ag";
     private static final int NOTIF_ID = 0x524d54; // "RMT"
     private static final String PREFS = "remote_notify";
     private static final String KEY_TV_TAG = "tv_tag";
@@ -134,8 +145,14 @@ final class RemoteNotifyChunk {
         return sdk < 33;
     }
 
+    /** AG: <=11 permanent silent form. Pure. */
+    static boolean permanentSilent(int sdk) {
+        return sdk <= 30;
+    }
+
     private static MediaSessionCompat session(Context app,
-                                              String name) {
+                                              String name,
+                                              boolean ag) {
         if (mediaSession == null) {
             mediaSession =
                     new MediaSessionCompat(app, "NexRemote");
@@ -155,7 +172,10 @@ final class RemoteNotifyChunk {
                 .setActions(PlaybackStateCompat.ACTION_PLAY
                         | PlaybackStateCompat.ACTION_PAUSE
                         | PlaybackStateCompat.ACTION_PLAY_PAUSE)
-                .setState(PlaybackStateCompat.STATE_PAUSED, 0, 0f)
+                .setState(ag
+                        ? PlaybackStateCompat.STATE_PLAYING
+                        : PlaybackStateCompat.STATE_PAUSED,
+                        0, ag ? 1f : 0f)
                 .build());
         mediaSession.setActive(true);
         return mediaSession;
@@ -223,6 +243,7 @@ final class RemoteNotifyChunk {
         }
         NotificationManager nm = manager(app);
         if (nm == null) return;
+        boolean ag = permanentSilent(Build.VERSION.SDK_INT);
         String channelId = ensureChannel(app, nm);
         String name = displayName(label);
         Intent open = new Intent(app, RemoteActivity.class);
@@ -241,13 +262,19 @@ final class RemoteNotifyChunk {
                         app, 0x524d55, open, flags))
                 .setDeleteIntent(PendingIntent.getBroadcast(
                         app, 0x524d59, dismiss, flags))
-                .setOngoing(false)
+                .setOngoing(ag)
+                .setAutoCancel(false)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setCategory(ag
+                        ? NotificationCompat.CATEGORY_TRANSPORT
+                        : NotificationCompat.CATEGORY_STATUS)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                .setSilent(true);
+                // AG: not builder-silent (that demotes it on
+                // <=11); the AG channel itself has no sound
+                // or vibration, so it stays silent.
+                .setSilent(!ag);
         Bitmap large = BitmapFactory.decodeResource(
                 app.getResources(), R.mipmap.ic_launcher_nexremote);
         if (large != null) b.setLargeIcon(large);
@@ -266,7 +293,7 @@ final class RemoteNotifyChunk {
                                     RemoteUiChunk.KEY_MUTE, 3))
                     .setStyle(new MediaStyle()
                             .setMediaSession(
-                                    session(app, name)
+                                    session(app, name, ag)
                                             .getSessionToken())
                             .setShowActionsInCompactView(0, 1, 2));
             notifyLogged(app, nm, b.build(), "mediastyle");
@@ -353,6 +380,10 @@ final class RemoteNotifyChunk {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return CHANNEL_ID;
         }
+        if (permanentSilent(Build.VERSION.SDK_INT)) {
+            createAgChannel(app, nm);
+            return CHANNEL_ID_AG;
+        }
         NotificationChannel existing =
                 nm.getNotificationChannel(CHANNEL_ID);
         if (existing != null && existing.getImportance()
@@ -376,6 +407,25 @@ final class RemoteNotifyChunk {
         ch.setDescription(app.getString(
                 R.string.remote_grace_channel_desc));
         ch.setShowBadge(false);
+        nm.createNotificationChannel(ch);
+    }
+
+    /** AG <=11 channel: default importance (not demoted),
+     *  but born silent — no sound, no vibration, public
+     *  on the lock screen. */
+    private static void createAgChannel(Context app,
+            NotificationManager nm) {
+        NotificationChannel ch = new NotificationChannel(
+                CHANNEL_ID_AG,
+                app.getString(R.string.remote_grace_channel),
+                NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setDescription(app.getString(
+                R.string.remote_grace_channel_desc));
+        ch.setSound(null, null);
+        ch.enableVibration(false);
+        ch.setShowBadge(false);
+        ch.setLockscreenVisibility(
+                Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ch);
     }
 
