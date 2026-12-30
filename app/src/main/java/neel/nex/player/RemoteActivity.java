@@ -693,8 +693,16 @@ public class RemoteActivity extends ThemedActivity
 
                 @Override public void onImeText(String text,
                         boolean passwordLikely) {
+                    onImeText(text, passwordLikely,
+                            text.length(), text.length());
+                }
+
+                @Override public void onImeText(String text,
+                        boolean passwordLikely,
+                        int selStart, int selEnd) {
                     if (padOpen) {
-                        padChunk.onImeText(text, passwordLikely);
+                        padChunk.onImeText(text, passwordLikely,
+                                selStart, selEnd);
                     }
                 }
 

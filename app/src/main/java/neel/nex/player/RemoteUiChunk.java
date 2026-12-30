@@ -81,6 +81,11 @@ final class RemoteUiChunk {
         /** Current text of the TV's focused field, and whether
          *  its label says it is a password/PIN field. */
         void onImeText(String text, boolean passwordLikely);
+        /** Same, plus the TV field's selection offsets. */
+        default void onImeText(String text, boolean passwordLikely,
+                               int selStart, int selEnd) {
+            onImeText(text, passwordLikely);
+        }
         /** Saved TV proven at a new address (pin matched); the
          *  store already holds the new host. */
         default void onTvAddressChanged(RemoteStoreChunk.Tv tv) {}
@@ -122,8 +127,15 @@ final class RemoteUiChunk {
          *  a no-op success and never queues or wakes).
          *  @return false if neither sent nor queued. */
         boolean sendKey(int keyCode, int direction);
-        /** Same queue/wake/replay rule as sendKey. */
+        /** Same queue/wake/replay rule as sendKey. Text is
+         *  an inserted diff at offset 0 (AF batch edit). */
         boolean sendText(String text);
+        /** Inserted diff + insertion range in the old field
+         *  (start=end=insertion offset for typing). */
+        default boolean sendText(String text, int selStart,
+                                 int selEnd) {
+            return sendText(text);
+        }
         /** Launch an app on the TV by package (app-link);
          *  same queue/wake/replay rule as sendKey. */
         boolean launchApp(String pkg);
@@ -1390,12 +1402,14 @@ final class RemoteUiChunk {
                                     }
                                     @Override public void onTextField(
                                             String text,
-                                            boolean passwordLikely) {
+                                            boolean passwordLikely,
+                                            int selStart, int selEnd) {
                                         Listener l = listener;
                                         if (l != null && gen == connectGen) {
                                             l.onImeText(
                                                     RemotePbChunk.capText(text),
-                                                    passwordLikely);
+                                                    passwordLikely,
+                                                    selStart, selEnd);
                                         }
                                     }
                                 }, tcpTimeoutMs);
@@ -1782,7 +1796,8 @@ final class RemoteUiChunk {
                     }
                 } else if (e.type
                         == RemoteInputQueueChunk.TYPE_TEXT) {
-                    delivered = s.sendText(e.payload);
+                    delivered = s.sendText(e.payload,
+                                e.selStart, e.selEnd);
                 } else {
                     delivered = s.launchApp(
                             RemoteAppsChunk.launchLink(e.payload));
@@ -1996,10 +2011,12 @@ final class RemoteUiChunk {
             return accepted;
         }
 
-        private boolean queueTextAndWake(String cappedText) {
+        private boolean queueTextAndWake(String cappedText,
+                                         int selStart, int selEnd) {
             RemoteStoreChunk.Tv tv = currentTv;
             if (tv == null) return false;
             boolean accepted = inputQueue.offerText(cappedText,
+                    selStart, selEnd,
                     System.currentTimeMillis(), INTENT_TTL_MS);
             syncIntentMirrors();
             wakeAndReconnect(tv);
@@ -2153,19 +2170,30 @@ final class RemoteUiChunk {
         }
 
         @Override public boolean sendText(String text) {
+            return sendText(text, 0, 0);
+        }
+
+        @Override public boolean sendText(String text,
+                                          int selStart,
+                                          int selEnd) {
             if (shutdown || !wantConnected) return false;
             String capped = RemotePbChunk.capText(text);
             if (capped.isEmpty()) return false;
+            // AF: offsets are into the OLD field and may
+            // exceed the diff length; clamp to the field cap.
+            int[] sel = RemotePbChunk.clampSelection(
+                    RemotePbChunk.MAX_TEXT_CHARS,
+                    selStart, selEnd);
             RemoteSessionChunk s = session;
             if (sessionLive(s)) {
-                if (s.sendText(capped)) return true;
+                if (s.sendText(capped, sel[0], sel[1])) return true;
                 if (sessionLive(s)) return false; // backpressure
             }
             dropStaleReadySession();
-            // Typed while down: queue the capped text exactly
-            // as pressed (order vs queued DELs preserved) and
-            // wake/reconnect for replay on ready.
-            return queueTextAndWake(capped);
+            // Typed while down: queue the diff edit in press
+            // order (AF; contiguous appends coalesce in the
+            // queue) and wake/reconnect for replay on ready.
+            return queueTextAndWake(capped, sel[0], sel[1]);
         }
 
         @Override public boolean launchApp(String pkg) {

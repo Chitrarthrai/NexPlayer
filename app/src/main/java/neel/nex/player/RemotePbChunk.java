@@ -72,6 +72,13 @@ final class RemotePbChunk {
         return text.substring(0, end);
     }
 
+    /** Clamp/order a selection into [0, length]. Pure. */
+    static int[] clampSelection(int length, int start, int end) {
+        int a = Math.max(0, Math.min(start, length));
+        int b = Math.max(0, Math.min(end, length));
+        return a <= b ? new int[]{a, b} : new int[]{b, a};
+    }
+
     static final class Writer {
         private final ByteArrayOutputStream out = new ByteArrayOutputStream();
 

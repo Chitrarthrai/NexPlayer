@@ -23,8 +23,9 @@ import java.util.List;
  * one from the run (net movement is what the user meant),
  * and an adjacent second mute parity-cancels. A different
  * input breaks the run, so coalescing never reorders.
- * Adjacent text appends (4096 cap, overflow refused
- * atomically), a launch replaces any older queued launch
+ * Adjacent text diffs stay in press order (AF); only a
+ * contiguous append coalesces into the tail diff, a
+ * launch replaces any older queued launch
  * (latest wins, at its own position), and Power coalesces
  * to one entry wherever it sits.
  *
@@ -53,8 +54,8 @@ final class RemoteInputQueueChunk {
     static final int MAX_VOLUME_COUNT = 20;
     static final int MAX_ARROW_COUNT = 12;
     static final int MAX_DEL_COUNT = 24;
-    /** Adjacent queued text appends up to this many chars
-     *  (matches RemotePbChunk.MAX_TEXT_CHARS). */
+    /** Queued text-diff cap (matches
+     *  RemotePbChunk.MAX_TEXT_CHARS). */
     static final int MAX_TEXT_CHARS = 4_096;
 
     /** One queued press. {@code payload} is the capped text
@@ -69,14 +70,25 @@ final class RemoteInputQueueChunk {
         String payload;
         int count;
         long expiresAt;
+        /** TYPE_TEXT insertion range in the old field (AF). */
+        int selStart;
+        int selEnd;
 
         private Entry(int type, int keyCode, String payload,
                       int count, long expiresAt) {
+            this(type, keyCode, payload, count, expiresAt, 0, 0);
+        }
+
+        private Entry(int type, int keyCode, String payload,
+                      int count, long expiresAt,
+                      int selStart, int selEnd) {
             this.type = type;
             this.keyCode = keyCode;
             this.payload = payload;
             this.count = count;
             this.expiresAt = expiresAt;
+            this.selStart = selStart;
+            this.selEnd = selEnd;
         }
 
         static Entry key(int keyCode, int count, long expiresAt) {
@@ -85,7 +97,15 @@ final class RemoteInputQueueChunk {
         }
 
         static Entry text(String text, long expiresAt) {
-            return new Entry(TYPE_TEXT, 0, text, 1, expiresAt);
+            return text(text, text == null ? 0 : text.length(),
+                    text == null ? 0 : text.length(), expiresAt);
+        }
+
+        static Entry text(String text, int selStart, int selEnd,
+                          long expiresAt) {
+            Entry e = new Entry(TYPE_TEXT, 0, text, 1, expiresAt,
+                    selStart, selEnd);
+            return e;
         }
 
         static Entry launch(String pkg, long expiresAt) {
@@ -94,7 +114,7 @@ final class RemoteInputQueueChunk {
 
         Entry copy() {
             return new Entry(type, keyCode, payload,
-                    count, expiresAt);
+                    count, expiresAt, selStart, selEnd);
         }
 
         boolean fresh(long nowMs) {
@@ -195,29 +215,46 @@ final class RemoteInputQueueChunk {
         return true;
     }
 
-    /** Queue capped text exactly as typed (caller caps and
-     *  rejects empty). @return false if full/expired. */
+    /** Queue a capped inserted-diff edit (caller caps and
+     *  rejects empty). Diffs replay in press order; a diff
+     *  that appends exactly where the tail diff ended
+     *  coalesces into it (typing "k" then "i" while down
+     *  replays as one "ki" insert, never "kki" and never
+     *  latest-wins dropping the "k").
+     *  @return false if full/expired/oversize. */
     synchronized boolean offerText(String text, long nowMs,
                                    long ttlMs) {
-        if (text == null || text.isEmpty() || ttlMs <= 0L) {
+        return offerText(text,
+                text == null ? 0 : text.length(),
+                text == null ? 0 : text.length(), nowMs, ttlMs);
+    }
+
+    synchronized boolean offerText(String text, int selStart,
+                                   int selEnd, long nowMs,
+                                   long ttlMs) {
+        if (text == null || text.isEmpty() || ttlMs <= 0L
+                || text.length() > MAX_TEXT_CHARS) {
             return false;
         }
+        int[] sel = RemotePbChunk.clampSelection(
+                MAX_TEXT_CHARS, selStart, selEnd);
         pruneExpired(nowMs);
         Entry tail = entries.peekLast();
-        if (tail != null && tail.type == TYPE_TEXT) {
-            // Append atomically: overflow refuses the whole
-            // offer so a queued prefix can never duplicate.
-            if (tail.payload.length() + text.length()
-                    > MAX_TEXT_CHARS) {
-                return false;
-            }
+        if (tail != null && tail.type == TYPE_TEXT
+                && tail.selStart == tail.selEnd
+                && sel[0] == sel[1]
+                && sel[0] == tail.selStart
+                        + tail.payload.length()
+                && tail.payload.length() + text.length()
+                        <= MAX_TEXT_CHARS) {
             tail.payload = tail.payload + text;
             tail.expiresAt = Math.max(tail.expiresAt,
                     nowMs + ttlMs);
             return true;
         }
         if (entries.size() >= MAX_ENTRIES) return false;
-        entries.addLast(Entry.text(text, nowMs + ttlMs));
+        entries.addLast(Entry.text(text, sel[0], sel[1],
+                nowMs + ttlMs));
         return true;
     }
 

@@ -175,6 +175,14 @@ final class RemoteSessionChunk implements Closeable {
         default void onTextField(String text, boolean passwordLikely) {
             onTextField(text);
         }
+
+        /** Same, plus the TV field's selection (UTF-16 offsets
+         *  into {@code text}, start <= end) so the phone field
+         *  seeds/echoes the real cursor, not always the end. */
+        default void onTextField(String text, boolean passwordLikely,
+                                 int selStart, int selEnd) {
+            onTextField(text, passwordLikely);
+        }
     }
 
     private final RemoteIdentityChunk identity;
@@ -273,6 +281,18 @@ final class RemoteSessionChunk implements Closeable {
     private volatile int active = FEATURE_PING | FEATURE_KEY;
     private volatile int imeCounter;
     private volatile int fieldCounter;
+    // AE: live counters arrive on remote_ime_key_inject (20,
+    // app_info.counter + text_field_status.counter_field) and
+    // remote_ime_show_request (22, counter_field). The inbound
+    // remote_ime_batch_edit (21) counters are a stale 1/1
+    // placeholder on real TVs: echoing those silently drops
+    // every edit in a real InputConnection field (Crunchyroll),
+    // while no-InputConnection apps (YouTube, field_counter 0,
+    // synthesised keys) still appear to work. 21 is therefore
+    // only a pre-live fallback, never an overwrite. Note
+    // field_counter 0 is a live value, hence a separate flag.
+    private volatile boolean liveImeCounter;
+    private volatile boolean liveFieldCounter;
 
     /**
      * @param pinSha256 the pin captured at pairing
@@ -500,18 +520,33 @@ final class RemoteSessionChunk implements Closeable {
     }
 
     /**
-     * Inserts text into the TV's focused field (IME inject, with
-     * the counters the TV last reported). Empty text is a no-op.
+     * Inserts {@code text} into the TV's focused field at
+     * offset 0 (IME batch edit) with the live counters the
+     * TV last reported on 20/22. Empty text is refused here
+     * (the TV ignores an empty edit value); clearing a
+     * field is DEL keys, owned by the caller.
      * @return false if not connected or text empty.
      */
     boolean sendText(String text) {
+        return sendText(text, 0, 0);
+    }
+
+    /** Diff batch edit (AF): {@code text} is only the
+     *  inserted diff, and selStart/selEnd are the insertion
+     *  range in the OLD field (UTF-16 offsets, usually
+     *  start=end=insertion point). They may exceed the
+     *  diff's own length — appending to a long field sends
+     *  a 1-char diff at offset fieldLength — so they clamp
+     *  to the field cap, never to the diff length. */
+    boolean sendText(String text, int selStart, int selEnd) {
         // Hard cap (VAPT M2): a huge paste is truncated here as
         // a backstop; the typing page caps its field at the
         // same length so mirroring stays in sync.
         String capped = RemotePbChunk.capText(text);
         if (capped.isEmpty()) return false;
         synchronized (sendLock) {
-            return sendLocked(textMessage(capped, imeCounter, fieldCounter));
+            return sendLocked(textMessage(capped, selStart, selEnd,
+                    imeCounter, fieldCounter));
         }
     }
 
@@ -639,16 +674,27 @@ final class RemoteSessionChunk implements Closeable {
                 .toBytes();
     }
 
-    static byte[] textMessage(String text, int imeCounter, int fieldCounter) {
+    static byte[] textMessage(String text, int imeCounter,
+                              int fieldCounter) {
+        String capped = RemotePbChunk.capText(text);
+        return textMessage(capped, 0, 0,
+                imeCounter, fieldCounter);
+    }
+
+    /** Batch edit carrying an inserted diff and its
+     *  insertion range in the old field (AF). Indices are
+     *  UTF-16 code units (Android EditText semantics);
+     *  both ends clamp to [0, MAX_TEXT_CHARS] and order
+     *  start <= end. Pure, guard-tested. */
+    static byte[] textMessage(String text, int selStart,
+                              int selEnd, int imeCounter,
+                              int fieldCounter) {
         text = RemotePbChunk.capText(text);
-        // Cursor AFTER the inserted text (A14): selection
-        // indices are UTF-16 code units (Android EditText
-        // semantics), so the end position is text.length(),
-        // not length()-1 which left the cursor inside the
-        // last character / surrogate pair.
-        int last = text.length();
+        int[] sel = clampSelection(
+                RemotePbChunk.MAX_TEXT_CHARS, selStart, selEnd);
         RemotePbChunk.Writer field = new RemotePbChunk.Writer()
-                .varint(1, last).varint(2, last).string(3, text);
+                .varint(1, sel[0]).varint(2, sel[1])
+                .string(3, text);
         RemotePbChunk.Writer edit = new RemotePbChunk.Writer()
                 .varint(1, 1).message(2, field);
         return new RemotePbChunk.Writer()
@@ -656,6 +702,110 @@ final class RemoteSessionChunk implements Closeable {
                         .varint(1, imeCounter).varint(2, fieldCounter)
                         .message(3, edit))
                 .toBytes();
+    }
+
+    /** Clamp/order a selection into [0, length]. Pure. */
+    static int[] clampSelection(int length, int start, int end) {
+        return RemotePbChunk.clampSelection(length, start, end);
+    }
+
+    /** Parsed text_field_status (AE): 1 counter_field,
+     *  2 value, 3 selection start, 4 selection end, 6 label.
+     *  (The label is field 6, not 3 — 3 is the cursor start,
+     *  so password masking keyed off a varint and never fired
+     *  from a real status.) */
+    static final class ImeFieldState {
+        int imeCounter;
+        boolean hasImeCounter;
+        int fieldCounter;
+        boolean hasFieldCounter;
+        String text = "";
+        boolean hasStatus;
+        int selStart;
+        int selEnd;
+        String label = "";
+    }
+
+    /** Status sub-message fields -> state. Pure. */
+    static ImeFieldState parseTextFieldStatus(
+            List<RemotePbChunk.Field> fields) {
+        ImeFieldState st = new ImeFieldState();
+        if (fields == null) return st;
+        st.hasStatus = true;
+        RemotePbChunk.Field f;
+        if ((f = RemotePbChunk.find(fields, 1)) != null
+                && f.wire == 0) {
+            st.fieldCounter = (int) f.num;
+            st.hasFieldCounter = true;
+        }
+        if ((f = RemotePbChunk.find(fields, 2)) != null) {
+            // Malformed value: adopt counters, never report
+            // a fabricated empty field that clears typing.
+            if (f.wire != 2) st.hasStatus = false;
+            else st.text = RemotePbChunk.capText(f.str());
+        }
+        boolean hasStart = (f = RemotePbChunk.find(fields, 3)) != null
+                && f.wire == 0;
+        if (hasStart) st.selStart = (int) f.num;
+        boolean hasEnd = (f = RemotePbChunk.find(fields, 4)) != null
+                && f.wire == 0;
+        if (hasEnd) st.selEnd = (int) f.num;
+        if (!hasStart && !hasEnd && !st.text.isEmpty()) {
+            // Selection omitted (proto default): seed at end,
+            // the prior behaviour, not forced cursor-at-0.
+            st.selStart = st.selEnd = st.text.length();
+        } else if (hasStart && !hasEnd) {
+            st.selEnd = st.selStart;
+        } else if (!hasStart && hasEnd) {
+            st.selStart = st.selEnd;
+        }
+        if ((f = RemotePbChunk.find(fields, 6)) != null
+                && f.wire == 2) {
+            st.label = RemotePbChunk.capText(f.str());
+        }
+        int[] sel = clampSelection(st.text.length(),
+                st.selStart, st.selEnd);
+        st.selStart = sel[0];
+        st.selEnd = sel[1];
+        return st;
+    }
+
+    /** remote_ime_key_inject (20) body -> live counters +
+     *  field state: 1 app_info{1 counter, 12 package},
+     *  2 text_field_status. Pure, guard-tested. */
+    static ImeFieldState parseImeKeyInject(
+            List<RemotePbChunk.Field> msg) {
+        ImeFieldState st = new ImeFieldState();
+        if (msg == null) return st;
+        RemotePbChunk.Field app = RemotePbChunk.find(msg, 1);
+        if (app != null && app.wire == 2) {
+            RemotePbChunk.Field c =
+                    RemotePbChunk.find(app.sub(), 1);
+            if (c != null && c.wire == 0) {
+                st.imeCounter = (int) c.num;
+                st.hasImeCounter = true;
+            }
+        }
+        RemotePbChunk.Field status = RemotePbChunk.find(msg, 2);
+        if (status != null && status.wire == 2) {
+            ImeFieldState s = parseTextFieldStatus(status.sub());
+            s.imeCounter = st.imeCounter;
+            s.hasImeCounter = st.hasImeCounter;
+            return s;
+        }
+        return st;
+    }
+
+    /** remote_ime_show_request (22) body -> field state
+     *  (2 text_field_status; no ime counter on this one). */
+    static ImeFieldState parseImeShowRequest(
+            List<RemotePbChunk.Field> msg) {
+        if (msg == null) return new ImeFieldState();
+        RemotePbChunk.Field status = RemotePbChunk.find(msg, 2);
+        if (status == null || status.wire != 2) {
+            return new ImeFieldState();
+        }
+        return parseTextFieldStatus(status.sub());
     }
 
     // ---- wire ----------------------------------------------------
@@ -971,20 +1121,36 @@ final class RemoteSessionChunk implements Closeable {
                         listener.onKeyboard();
                     }
                 });
-                reportText(f.sub());
+                // Live field_counter rides the show request.
+                reportText(parseImeShowRequest(f.sub()));
             } catch (RuntimeException e) { logMalformed(22, e); }
         }
         if ((f = RemotePbChunk.find(msg, 20)) != null) {
-            try { reportText(f.sub()); }
+            // Live ime + field counters ride key_inject (AE).
+            try { reportText(parseImeKeyInject(f.sub())); }
             catch (RuntimeException e) { logMalformed(20, e); }
         }
         if ((f = RemotePbChunk.find(msg, 21)) != null) {
             try {
+                // Inbound batch-edit counters are a stale 1/1
+                // placeholder on real TVs (AE): only a fallback
+                // until a live 20/22 has been seen, never an
+                // overwrite of live values.
+                // Per-counter fallback: a live field_counter
+                // from 22 must not block the ime fallback, and
+                // vice versa.
                 List<RemotePbChunk.Field> v = f.sub();
-                RemotePbChunk.Field a = RemotePbChunk.find(v, 1);
-                RemotePbChunk.Field b = RemotePbChunk.find(v, 2);
-                if (a != null) imeCounter = (int) a.num;
-                if (b != null) fieldCounter = (int) b.num;
+                RemotePbChunk.Field a =
+                        RemotePbChunk.find(v, 1);
+                RemotePbChunk.Field b =
+                        RemotePbChunk.find(v, 2);
+                if (!liveImeCounter && a != null && a.wire == 0) {
+                    imeCounter = (int) a.num;
+                }
+                if (!liveFieldCounter && b != null
+                        && b.wire == 0) {
+                    fieldCounter = (int) b.num;
+                }
             } catch (RuntimeException e) { logMalformed(21, e); }
         }
     }
@@ -1068,31 +1234,34 @@ final class RemoteSessionChunk implements Closeable {
         return false;
     }
 
-    /** Field status is field 2; its text is field 2 again inside,
-     *  absent when the field is empty; its label is field 3. */
-    private void reportText(List<RemotePbChunk.Field> msg) {
-        try {
-            RemotePbChunk.Field status = RemotePbChunk.find(msg, 2);
-            if (status == null || status.wire != 2) return;
-            List<RemotePbChunk.Field> fields = status.sub();
-            RemotePbChunk.Field value = RemotePbChunk.find(fields, 2);
-            final String text;
-            if (value == null) text = "";
-            else if (value.wire == 2) {
-                text = RemotePbChunk.capText(value.str());
-            } else return;
-            RemotePbChunk.Field label = RemotePbChunk.find(fields, 3);
-            final boolean passwordLikely = label != null
-                    && label.wire == 2
-                    && isPasswordLabel(RemotePbChunk.capText(label.str()));
-            postMainCoalesced("text", new Runnable() {
-                @Override public void run() {
-                    listener.onTextField(text, passwordLikely);
-                }
-            });
-        } catch (RuntimeException ignored) {
-            // Not the expected shape: leave the text box alone.
+    /** Adopt live counters from a 20/22 state, then report
+     *  text + selection + password hint to the UI. Counters
+     *  update even when the status carries no value (empty
+     *  field): focus changed, and the next edit must echo
+     *  the new pair or the TV discards it (AE). */
+    private void reportText(ImeFieldState st) {
+        if (st == null) return;
+        if (st.hasImeCounter) {
+            imeCounter = st.imeCounter;
+            liveImeCounter = true;
         }
+        if (st.hasFieldCounter) {
+            fieldCounter = st.fieldCounter;
+            liveFieldCounter = true;
+        }
+        // No (valid) status: counters adopted above, but do
+        // not fabricate an empty field / clear typing seed.
+        if (!st.hasStatus) return;
+        final String text = st.text;
+        final int selStart = st.selStart;
+        final int selEnd = st.selEnd;
+        final boolean passwordLikely = isPasswordLabel(st.label);
+        postMainCoalesced("text", new Runnable() {
+            @Override public void run() {
+                listener.onTextField(text, passwordLikely,
+                        selStart, selEnd);
+            }
+        });
     }
 
     private void fail(final Exception e) {
