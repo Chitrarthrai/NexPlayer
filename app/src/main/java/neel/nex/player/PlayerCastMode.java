@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Locale;
 
 import neel.nex.player.modules.host.ModuleHost;
-
 /** VLC-style routing + portrait cast screen: renderer
  *  selected via host bridge (.nx only enables), artwork,
  *  real times, play/pause/seek only, 8s idle dim, Back
@@ -56,11 +55,12 @@ final class PlayerCastMode {
 
     private final Runnable dimRunnable = () -> {
         if (closed || dimOverlay == null) return;
+        if (CastKeepLitChunk.on(PlayerCastMode.this.activity)) return;
         if (CastErrorUiChunk.errorShown(state)) return; // never dim over an error
         if (state != null && ("playing".equals(state.stage)
                 || "buffering".equals(state.stage)
                 || "loading".equals(state.stage))) {
-            dimmed = true;
+            dimmed = true; seamlessBars(); // BC over black
             dimOverlay.setVisibility(View.VISIBLE);
             dimOverlay.animate().alpha(1f).setDuration(400)
                     .start();
@@ -144,6 +144,7 @@ final class PlayerCastMode {
         View video = activity.findViewById(R.id.videoLayout);
         if (video != null) video.setKeepScreenOn(false);
         seamlessBars();
+        CastKeepLitChunk.apply(activity);
         buildScreen();
         if (stateLine != null)
             stateLine.setText("Connecting…");
@@ -151,15 +152,14 @@ final class PlayerCastMode {
         ModuleHost.CastState s = bridge.state(activity);
         if (s != null) onState(s);
         CastNotify.start(activity);
-        poke();
+        if (root != null) root.post(this::seamlessBars); poke(); // BC
     }
 
-    private void seamlessBars() {
-        PlayerCastUi.seamlessBars(activity, palette()); }
+    private void seamlessBars() { PlayerCastUi.seamlessBars(activity, palette()); }
+    void hideBars() { if (!closed) seamlessBars(); } // BC
 
     /** Issue the load prepared above. No-op once closed. */
-    void beginLoad(long resumeMs) {
-        if (!closed) load(resumeMs); }
+    void beginLoad(long resumeMs) { if (!closed) load(resumeMs); }
 
     private void load(long resumeMs) {
         boolean ok = bridge.load(activity, uri, title,
@@ -221,8 +221,8 @@ final class PlayerCastMode {
         stateLine.setText(CastLiveState.controllerLine(
                 s.stage, device,
                 s.error.isEmpty() ? "" : firstLine(s.error)));
-        CastIconChunk.applyStage(s.stage, castIcon, castGlyph,
-                castSurface, glyphSurface); // thick b/w/orangish
+        CastIconChunk.applyStage(s.stage, castIcon, null, // BB video icon only
+                castSurface, glyphSurface);
         if (CastErrorUiChunk.errorShown(state)) {
             // Error on screen: cancel the dim timer and
             // undim, so it stays readable/copyable.
@@ -308,6 +308,7 @@ final class PlayerCastMode {
      *  cast (Back leaves it playing on the TV, VLC-style). */
     void close() {
         closed = true;
+        CastKeepLitChunk.clear(activity);
         main.removeCallbacks(dimRunnable);
         main.removeCallbacks(infoRunnable);
         bridge.registerListener(activity, null);
@@ -317,13 +318,13 @@ final class PlayerCastMode {
         dimOverlay = null;
     }
 
-    // ---- idle black screen (VLC-style) ----
-
-    /** Any interaction: wake + restart the dim timer. */
-    private void poke() {
+    // idle black screen (VLC-style)
+    private void poke() { // wake + restart dim timer
         wake();
+        seamlessBars(); // BB bars hidden
         main.removeCallbacks(dimRunnable);
-        if (!closed && !CastErrorUiChunk.errorShown(state))
+        if (!closed && !CastKeepLitChunk.on(activity)
+                && !CastErrorUiChunk.errorShown(state))
             main.postDelayed(dimRunnable, DIM_AFTER_MS);
     }
 
@@ -335,8 +336,7 @@ final class PlayerCastMode {
         dimOverlay.setVisibility(View.GONE);
     }
 
-    // ---- portrait screen ----
-
+    // portrait screen
     private void buildScreen() {
         if (root != null) return;
         PlayerCastUi.Refs r = PlayerCastUi.build(
@@ -358,6 +358,14 @@ final class PlayerCastMode {
                 CastHostState.get().stopCast();
                 close();
                 callbacks.castStopped();
+            }
+            @Override public void keepLit(boolean on) {
+                new Prefs(activity).setCastKeepScreenLit(on);
+                CastKeepLitChunk.apply(activity);
+                if (on) {
+                    main.removeCallbacks(dimRunnable);
+                    wake();
+                } else poke();
             }
             @Override public void disconnect() {
                 long pos = state == null ? 0 : state.positionMs;

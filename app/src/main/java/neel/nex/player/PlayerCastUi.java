@@ -39,6 +39,7 @@ final class PlayerCastUi {
         void subtitles();
         void stop();
         void disconnect();
+        void keepLit(boolean on);
     }
 
     static final class Refs {
@@ -47,6 +48,7 @@ final class PlayerCastUi {
         TextView stateLine, posLabel, remainLabel, totalLabel, info;
         ImageButton playPause;
         ImageView artwork, glyph, castIcon;
+        androidx.appcompat.widget.SwitchCompat keepLit;
     }
 
     static Refs build(Activity activity, ModuleHost.Palette p,
@@ -144,8 +146,11 @@ final class PlayerCastUi {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         r.glyph = new ImageView(activity);
-        CastIconChunk.apply(r.glyph, true, p.accentSoft);
+        // BB: video icon only inside the rectangle; the
+        // cast glyph overlapped it. Top row keeps cast.
+        r.glyph.setImageResource(R.drawable.ic_video);
         r.glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        r.glyph.setContentDescription("Video");
         FrameLayout.LayoutParams glyphLp =
                 new FrameLayout.LayoutParams(
                         dp(activity, 72), dp(activity, 72));
@@ -300,6 +305,27 @@ final class PlayerCastUi {
         LinearLayout.LayoutParams cardLp = full();
         cardLp.topMargin = dp(activity, 16);
         col.addView(infoCard, cardLp);
+
+        // BB: Keep Screen Lit toggle on the page itself.
+        LinearLayout litRow = new LinearLayout(activity);
+        litRow.setOrientation(LinearLayout.HORIZONTAL);
+        litRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams litLp = full();
+        litLp.topMargin = dp(activity, 14);
+        TextView litLabel = text(activity, "Keep Screen Lit",
+                15, p.text, true);
+        litRow.addView(litLabel, weight());
+        r.keepLit = new androidx.appcompat.widget
+                .SwitchCompat(activity);
+        r.keepLit.setContentDescription("Keep Screen Lit");
+        r.keepLit.setChecked(new Prefs(activity)
+                .castKeepScreenLit());
+        r.keepLit.setOnCheckedChangeListener((v, on) -> {
+            actions.poke();
+            actions.keepLit(on);
+        });
+        litRow.addView(r.keepLit);
+        col.addView(litRow, litLp);
 
         // Non-scrollable: fits one screen (Neel).
         screen.addView(col, new FrameLayout.LayoutParams(
@@ -539,7 +565,10 @@ final class PlayerCastUi {
         anim.start();
     }
 
-    /** Transparent seamless bars over cast background. */
+    /** BB: true fullscreen cast control — status and
+     *  navigation bars hidden always (swipe reveals them
+     *  transiently, then they hide again), even over the
+     *  idle black overlay. */
     static void seamlessBars(Activity activity,
                              ModuleHost.Palette p) {
         try {
@@ -569,7 +598,10 @@ final class PlayerCastUi {
                                     w.getDecorView());
             c.setAppearanceLightStatusBars(lum > 0.5);
             c.setAppearanceLightNavigationBars(lum > 0.5);
-            c.show(androidx.core.view.WindowInsetsCompat
+            c.setSystemBarsBehavior(androidx.core.view
+                    .WindowInsetsControllerCompat
+                    .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            c.hide(androidx.core.view.WindowInsetsCompat
                     .Type.systemBars());
         } catch (Exception ignored) {}
     }

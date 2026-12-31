@@ -203,6 +203,11 @@ abstract class PlayerStateChunk extends AppCompatActivity {
     protected boolean backgrounded = false;
     protected String playUri;
     protected String title;
+    /** AX external stream API (Next Player contract). */
+    protected long streamPositionMs = -1;
+    protected String[] streamHeaders;
+    protected java.util.ArrayList<String> streamPlaylist;
+    protected java.util.ArrayList<String> streamPlaylistNames;
     protected HistoryStore history;
     protected Prefs prefs;
     /** v1.3: per-folder subtitle track memory. */

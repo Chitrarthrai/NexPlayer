@@ -128,11 +128,12 @@ import java.util.List;
 abstract class PlayerReturnChunk extends PlayerPanelChunk {
     @Override protected Runnable redrawAfterReturnRunnable() { return redrawAfterReturn; }
     protected void hideSystemUi() {
-        // Cast controller (portrait, white UI): status +
-        // navigation bars stay visible (Neel, 24 Dec).
-        // Fullscreen immersive is for local video only.
-        if (castMode != null || castReopen) {
-            showSystemUi();
+        // BC: Cast control fullscreen too — never show bars
+        // on create/resume/focus (that undid BB until tap).
+        if (castMode != null) { castMode.hideBars(); return; }
+        if (castReopen) {
+            PlayerCastUi.seamlessBars(this,
+                    CastUi.orDefault(this, null));
             return;
         }
         try {

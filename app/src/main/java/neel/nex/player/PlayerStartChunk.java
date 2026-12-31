@@ -570,7 +570,29 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                                 && HiddenPaths.isHidden(historyKey))) {
                             PlaybackLauncher.endedPrivateUri = historyKey;
                         }
-                        if (repeatOne && player != null && !backgrounded && !backgroundPaused) {
+                        if (!repeatOne && streamPlaylist != null
+                                && streamPlaylist.size() > 1) {
+                            // AX: advance the external playlist in place.
+                            int idx = streamPlaylist.indexOf(playUri);
+                            if (idx >= 0 && idx + 1 < streamPlaylist.size()) {
+                                playUri = streamPlaylist.get(idx + 1);
+                                String nm = streamPlaylistNames != null
+                                        && idx + 1 < streamPlaylistNames.size()
+                                        ? streamPlaylistNames.get(idx + 1) : "";
+                                title = nm == null || nm.isEmpty()
+                                        ? playUri : nm;
+                                historyKey = SmbClient.stripCredentials(playUri);
+                                streamPositionMs = -1;
+                                seekedToResume = false;
+                                prefTracksApplied = false;
+                                reachedPlaying = false;
+                                ((android.widget.TextView) findViewById(
+                                        R.id.tvPlayerTitle)).setText(title);
+                                startPlayback(forceSmb1, true);
+                                break;
+                            }
+                            finish();
+                        } else if (repeatOne && player != null && !backgrounded && !backgroundPaused) {
                             // Repeat one: replay the same file from the start.
                             try {
                                 safeSetTime(0);
@@ -716,6 +738,14 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
         // over the network here — that blocked the UI thread at
         // playback start in v6.
         attachPassedSubtitles(media, subtitleUris);
+        // AX: external stream headers (User-Agent/Referer/Cookie)
+        // as libVLC per-media options.
+        try {
+            for (String opt : StreamApiChunk.vlcOptions(
+                    StreamApiChunk.headers(streamHeaders))) {
+                media.addOption(opt);
+            }
+        } catch (Exception ignored) {}
         // 4.1.3 start/resume jitter fix: hand libVLC the resume
         // position and the preferred track languages as MEDIA
         // OPTIONS, before play — the same :start-time form stock VLC
@@ -732,6 +762,8 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
             try {
                 if (history != null) resume = history.resumePosition(historyKey);
             } catch (Exception ignored) {}
+            // AX: caller-supplied position wins (Next Player API).
+            if (streamPositionMs > 0) resume = streamPositionMs;
             seekedToResume = true;
             if (resume > 0) {
                 pendingResumeMs = resume;

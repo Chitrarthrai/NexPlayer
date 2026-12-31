@@ -51,8 +51,6 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         if (RemoteMode.isRemote(this)) { finish(); return; }
         CastHeader.refresh(this,
                 findViewById(R.id.btnCast), true);
-        RemoteHeaderChunk.refresh(this,
-                findViewById(R.id.btnRemote), true);
         if (moduleControls != null)
             moduleControls.refreshToolButtons(
                     (android.widget.LinearLayout) findViewById(R.id.btnLockTool).getParent(),
@@ -339,8 +337,6 @@ public class PlayerActivity extends PlayerLifecycleChunk {
                 findViewById(R.id.btnCast);
         if (btnCast != null) {
             CastHeader.attach(this, btnCast, true);
-            RemoteHeaderChunk.attach(this,
-                    findViewById(R.id.btnRemote), true);
             btnCast.setOnClickListener(v -> {
                 pokeControls();
                 if (vaultPlayback) return;
@@ -594,6 +590,14 @@ public class PlayerActivity extends PlayerLifecycleChunk {
         // v9: history is keyed by the credential-stripped URI (see
         // historyKey) — the play URI itself can carry the encoded
         // userinfo (VLC's method), which must never be stored.
+        streamPositionMs = intent.getLongExtra(
+                StreamApiChunk.EXTRA_POSITION, -1);
+        streamHeaders = intent.getStringArrayExtra(
+                StreamApiChunk.EXTRA_HEADERS);
+        streamPlaylist = intent.getStringArrayListExtra(
+                StreamApiChunk.EXTRA_PLAYLIST);
+        streamPlaylistNames = intent.getStringArrayListExtra(
+                StreamApiChunk.EXTRA_PLAYLIST_NAMES);
         vaultPlayback = intent.getBooleanExtra(EXTRA_VAULT, false);
         castReopen = intent.getBooleanExtra(
                 EXTRA_CAST_REOPEN, false) && !vaultPlayback;

@@ -73,21 +73,18 @@
              gone unless the Cast module is installed+on,
              orangish while a TV session is active (CastHeader). -->
         <ImageButton android:id="@+id/btnCast" style="@style/NexPlayerIcon"
+            android:layout_width="42dp" android:paddingLeft="9dp" android:paddingRight="9dp" android:paddingTop="10dp" android:paddingBottom="10dp"
             android:src="@drawable/ic_cast_normal"
             app:tint="@null"
             android:contentDescription="Cast to TV"
             android:visibility="gone"/>
         <ImageButton android:id="@+id/btnSubtitles" style="@style/NexPlayerIcon"
+            android:layout_width="42dp" android:paddingLeft="9dp" android:paddingRight="9dp" android:paddingTop="10dp" android:paddingBottom="10dp"
             android:src="@drawable/ic_audio_subtitles" android:contentDescription="@string/player_audio_subtitles"/>
         <ImageButton android:id="@+id/btnMore" style="@style/NexPlayerIcon"
+            android:layout_width="42dp" android:paddingLeft="9dp" android:paddingRight="9dp" android:paddingTop="10dp" android:paddingBottom="10dp"
             android:layout_marginStart="2dp"
             android:src="@drawable/ic_more" android:contentDescription="@string/player_more_options"/>
-        <!-- AC: Remote top-right corner; INVISIBLE reserves slot. -->
-        <ImageButton android:id="@+id/btnRemote" style="@style/NexPlayerIcon"
-            android:layout_gravity="center_vertical"
-            android:src="@drawable/ic_remote"
-            android:contentDescription="TV Remote"
-            android:visibility="invisible"/>
     </LinearLayout>
 
     <!-- Centre: back N s · play/pause · forward N s (N from Settings) -->
