@@ -1,32 +1,36 @@
-# NexPlayer source tree (7.9.5)
+# NexPlayer source tree (8.0.4)
 
 Full source map. Binary assets are stored base64-encoded under
 `binary-assets/`; run `./restore-assets.sh` after cloning to
 restore them to their real paths.
 
-- .gitattributes
-- .gitignore
-- CHANGELOG.md
-- LICENSE
-- MODULE_BOUNDARY.md
-- README.md
-- build.gradle
-- gradle.properties
-- gradlew
-- gradlew.bat
-- restore-assets.sh
-- settings.gradle
+Network Stream / Lampa external-stream handling lives in
+`StreamApiChunk.java` + `OpenWithActivity.java`; Home live cards
+in `HomeLiveChunk.java`; Cast Keep Screen Lit in
+`CastKeepLitChunk.java`.
+
 - app/
-  - build.gradle
-  - proguard-release.pro
-  - proguard-rules.pro
   - src/
     - main/
-      - AndroidManifest.xml
       - java/
         - neel/
           - nex/
             - player/
+              - modules/
+                - host/
+                  - ModuleFeatures.java
+                  - ModuleHost.java
+                  - ModuleRegistry.java
+                  - NexModule.java
+                  - NexModuleBrowser.java
+                  - NexModuleHomeActions.java
+                  - NexModuleItemActions.java
+                  - NexModuleMediaInfo.java
+                  - NexModuleNetworkSource.java
+                  - NexModulePlayerControls.java
+                  - NexModuleSettings.java
+                  - NexModuleTrackActions.java
+                  - NxPackage.java
               - AboutActivity.java
               - ApkDiagChunk.java
               - ApkIconLoader.java
@@ -70,6 +74,7 @@ restore them to their real paths.
               - CastIconChunk.java
               - CastInfo.java
               - CastIntentLatch.java
+              - CastKeepLitChunk.java
               - CastLibVlcGate.java
               - CastLiveState.java
               - CastLog.java
@@ -100,8 +105,8 @@ restore them to their real paths.
               - FileCopierStartChunk.java
               - FileCopierTransferChunk.java
               - FileDeletePromptChunk.java
-              - FileDeleteRunChunk.java
               - FileDeleter.java
+              - FileDeleteRunChunk.java
               - FileOps.java
               - FolderAudioPrefs.java
               - FolderSubtitlePrefs.java
@@ -111,6 +116,7 @@ restore them to their real paths.
               - HistoryStore.java
               - HomeActivity.java
               - HomeContinueChunk.java
+              - HomeLiveChunk.java
               - HomeModuleSlots.java
               - HomeOpenChunk.java
               - HomeScanChunk.java
@@ -142,8 +148,8 @@ restore them to their real paths.
               - ModuleLoader.java
               - ModulePermissions.java
               - ModuleRowView.java
-              - ModuleScreenActivity.java
               - ModulesActivity.java
+              - ModuleScreenActivity.java
               - NavSlotMath.java
               - NetworkGuard.java
               - NetworkSourceSlots.java
@@ -223,8 +229,8 @@ restore them to their real paths.
               - RemoteWidgetWarmDotsProvider.java
               - RemoteWidgetWarmProvider.java
               - SearchFilter.java
-              - SecUtil.java
               - SecretStore.java
+              - SecUtil.java
               - SelectionBatchDeleteChunk.java
               - SelectionDeleteChunk.java
               - SelectionManager.java
@@ -240,6 +246,7 @@ restore them to their real paths.
               - SmbClient.java
               - SmbFilesChunk.java
               - SmbHostResolver.java
+              - SmbjCopy.java
               - SmbNamesChunk.java
               - SmbScanChunk.java
               - SmbSetupActivity.java
@@ -251,14 +258,14 @@ restore them to their real paths.
               - SmbSigning.java
               - SmbStateChunk.java
               - SmbUriChunk.java
-              - SmbjCopy.java
+              - StreamApiChunk.java
               - ThemeBlur.java
+              - ThemedActivity.java
               - ThemeDecor.java
               - ThemeEngine.java
               - ThemeIcons.java
-              - ThemeUserAssets.java
-              - ThemedActivity.java
               - Themes.java
+              - ThemeUserAssets.java
               - ThumbnailLoader.java
               - TrackActionSlots.java
               - TrackPrefs.java
@@ -273,21 +280,6 @@ restore them to their real paths.
               - VlcSmbBrowseChunk.java
               - VlcSmbStateChunk.java
               - WelcomeActivity.java
-              - modules/
-                - host/
-                  - ModuleFeatures.java
-                  - ModuleHost.java
-                  - ModuleRegistry.java
-                  - NexModule.java
-                  - NexModuleBrowser.java
-                  - NexModuleHomeActions.java
-                  - NexModuleItemActions.java
-                  - NexModuleMediaInfo.java
-                  - NexModuleNetworkSource.java
-                  - NexModulePlayerControls.java
-                  - NexModuleSettings.java
-                  - NexModuleTrackActions.java
-                  - NxPackage.java
       - res/
         - anim/
           - nex_act_close_enter.xml
@@ -308,6 +300,63 @@ restore them to their real paths.
           - check_tint.xml
           - chip_filter_text.xml
           - remote_icon_tint.xml
+        - drawable-nodpi/
+          - ic_cast_connected.png
+          - ic_cast_normal.png
+          - ic_cast_normal_white.png
+          - widget_bg_charcoal.png
+          - widget_bg_coral.png
+          - widget_bg_lavender.png
+          - widget_bg_ocean.png
+          - widget_bg_sage.png
+          - widget_bg_warm_arcs.png
+          - widget_bg_warm_blob.png
+          - widget_bg_warm_dots.png
+          - widget_preview_charcoal.png
+          - widget_preview_coral.png
+          - widget_preview_lavender.png
+          - widget_preview_ocean.png
+          - widget_preview_sage.png
+          - widget_preview_warm_arcs.png
+          - widget_preview_warm_blob.png
+          - widget_preview_warm_dots.png
+        - drawable-xxxhdpi/
+          - app_icon_preview_aurora_dark.png
+          - app_icon_preview_aurora_light.png
+          - app_icon_preview_nexremote.png
+          - app_icon_preview_simple_dark.png
+          - app_icon_preview_simple_light.png
+          - app_icon_preview_stock.png
+          - ic_launcher_aurora_dark_fg.png
+          - ic_launcher_aurora_light_fg.png
+          - ic_launcher_nexremote_bg.png
+          - ic_launcher_nexremote_fg.png
+          - ic_launcher_simple_dark_fg.png
+          - ic_launcher_simple_light_fg.png
+          - ic_module_generic.png
+          - ic_remote_apps.png
+          - ic_remote_notif_small.png
+          - remote_circle_dark.png
+          - remote_circle_dark_pressed.png
+          - remote_circle_dimm.png
+          - remote_circle_dimm_pressed.png
+          - remote_circle_light.png
+          - remote_circle_light_pressed.png
+          - remote_pad_dark.9.png
+          - remote_pad_dimm.9.png
+          - remote_pad_light.9.png
+          - remote_pill54_dark.9.png
+          - remote_pill54_dark_pressed.9.png
+          - remote_pill54_dimm.9.png
+          - remote_pill54_dimm_pressed.9.png
+          - remote_pill54_light.9.png
+          - remote_pill54_light_pressed.9.png
+          - remote_pill77_dark.9.png
+          - remote_pill77_dark_pressed.9.png
+          - remote_pill77_dimm.9.png
+          - remote_pill77_dimm_pressed.9.png
+          - remote_pill77_light.9.png
+          - remote_pill77_light_pressed.9.png
         - drawable/
           - audio_backdrop_default.xml
           - audio_badge_bg.xml
@@ -370,6 +419,7 @@ restore them to their real paths.
           - ic_more_vert.xml
           - ic_move.xml
           - ic_movie.xml
+          - ic_network_stream.xml
           - ic_pause.xml
           - ic_play.xml
           - ic_refresh.xml
@@ -408,6 +458,8 @@ restore them to their real paths.
           - ic_timer.xml
           - ic_tune.xml
           - ic_usb.xml
+          - ic_usb_connected.xml
+          - ic_usb_connected_live.xml
           - ic_video.xml
           - ic_volume.xml
           - icon_bg.xml
@@ -491,63 +543,7 @@ restore them to their real paths.
           - thumb_clip_8.xml
           - thumb_clip_tile.xml
           - update_dot.xml
-        - drawable-nodpi/
-          - ic_cast_connected.png
-          - ic_cast_normal.png
-          - ic_cast_normal_white.png
-          - widget_bg_charcoal.png
-          - widget_bg_coral.png
-          - widget_bg_lavender.png
-          - widget_bg_ocean.png
-          - widget_bg_sage.png
-          - widget_bg_warm_arcs.png
-          - widget_bg_warm_blob.png
-          - widget_bg_warm_dots.png
-          - widget_preview_charcoal.png
-          - widget_preview_coral.png
-          - widget_preview_lavender.png
-          - widget_preview_ocean.png
-          - widget_preview_sage.png
-          - widget_preview_warm_arcs.png
-          - widget_preview_warm_blob.png
-          - widget_preview_warm_dots.png
-        - drawable-xxxhdpi/
-          - app_icon_preview_aurora_dark.png
-          - app_icon_preview_aurora_light.png
-          - app_icon_preview_nexremote.png
-          - app_icon_preview_simple_dark.png
-          - app_icon_preview_simple_light.png
-          - app_icon_preview_stock.png
-          - ic_launcher_aurora_dark_fg.png
-          - ic_launcher_aurora_light_fg.png
-          - ic_launcher_nexremote_bg.png
-          - ic_launcher_nexremote_fg.png
-          - ic_launcher_simple_dark_fg.png
-          - ic_launcher_simple_light_fg.png
-          - ic_module_generic.png
-          - ic_remote_apps.png
-          - ic_remote_notif_small.png
-          - remote_circle_dark.png
-          - remote_circle_dark_pressed.png
-          - remote_circle_dimm.png
-          - remote_circle_dimm_pressed.png
-          - remote_circle_light.png
-          - remote_circle_light_pressed.png
-          - remote_pad_dark.9.png
-          - remote_pad_dimm.9.png
-          - remote_pad_light.9.png
-          - remote_pill54_dark.9.png
-          - remote_pill54_dark_pressed.9.png
-          - remote_pill54_dimm.9.png
-          - remote_pill54_dimm_pressed.9.png
-          - remote_pill54_light.9.png
-          - remote_pill54_light_pressed.9.png
-          - remote_pill77_dark.9.png
-          - remote_pill77_dark_pressed.9.png
-          - remote_pill77_dimm.9.png
-          - remote_pill77_dimm_pressed.9.png
-          - remote_pill77_light.9.png
-          - remote_pill77_light_pressed.9.png
+          - usb_live_dot.xml
         - layout/
           - activity_about.xml
           - activity_audio_player.xml
@@ -648,6 +644,9 @@ restore them to their real paths.
           - ic_launcher_nexremote.png
           - ic_launcher_simple_dark.png
           - ic_launcher_simple_light.png
+        - values-night/
+          - bools.xml
+          - colors.xml
         - values/
           - attrs.xml
           - bools.xml
@@ -667,9 +666,6 @@ restore them to their real paths.
           - strings_v450.xml
           - styles.xml
           - themes.xml
-        - values-night/
-          - bools.xml
-          - colors.xml
         - xml/
           - backup_rules.xml
           - data_extraction_rules.xml
@@ -684,17 +680,71 @@ restore them to their real paths.
           - widget_nexremote_warm_arcs_info.xml
           - widget_nexremote_warm_blob_info.xml
           - widget_nexremote_warm_dots_info.xml
+      - AndroidManifest.xml
     - test/
       - java/
         - neel/
           - nex/
             - player/
+              - modules/
+                - abrepeat/
+                  - AbLoopTest.java
+                  - AbRepeatGuardTest.java
+                  - AbRepeatModuleTest.java
+                - backup/
+                  - ModuleDataTest.java
+                - cast/
+                  - CastGuardTest.java
+                - dlna/
+                  - DlnaGuardTest.java
+                  - DlnaModuleTest.java
+                  - ServerMemoryTest.java
+                - host/
+                  - ContractKeepRulesTest.java
+                  - ManifestFeaturesTest.java
+                  - ModuleFeaturesTest.java
+                  - NxPackageTest.java
+                - mediainfo/
+                  - HwCheckTest.java
+                  - MediaFactsTest.java
+                  - MediaInfoGuardTest.java
+                  - MediaInfoModuleTest.java
+                - nxtheme/
+                  - NexPlayerThemeGuardTest.java
+                - playercontrols/
+                  - PlayerControlsGuardTest.java
+                - privacy/
+                  - DraftTest.java
+                - skipintro/
+                  - SkipEditTest.java
+                  - SkipIntroGuardTest.java
+                  - SkipMarksTest.java
+                  - SkipRuleTest.java
+                - subtitles/
+                  - SubtitlesCoreTest.java
+                  - SubtitlesGuardTest.java
+                - updates/
+                  - UpdatesCoreTest.java
+                  - UpdatesGuardTest.java
+                - vault/
+                  - VaultGuardTest.java
+                - watchstats/
+                  - DayLogTest.java
+                  - PeriodTest.java
+                  - RecorderTest.java
+                  - SessionsTest.java
+                  - StatsTest.java
+                  - VideoIdTest.java
+                  - WatchClockTest.java
+                  - WatchStatsGuardTest.java
               - AllVideosTest.java
               - AppBackupTest.java
               - AppIconsTest.java
               - AspectMathTest.java
               - BrowserModuleFilterTest.java
               - CancelOverflowTest.java
+              - CastBbGuardTest.java
+              - CastBcGuardTest.java
               - CastBridgeTest.java
               - CastBroadcastGateTest.java
               - CastErrorLogTest.java
@@ -720,6 +770,9 @@ restore them to their real paths.
               - FrameStepTest.java
               - GroupDGuardTest.java
               - HiddenPathsTest.java
+              - HomeAyGuardTest.java
+              - HomeAzGuardTest.java
+              - HomeBaGuardTest.java
               - HomeModuleSlotsTest.java
               - ItemActionSlotsTest.java
               - JsonBackupTest.java
@@ -730,8 +783,8 @@ restore them to their real paths.
               - ModuleAttentionTest.java
               - ModuleModeGuardTest.java
               - ModulePermissionsTest.java
-              - ModuleVaptGuardTest.java
               - ModulesTabGuardTest.java
+              - ModuleVaptGuardTest.java
               - NaturalCompareTest.java
               - NavSlotMathTest.java
               - NetworkGuardTest.java
@@ -789,6 +842,7 @@ restore them to their real paths.
               - SmbPlayUriTest.java
               - StagingCapTest.java
               - StaleDiscoveryTest.java
+              - StreamAxGuardTest.java
               - SymlinkDeleteTest.java
               - TempRenameTransferTest.java
               - ThemeEngineTest.java
@@ -800,71 +854,14 @@ restore them to their real paths.
               - UsbStorageMonitorTest.java
               - VaptHardeningTest.java
               - VerticalSwipeTest.java
-              - modules/
-                - abrepeat/
-                  - AbLoopTest.java
-                  - AbRepeatGuardTest.java
-                  - AbRepeatModuleTest.java
-                - backup/
-                  - ModuleDataTest.java
-                - cast/
-                  - CastGuardTest.java
-                - dlna/
-                  - DlnaGuardTest.java
-                  - DlnaModuleTest.java
-                  - ServerMemoryTest.java
-                - host/
-                  - ContractKeepRulesTest.java
-                  - ManifestFeaturesTest.java
-                  - ModuleFeaturesTest.java
-                  - NxPackageTest.java
-                - mediainfo/
-                  - HwCheckTest.java
-                  - MediaFactsTest.java
-                  - MediaInfoGuardTest.java
-                  - MediaInfoModuleTest.java
-                - nxtheme/
-                  - NexPlayerThemeGuardTest.java
-                - playercontrols/
-                  - PlayerControlsGuardTest.java
-                - privacy/
-                  - DraftTest.java
-                - skipintro/
-                  - SkipEditTest.java
-                  - SkipIntroGuardTest.java
-                  - SkipMarksTest.java
-                  - SkipRuleTest.java
-                - subtitles/
-                  - SubtitlesCoreTest.java
-                  - SubtitlesGuardTest.java
-                - updates/
-                  - UpdatesCoreTest.java
-                  - UpdatesGuardTest.java
-                - vault/
-                  - VaultGuardTest.java
-                - watchstats/
-                  - DayLogTest.java
-                  - PeriodTest.java
-                  - RecorderTest.java
-                  - SessionsTest.java
-                  - StatsTest.java
-                  - VideoIdTest.java
-                  - WatchClockTest.java
-                  - WatchStatsGuardTest.java
     - vapt/
       - res/
         - xml/
           - network_security_config.xml
+  - build.gradle
+  - proguard-release.pro
+  - proguard-rules.pro
 - binary-assets/
-  - app-icon-source.jpg.b64
-  - gradle-wrapper.jar.b64
-  - ic_launcher-hdpi.png.b64
-  - ic_launcher-mdpi.png.b64
-  - ic_launcher-xhdpi.png.b64
-  - ic_launcher-xxhdpi.png.b64
-  - ic_launcher-xxxhdpi.png.b64
-  - ic_launcher_background.png.b64
-  - ic_launcher_foreground.png.b64
   - app/
     - src/
       - main/
@@ -988,17 +985,18 @@ restore them to their real paths.
       - assets/
         - banner.png.b64
         - icon.png.b64
+  - app-icon-source.jpg.b64
+  - gradle-wrapper.jar.b64
+  - ic_launcher-hdpi.png.b64
+  - ic_launcher-mdpi.png.b64
+  - ic_launcher-xhdpi.png.b64
+  - ic_launcher-xxhdpi.png.b64
+  - ic_launcher-xxxhdpi.png.b64
+  - ic_launcher_background.png.b64
+  - ic_launcher_foreground.png.b64
 - docs/
-  - CAST_HARD_PLAN.md
-  - CAST_PLAN.md
-  - DESIGN_SPEC.md
-  - MODULE_THEMES.md
-  - NEXPLAYER_SPEC.md
-  - PHONE_FINAL_BUILD.md
-  - REMOTE_PROTOCOL_API.md
-  - SECURITY_REVIEW_3.4.md
-  - VAPT.md
-  - app-icon.png
+  - assets/
+    - nexremote-widget-banner-horizontal.png
   - superpowers/
     - plans/
       - 2026-12-17-player-controls.md
@@ -1022,13 +1020,23 @@ restore them to their real paths.
       - 2026-12-20-media-info-module-design.md
       - 2026-12-22-watch-stats-module-design.md
       - 2026-12-28-privacy-and-backup-design.md
+  - app-icon.png
+  - CAST_HARD_PLAN.md
+  - CAST_PLAN.md
+  - DESIGN_SPEC.md
+  - MODULE_THEMES.md
+  - NEXPLAYER_SPEC.md
+  - PHONE_FINAL_BUILD.md
+  - REMOTE_PROTOCOL_API.md
+  - SECURITY_REVIEW_3.4.md
+  - SOURCE_TREE.md
+  - VAPT.md
 - gradle/
   - wrapper/
     - gradle-wrapper.jar
     - gradle-wrapper.properties
 - modules-src/
   - abrepeat/
-    - make_art.py
     - assets/
       - icon.png
     - java/
@@ -1041,8 +1049,8 @@ restore them to their real paths.
                 - AbRepeatModule.java
                 - AbScreen.java
                 - AbUi.java
-  - backup/
     - make_art.py
+  - backup/
     - java/
       - neel/
         - nex/
@@ -1054,8 +1062,8 @@ restore them to their real paths.
                 - BackupUi.java
                 - ModuleData.java
                 - Parts.java
-  - cast/
     - make_art.py
+  - cast/
     - java/
       - neel/
         - nex/
@@ -1063,8 +1071,8 @@ restore them to their real paths.
             - modules/
               - cast/
                 - CastModule.java
-  - dlna/
     - make_art.py
+  - dlna/
     - assets/
       - icon.png
     - java/
@@ -1077,9 +1085,8 @@ restore them to their real paths.
                 - DlnaScreen.java
                 - DlnaUi.java
                 - ServerMemory.java
+    - make_art.py
   - hookprobe/
-    - .gitignore
-    - make_icons.py
     - java/
       - neel/
         - nex/
@@ -1087,8 +1094,9 @@ restore them to their real paths.
             - modules/
               - hookprobe/
                 - HookProbeModule.java
+    - .gitignore
+    - make_icons.py
   - mediainfo/
-    - make_art.py
     - assets/
       - icon.png
     - java/
@@ -1105,6 +1113,7 @@ restore them to their real paths.
                 - MiScreen.java
                 - MiUi.java
                 - PhoneDecoders.java
+    - make_art.py
   - nexplayertheme/
     - assets/
       - banner.png
@@ -1124,7 +1133,6 @@ restore them to their real paths.
                 - ThemeScreen.java
                 - ThemeUi.java
   - playercontrols/
-    - make_art.py
     - assets/
       - icon.png
     - java/
@@ -1135,8 +1143,8 @@ restore them to their real paths.
               - playercontrols/
                 - ControlsMath.java
                 - PlayerControlsModule.java
-  - privacy/
     - make_art.py
+  - privacy/
     - java/
       - neel/
         - nex/
@@ -1147,8 +1155,8 @@ restore them to their real paths.
                 - PrivacyModule.java
                 - PrivacyScreen.java
                 - PrivacyUi.java
-  - skipintro/
     - make_art.py
+  - skipintro/
     - assets/
       - icon.png
     - java/
@@ -1165,8 +1173,8 @@ restore them to their real paths.
                 - SkipSettingsView.java
                 - SkipStore.java
                 - SkipUi.java
-  - subtitles/
     - make_art.py
+  - subtitles/
     - assets/
       - icon.png
     - java/
@@ -1180,10 +1188,10 @@ restore them to their real paths.
                 - SubtitleIndex.java
                 - SubtitleSettings.java
                 - SubtitleSettingsView.java
-                - SubtitleText.java
                 - SubtitlesModule.java
-  - updates/
+                - SubtitleText.java
     - make_art.py
+  - updates/
     - assets/
       - icon.png
     - java/
@@ -1195,11 +1203,12 @@ restore them to their real paths.
                 - DailyCheck.java
                 - UpdateCheck.java
                 - UpdateDownloader.java
-                - UpdateState.java
                 - UpdatesModule.java
                 - UpdatesScreen.java
                 - UpdatesSettingsView.java
+                - UpdateState.java
                 - UpdatesUi.java
+    - make_art.py
   - vault/
     - assets/
       - banner.png
@@ -1218,7 +1227,6 @@ restore them to their real paths.
                 - VaultSession.java
                 - VaultStore.java
   - watchstats/
-    - make_art.py
     - java/
       - neel/
         - nex/
@@ -1227,8 +1235,8 @@ restore them to their real paths.
               - watchstats/
                 - BarsView.java
                 - DayLog.java
-                - DayStore.java
                 - Days.java
+                - DayStore.java
                 - Period.java
                 - Recorder.java
                 - Sessions.java
@@ -1238,6 +1246,7 @@ restore them to their real paths.
                 - VideoId.java
                 - WatchClock.java
                 - WatchStatsModule.java
+    - make_art.py
 - tools/
   - nx-sign-v2.sh
   - pack-abrepeat-nx.sh
@@ -1254,3 +1263,15 @@ restore them to their real paths.
   - pack-updates-nx.sh
   - pack-vault-nx.sh
   - pack-watchstats-nx.sh
+- .gitattributes
+- .gitignore
+- build.gradle
+- CHANGELOG.md
+- gradle.properties
+- gradlew
+- gradlew.bat
+- LICENSE
+- MODULE_BOUNDARY.md
+- README.md
+- restore-assets.sh
+- settings.gradle

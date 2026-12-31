@@ -1,5 +1,49 @@
 # NexPlayer changelog (phone)
 
+## 8.0.4 — 31 Dec 2026 (versionCode 183)
+
+One update with everything new since 7.9.5. Install it over
+the previous version: settings, history, saved logins, paired
+TVs and modules carry over. No module update needed.
+
+### Added
+- Network Stream on Home: paste any internet stream link
+  and play it, like in VLC or Next Player.
+- Lampa support: Lampa and similar apps now show NexPlayer
+  in their player selection, and the stream plays here
+  with its title and position.
+- "Remember last stream link" setting, off by default.
+  On keeps the last link filled in; off forgets it.
+  The link is never auto-pasted from your clipboard.
+- USB OTG big card in Streams: drive size, free space
+  and a live bar showing how much is filled.
+- Home cards show live info, like free space and
+  connected drives.
+- Cast control is now fullscreen, with a "Keep Screen Lit"
+  toggle. On keeps the page lit; off lets it go black
+  after a while, like before.
+
+### Fixed
+- Inserting or removing a USB OTG drive no longer crashes.
+- Cast control status and navigation bars stay hidden,
+  also on the black page and after locking/unlocking.
+- The Cast page no longer shows overlapping icons.
+- Player top icons (Cast, subtitles, menu) are bigger,
+  matching the bottom icons. The Remote icon no longer
+  shows in the player.
+
+### Credits
+- External stream handling adapted from
+  [Next Player](https://github.com/anilbeesetti/nextplayer)
+  by [Anil Beesetti](https://github.com/anilbeesetti), GPL-3.0.
+- NexRemote protocol adapted from
+  [Pocket Remote](https://github.com/xway98/Ad-free-TV-remote)
+  by [xway98 (Shivu)](https://github.com/xway98), MIT License.
+- [Chitrarthrai](https://github.com/chitrarthrai): Profiles/Privacy,
+  Backup, Watch Stats, and VAPT security audit and hardening.
+- Playback engine: libVLC 3.7.8 by
+  [VideoLAN](https://github.com/videolan), LGPL 2.1 or later.
+
 ## 7.9.5 — 31 Dec 2026 (versionCode 177)
 
 One update with everything new since 7.8.12. Install it over

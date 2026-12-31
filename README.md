@@ -5,7 +5,8 @@
 # NexPlayer
 
 A personal VLC-based video player for Android, made for playing movies
-and series from an SMB share.
+and series from an SMB share, a USB drive, or an internet stream link.
+Other apps such as Lampa can also choose NexPlayer as their player.
 
 It finds the server on your Wi-Fi, signs in once, remembers the login
 encrypted, and plays everything with real VLC codecs — 1080p series,
@@ -14,8 +15,8 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **7.9.5** (Dec 2026,
-versionCode 177) · Latest release: [v7.9.5](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.9.5).
+Package: `neel.nex.player` · Current version: **8.0.4** (Dec 2026,
+versionCode 183) · Latest release: [v7.9.5](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.9.5).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
@@ -24,6 +25,25 @@ The Google TV version lives in the separate [NexPlayerTV](https://github.com/Ove
 ## Introducing NexRemote and Widgets
 
 ![NexRemote widgets](docs/assets/nexremote-widget-banner-horizontal.png)
+
+## What's new in 8.0.4
+
+- **Network Stream** on Home: paste any internet stream link
+  and play it, like in VLC or Next Player.
+- **Lampa support**: Lampa and similar apps now list
+  NexPlayer in their player selection, and the stream
+  plays here with its title and position.
+- Optional "Remember last stream link" setting, off by
+  default. The link is never auto-pasted from clipboard.
+- USB OTG moved to a big Streams card showing drive size,
+  free space and a live filled bar. Home cards show live info.
+- Cast control is fullscreen; a "Keep Screen Lit" toggle
+  stops it going black. Player top icons are bigger and
+  match the bottom icons.
+- Fixed: inserting or removing a USB drive could crash
+  the app; Cast bars could show until a tap.
+- Existing modules keep working; no module update needed.
+  See `CHANGELOG.md`.
 
 ## What's new in 7.9.5
 
@@ -151,11 +171,15 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
   are queued and replayed in order, the session survives a short
   grace window after leaving the pad, and a Quick Settings tile
   opens it. Device addresses are never shown.
+- **Network Stream & Lampa** — paste an internet stream link on
+  Home and play it; Lampa and similar apps can pick NexPlayer
+  as their external player and the stream plays here.
 - **Cast** — play to a TV with the Cast module; thick, clear
   Cast icons on every surface.
 - **USB/OTG** — removable drives are detected generically across
   devices and Android versions, with a clear access prompt when
-  Android blocks reading a drive.
+  Android blocks reading a drive. The Streams card shows drive
+  size, free space and a live filled bar.
 
 SMB thumbnails are badges-only: VLC's proper thumbnail API is VLC 4-only
 and this engine is VLC 3.0.22.
@@ -229,6 +253,18 @@ NexPlayer/
 
 ## Credits
 
+NexPlayer stands on other people's open-source work. Thank you:
+
+- **[Anil Beesetti](https://github.com/anilbeesetti)** — author of
+  [Next Player](https://github.com/anilbeesetti/nextplayer).
+  NexPlayer's external stream handling (how other apps such as
+  Lampa hand a stream link, title, position, headers, playlist
+  and subtitles to the player) is adapted from Next Player,
+  GPL-3.0.
+- **[xway98 (Shivu)](https://github.com/xway98)** — author of
+  [Pocket Remote / Ad-free-TV-remote](https://github.com/xway98/Ad-free-TV-remote).
+  The NexRemote TV remote protocol is adapted from it,
+  MIT License.
 - **[Chitrarthrai](https://github.com/chitrarthrai)** — collaborator since
   Dec 2026. Implemented VideoIndex, SecretStore, NexLog, the added
   settings, the VAPT security audit and hardening, the security review (`docs/SECURITY_REVIEW_3.4.md`) and its
@@ -237,17 +273,18 @@ NexPlayer/
   following), the JSON saved-server store + migration, and the 4.1
   interface: Home, bottom navigation, folder screens with item menu,
   sorting and filters, copy progress sheet, player and audio player
-  redesign, White/Dark/Dimm/System themes. Later fixes and polish build
+  redesign, White/Dark/Dimm/System themes. Later work includes
+  Profiles with the Privacy module, the Backup and Watch Stats
+  modules, and more VAPT hardening. Later fixes and polish build
   on that base.
+- **[VideoLAN](https://github.com/videolan)** — libVLC 3.7.8 and the
+  [VLC for Android](https://github.com/videolan/vlc-android)
+  open-source project are the playback engine, LGPL 2.1 or later.
+  NexPlayer itself is GPLv2.
 
-NexRemote protocol adapted from Pocket Remote
-(https://github.com/xway98/Ad-free-TV-remote) by Shivu, MIT License.
-
-Built on [VideoLAN](https://www.videolan.org/)'s libVLC and the VLC for Android
-open-source project. Playback engine: libVLC 3.7.8 by VideoLAN,
-LGPL 2.1 or later. NexPlayer itself is GPLv2.
-
-Other libraries: jcifs-ng (LGPL 2.1), SMBJ (Apache License 2.0),
+Other libraries: [jcifs-ng](https://github.com/Agno3/jcifs-ng)
+(LGPL 2.1), [SMBJ](https://github.com/hierynomus/smbj) by
+[hierynomus](https://github.com/hierynomus) (Apache License 2.0),
 AndroidX including Biometric (Apache License 2.0), Bouncy Castle
 (Bouncy Castle Licence, MIT-style), Roboto (Apache License 2.0).
 
@@ -256,8 +293,8 @@ Player Controls, Subtitles, Updates, Skip Intro, A-B
 Repeat, Media Info, DLNA, Cast, Watch Stats, Privacy and
 Backup — signed `.nx` packages, attached to each release.
 
-Crunchyroll, YouTube and Chromecast names and icons belong to
-their owners; NexPlayer is not affiliated with them.
+Crunchyroll, YouTube, Lampa and Chromecast names and icons belong
+to their owners; NexPlayer is not affiliated with them.
 
 ## License
 
