@@ -105,7 +105,7 @@ final class PlayerCastUi {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(iconButton(activity, R.drawable.ic_back,
-                "Back", p.text, actions, actions::back),
+                activity.getString(R.string.browser_back), p.text, actions, actions::back),
                 new LinearLayout.LayoutParams(
                         dp(activity, 44), dp(activity, 44)));
         ImageView castIcon = new ImageView(activity);
@@ -116,13 +116,13 @@ final class PlayerCastUi {
         castIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         castIcon.setPadding(dp(activity, 2), dp(activity, 2),
                 dp(activity, 2), dp(activity, 2));
-        castIcon.setContentDescription("Casting");
+        castIcon.setContentDescription(activity.getString(R.string.cast_casting_desc));
         LinearLayout.LayoutParams ciLp =
                 new LinearLayout.LayoutParams(
                         dp(activity, 40), dp(activity, 40));
         ciLp.leftMargin = dp(activity, 4);
         top.addView(castIcon, ciLp);
-        r.stateLine = text(activity, "Connecting…", 15,
+        r.stateLine = text(activity, activity.getString(R.string.cast_state_connecting), 15,
                 p.secondary, false);
         r.stateLine.setMaxLines(1);
         LinearLayout.LayoutParams slLp =
@@ -141,7 +141,7 @@ final class PlayerCastUi {
         artFrame.setClipToOutline(true);
         r.artwork = new ImageView(activity);
         r.artwork.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        r.artwork.setContentDescription("Artwork");
+        r.artwork.setContentDescription(activity.getString(R.string.cast_artwork_desc));
         artFrame.addView(r.artwork, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -162,7 +162,7 @@ final class PlayerCastUi {
         col.addView(artFrame, artLp);
 
         TextView heading = text(activity,
-                title == null || title.isEmpty() ? "Cast" : title,
+                title == null || title.isEmpty() ? activity.getString(R.string.cast_name) : title,
                 20, p.text, true);
         heading.setMaxLines(2);
         heading.setEllipsize(android.text.TextUtils
@@ -178,12 +178,12 @@ final class PlayerCastUi {
         times.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams timesLp = full();
         timesLp.topMargin = dp(activity, 14);
-        r.posLabel = text(activity, "0:00 played", 13,
+        r.posLabel = text(activity, activity.getString(R.string.cast_played_time, "0:00"), 13,
                 p.secondary, false);
-        r.totalLabel = text(activity, "0:00 total", 13,
+        r.totalLabel = text(activity, activity.getString(R.string.cast_total_time, "0:00"), 13,
                 p.secondary, false);
         r.totalLabel.setGravity(Gravity.CENTER);
-        r.remainLabel = text(activity, "-0:00 left", 13,
+        r.remainLabel = text(activity, activity.getString(R.string.cast_left_time, "0:00"), 13,
                 p.secondary, false);
         r.remainLabel.setGravity(Gravity.END);
         times.addView(r.posLabel, weight());
@@ -200,7 +200,7 @@ final class PlayerCastUi {
         LinearLayout.LayoutParams trLp = full();
         trLp.topMargin = dp(activity, 8);
         transport.addView(seekButton(activity,
-                R.drawable.ic_replay_arrow, "Back 10 seconds",
+                R.drawable.ic_replay_arrow, activity.getString(R.string.player_back_seconds, 10),
                 p, actions, actions::rewind),
                 new LinearLayout.LayoutParams(
                         dp(activity, 60), dp(activity, 60)));
@@ -211,7 +211,7 @@ final class PlayerCastUi {
         r.playPause.setScaleType(ImageView.ScaleType.FIT_CENTER);
         r.playPause.setPadding(dp(activity, 18), dp(activity, 18),
                 dp(activity, 18), dp(activity, 18));
-        r.playPause.setContentDescription("Pause");
+        r.playPause.setContentDescription(activity.getString(R.string.audio_pause));
         warmPlayPause(r.playPause);
         // Instant touch (6.0.0): fire on ACTION_DOWN like
         // the notification button, not on click-up — pause
@@ -246,7 +246,7 @@ final class PlayerCastUi {
         transport.addView(r.playPause, ppLp);
         transport.addView(seekButton(activity,
                 R.drawable.ic_forward_arrow,
-                "Forward 10 seconds",
+                activity.getString(R.string.player_forward_seconds, 10),
                 p, actions, actions::forward),
                 new LinearLayout.LayoutParams(
                         dp(activity, 60), dp(activity, 60)));
@@ -257,11 +257,11 @@ final class PlayerCastUi {
         pickers.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams pkLp = full();
         pkLp.topMargin = dp(activity, 12);
-        pickers.addView(softButton(activity, "Audio", p,
+        pickers.addView(softButton(activity, activity.getString(R.string.cast_audio_title), p,
                 actions, actions::audio), weight());
         LinearLayout.LayoutParams subLp = weight();
         subLp.leftMargin = dp(activity, 12);
-        pickers.addView(softButton(activity, "Subtitles", p,
+        pickers.addView(softButton(activity, activity.getString(R.string.cast_subtitles_title), p,
                 actions, actions::subtitles), subLp);
         col.addView(pickers, pkLp);
 
@@ -270,11 +270,11 @@ final class PlayerCastUi {
         actionsRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams acLp = full();
         acLp.topMargin = dp(activity, 10);
-        actionsRow.addView(softButton(activity, "Stop", p,
+        actionsRow.addView(softButton(activity, activity.getString(R.string.audio_stop), p,
                 actions, actions::stop), weight());
         LinearLayout.LayoutParams dcLp = weight();
         dcLp.leftMargin = dp(activity, 12);
-        actionsRow.addView(softButton(activity, "Disconnect", p,
+        actionsRow.addView(softButton(activity, activity.getString(R.string.cast_disconnect), p,
                 actions, actions::disconnect), dcLp);
         col.addView(actionsRow, acLp);
 
@@ -293,7 +293,7 @@ final class PlayerCastUi {
         infoCard.setBackground(cardBg);
         infoCard.setPadding(dp(activity, 16), dp(activity, 12),
                 dp(activity, 16), dp(activity, 12));
-        TextView infoTitle = text(activity, "Information", 12,
+        TextView infoTitle = text(activity, activity.getString(R.string.cast_info_title), 12,
                 p.secondary, true);
         infoTitle.setLetterSpacing(0.08f);
         infoCard.addView(infoTitle, full());
@@ -312,12 +312,12 @@ final class PlayerCastUi {
         litRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams litLp = full();
         litLp.topMargin = dp(activity, 14);
-        TextView litLabel = text(activity, "Keep Screen Lit",
+        TextView litLabel = text(activity, activity.getString(R.string.cast_keep_screen_lit),
                 15, p.text, true);
         litRow.addView(litLabel, weight());
         r.keepLit = new androidx.appcompat.widget
                 .SwitchCompat(activity);
-        r.keepLit.setContentDescription("Keep Screen Lit");
+        r.keepLit.setContentDescription(activity.getString(R.string.cast_keep_screen_lit));
         r.keepLit.setChecked(new Prefs(activity)
                 .castKeepScreenLit());
         r.keepLit.setOnCheckedChangeListener((v, on) -> {
@@ -339,7 +339,7 @@ final class PlayerCastUi {
         r.dimOverlay.setVisibility(View.GONE);
         r.dimOverlay.setClickable(true);
         r.dimOverlay.setContentDescription(
-                "Casting — tap to show controls");
+                activity.getString(R.string.cast_dim_desc));
         r.dimOverlay.setOnClickListener(v -> actions.poke());
         screen.addView(r.dimOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
