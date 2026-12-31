@@ -1,6 +1,6 @@
 # NexPlayer source tree (8.0.4)
 
-Full source map. Binary assets are stored base64-encoded under
+Full source map (1069 files). Binary assets are stored base64-encoded under
 `binary-assets/`; run `./restore-assets.sh` after cloning to
 restore them to their real paths.
 
@@ -300,63 +300,6 @@ in `HomeLiveChunk.java`; Cast Keep Screen Lit in
           - check_tint.xml
           - chip_filter_text.xml
           - remote_icon_tint.xml
-        - drawable-nodpi/
-          - ic_cast_connected.png
-          - ic_cast_normal.png
-          - ic_cast_normal_white.png
-          - widget_bg_charcoal.png
-          - widget_bg_coral.png
-          - widget_bg_lavender.png
-          - widget_bg_ocean.png
-          - widget_bg_sage.png
-          - widget_bg_warm_arcs.png
-          - widget_bg_warm_blob.png
-          - widget_bg_warm_dots.png
-          - widget_preview_charcoal.png
-          - widget_preview_coral.png
-          - widget_preview_lavender.png
-          - widget_preview_ocean.png
-          - widget_preview_sage.png
-          - widget_preview_warm_arcs.png
-          - widget_preview_warm_blob.png
-          - widget_preview_warm_dots.png
-        - drawable-xxxhdpi/
-          - app_icon_preview_aurora_dark.png
-          - app_icon_preview_aurora_light.png
-          - app_icon_preview_nexremote.png
-          - app_icon_preview_simple_dark.png
-          - app_icon_preview_simple_light.png
-          - app_icon_preview_stock.png
-          - ic_launcher_aurora_dark_fg.png
-          - ic_launcher_aurora_light_fg.png
-          - ic_launcher_nexremote_bg.png
-          - ic_launcher_nexremote_fg.png
-          - ic_launcher_simple_dark_fg.png
-          - ic_launcher_simple_light_fg.png
-          - ic_module_generic.png
-          - ic_remote_apps.png
-          - ic_remote_notif_small.png
-          - remote_circle_dark.png
-          - remote_circle_dark_pressed.png
-          - remote_circle_dimm.png
-          - remote_circle_dimm_pressed.png
-          - remote_circle_light.png
-          - remote_circle_light_pressed.png
-          - remote_pad_dark.9.png
-          - remote_pad_dimm.9.png
-          - remote_pad_light.9.png
-          - remote_pill54_dark.9.png
-          - remote_pill54_dark_pressed.9.png
-          - remote_pill54_dimm.9.png
-          - remote_pill54_dimm_pressed.9.png
-          - remote_pill54_light.9.png
-          - remote_pill54_light_pressed.9.png
-          - remote_pill77_dark.9.png
-          - remote_pill77_dark_pressed.9.png
-          - remote_pill77_dimm.9.png
-          - remote_pill77_dimm_pressed.9.png
-          - remote_pill77_light.9.png
-          - remote_pill77_light_pressed.9.png
         - drawable/
           - audio_backdrop_default.xml
           - audio_badge_bg.xml
@@ -544,6 +487,63 @@ in `HomeLiveChunk.java`; Cast Keep Screen Lit in
           - thumb_clip_tile.xml
           - update_dot.xml
           - usb_live_dot.xml
+        - drawable-nodpi/
+          - ic_cast_connected.png
+          - ic_cast_normal.png
+          - ic_cast_normal_white.png
+          - widget_bg_charcoal.png
+          - widget_bg_coral.png
+          - widget_bg_lavender.png
+          - widget_bg_ocean.png
+          - widget_bg_sage.png
+          - widget_bg_warm_arcs.png
+          - widget_bg_warm_blob.png
+          - widget_bg_warm_dots.png
+          - widget_preview_charcoal.png
+          - widget_preview_coral.png
+          - widget_preview_lavender.png
+          - widget_preview_ocean.png
+          - widget_preview_sage.png
+          - widget_preview_warm_arcs.png
+          - widget_preview_warm_blob.png
+          - widget_preview_warm_dots.png
+        - drawable-xxxhdpi/
+          - app_icon_preview_aurora_dark.png
+          - app_icon_preview_aurora_light.png
+          - app_icon_preview_nexremote.png
+          - app_icon_preview_simple_dark.png
+          - app_icon_preview_simple_light.png
+          - app_icon_preview_stock.png
+          - ic_launcher_aurora_dark_fg.png
+          - ic_launcher_aurora_light_fg.png
+          - ic_launcher_nexremote_bg.png
+          - ic_launcher_nexremote_fg.png
+          - ic_launcher_simple_dark_fg.png
+          - ic_launcher_simple_light_fg.png
+          - ic_module_generic.png
+          - ic_remote_apps.png
+          - ic_remote_notif_small.png
+          - remote_circle_dark.png
+          - remote_circle_dark_pressed.png
+          - remote_circle_dimm.png
+          - remote_circle_dimm_pressed.png
+          - remote_circle_light.png
+          - remote_circle_light_pressed.png
+          - remote_pad_dark.9.png
+          - remote_pad_dimm.9.png
+          - remote_pad_light.9.png
+          - remote_pill54_dark.9.png
+          - remote_pill54_dark_pressed.9.png
+          - remote_pill54_dimm.9.png
+          - remote_pill54_dimm_pressed.9.png
+          - remote_pill54_light.9.png
+          - remote_pill54_light_pressed.9.png
+          - remote_pill77_dark.9.png
+          - remote_pill77_dark_pressed.9.png
+          - remote_pill77_dimm.9.png
+          - remote_pill77_dimm_pressed.9.png
+          - remote_pill77_light.9.png
+          - remote_pill77_light_pressed.9.png
         - layout/
           - activity_about.xml
           - activity_audio_player.xml
@@ -644,9 +644,6 @@ in `HomeLiveChunk.java`; Cast Keep Screen Lit in
           - ic_launcher_nexremote.png
           - ic_launcher_simple_dark.png
           - ic_launcher_simple_light.png
-        - values-night/
-          - bools.xml
-          - colors.xml
         - values/
           - attrs.xml
           - bools.xml
@@ -666,6 +663,9 @@ in `HomeLiveChunk.java`; Cast Keep Screen Lit in
           - strings_v450.xml
           - styles.xml
           - themes.xml
+        - values-night/
+          - bools.xml
+          - colors.xml
         - xml/
           - backup_rules.xml
           - data_extraction_rules.xml
@@ -995,8 +995,6 @@ in `HomeLiveChunk.java`; Cast Keep Screen Lit in
   - ic_launcher_background.png.b64
   - ic_launcher_foreground.png.b64
 - docs/
-  - assets/
-    - nexremote-widget-banner-horizontal.png
   - superpowers/
     - plans/
       - 2026-12-17-player-controls.md
