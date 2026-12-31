@@ -8,7 +8,7 @@ public class RemoteAuGuardTest{
  private static boolean exists(String rel){for(String c:new String[]{rel,"app/"+rel,"../app/"+rel})if(new File(c).isFile())return true;return false;}
  @Test public void eightFrostedCleanPicker()throws Exception{
   String g=read("build.gradle");
-  assertTrue(g.contains("versionCode 183"));assertTrue(g.contains("'8.0.4'"));
+  assertTrue(g.contains("versionCode 184"));assertTrue(g.contains("'8.0.5'"));
   String s=read("src/main/res/values/strings.xml");
   assertFalse(s.contains("Classic"));assertTrue(s.contains(">Warm Arcs<"));
   assertTrue(s.contains(">Saved TV<"));assertFalse(s.contains("Open NexRemote for a saved TV"));

@@ -22,7 +22,7 @@ public class CastBcGuardTest {
  }
  @Test public void versionIs804() throws Exception {
   String g = read("build.gradle");
-  assertTrue(g.contains("versionCode 183"));
-  assertTrue(g.contains("'8.0.4'"));
+  assertTrue(g.contains("versionCode 184"));
+  assertTrue(g.contains("'8.0.5'"));
  }
 }

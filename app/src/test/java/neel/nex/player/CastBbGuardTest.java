@@ -17,7 +17,7 @@ public class CastBbGuardTest {
   String prefs = read("src/main/java/neel/nex/player/Prefs.java");
   assertTrue(prefs.contains("safeBoolean(sp, KEY_CAST_KEEP_LIT, false)"));
   String ui = read("src/main/java/neel/nex/player/PlayerCastUi.java");
-  assertTrue(ui.contains("\"Keep Screen Lit\""));
+  assertTrue(ui.contains("R.string.cast_keep_screen_lit"));
   String chunk = read("src/main/java/neel/nex/player/CastKeepLitChunk.java");
   assertTrue(chunk.contains("FLAG_KEEP_SCREEN_ON"));
   String mode = read("src/main/java/neel/nex/player/PlayerCastMode.java");
@@ -32,7 +32,7 @@ public class CastBbGuardTest {
  }
  @Test public void versionIs803() throws Exception {
   String g = read("build.gradle");
-  assertTrue(g.contains("versionCode 183"));
-  assertTrue(g.contains("'8.0.4'"));
+  assertTrue(g.contains("versionCode 184"));
+  assertTrue(g.contains("'8.0.5'"));
  }
 }

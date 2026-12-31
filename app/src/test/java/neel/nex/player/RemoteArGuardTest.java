@@ -7,7 +7,7 @@ public class RemoteArGuardTest{
  private static String read(String rel)throws Exception{for(String c:new String[]{rel,"app/"+rel,"../app/"+rel}){File f=new File(c);if(f.isFile())return new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8);}fail(rel);return "";}
  @Test public void exactSizeBitmapAllNine()throws Exception{
   String g=read("build.gradle");
-  assertTrue(g.contains("versionCode 183"));assertTrue(g.contains("'8.0.4'"));
+  assertTrue(g.contains("versionCode 184"));assertTrue(g.contains("'8.0.5'"));
   String chunk=read("src/main/java/neel/nex/player/RemoteWidgetBgChunk.java");
   assertTrue(chunk.contains("1_200_000"));assertTrue(chunk.contains("full design into the exact placed rect"));
   String prov=read("src/main/java/neel/nex/player/RemoteWidgetProvider.java");

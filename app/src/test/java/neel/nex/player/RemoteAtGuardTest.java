@@ -7,7 +7,7 @@ public class RemoteAtGuardTest{
  private static String read(String rel)throws Exception{for(String c:new String[]{rel,"app/"+rel,"../app/"+rel}){File f=new File(c);if(f.isFile())return new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8);}fail(rel);return "";}
  @Test public void fixedSmallestAllEight()throws Exception{
   String g=read("build.gradle");
-  assertTrue(g.contains("versionCode 183"));assertTrue(g.contains("'8.0.4'"));
+  assertTrue(g.contains("versionCode 184"));assertTrue(g.contains("'8.0.5'"));
   String[] keys={"_warm_arcs","_warm_dots","_warm_blob","_coral","_sage","_ocean","_lavender","_charcoal"};
   for(String k:keys){
    String i=read("src/main/res/xml/widget_nexremote"+k+"_info.xml");
