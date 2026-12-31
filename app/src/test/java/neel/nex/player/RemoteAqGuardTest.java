@@ -9,7 +9,7 @@ public class RemoteAqGuardTest{
   "sage","ocean","lavender","charcoal"};
  @Test public void exactShowcaseAssetsAndVersion()throws Exception{
   String g=read("build.gradle");
-  assertTrue(g.contains("versionCode 177"));assertTrue(g.contains("'7.9.5'"));
+  assertTrue(g.contains("versionCode 183"));assertTrue(g.contains("'8.0.4'"));
   for(String k:KEYS){
    File bg=new File("app/src/main/res/drawable-nodpi/widget_bg_"+k+".png");
    if(!bg.isFile())bg=new File("src/main/res/drawable-nodpi/widget_bg_"+k+".png");

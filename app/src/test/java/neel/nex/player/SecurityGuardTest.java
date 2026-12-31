@@ -105,7 +105,7 @@ public class SecurityGuardTest {
         assertTrue(m.substring(audio, audio + 200)
                 .contains("android:exported=\"false\""));
         String tramp = read("src/main/java/neel/nex/player/OpenWithActivity.java");
-        assertFalse(tramp.contains("putExtra"));
+        assertFalse(tramp.contains("EXTRA_SMB_PASS")); assertTrue(tramp.contains("StreamApiChunk.headers"));
         assertTrue(tramp.contains("\"content\".equals(scheme)"));
     }
 

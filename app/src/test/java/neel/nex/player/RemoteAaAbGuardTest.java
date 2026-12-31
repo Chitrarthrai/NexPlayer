@@ -53,8 +53,7 @@ public class RemoteAaAbGuardTest {
         assertFalse(h.contains("View.GONE"));
         for (String layout : new String[]{
                 "activity_home", "activity_browser",
-                "activity_modules", "activity_settings",
-                "activity_player"}) {
+                "activity_modules", "activity_settings"}) {
             String x = read("src/main/res/layout/"
                     + layout + ".xml");
             int r = x.indexOf("@+id/btnRemote");
@@ -76,13 +75,14 @@ public class RemoteAaAbGuardTest {
                 + "activity_home.xml");
         assertTrue(home.indexOf("@+id/btnRemote")
                 > home.indexOf("@+id/btnHomeSearch"));
+        // AY: no Remote icon on player; top icons 24dp glyph.
         String pl = read("src/main/res/layout/"
                 + "activity_player.xml");
-        assertTrue(pl.indexOf("@+id/btnRemote")
-                > pl.indexOf("@+id/btnMore"));
+        assertFalse(pl.contains("@+id/btnRemote"));
+        assertTrue(pl.contains("android:layout_width=\"42dp\""));
         for (String act : new String[]{"HomeActivity",
                 "BrowserActivity", "ModulesActivity",
-                "SettingsActivity", "PlayerActivity"}) {
+                "SettingsActivity"}) {
             String j = read("src/main/java/neel/nex/player/"
                     + act + ".java");
             assertTrue(act, j.contains("RemoteHeaderChunk."));
