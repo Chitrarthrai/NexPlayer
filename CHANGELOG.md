@@ -1,5 +1,28 @@
 # NexPlayer changelog (phone)
 
+## 8.0.5 — 31 Dec 2026 (versionCode 184)
+
+### Added
+- Full Russian language, with a language switcher in
+  Settings (System default / English / Русский /
+  Bahasa Indonesia / বাংলা / हिन्दी / Español /
+  Português (Brasil) / Türkçe / العربية). New 8.0.4
+  features (Network Stream,
+  USB OTG live card, Keep Screen Lit) are translated too.
+- Full Indonesian language (Bahasa Indonesia), natural
+  and comfortable phrasing across the whole interface.
+- Full Bangla (বাংলা), Hindi (हिन्दी), Spanish (Español),
+  Portuguese (Brasil), Turkish (Türkçe) and Arabic
+  (العربية, right-to-left) languages, natural and
+  comfortable phrasing across the whole interface.
+
+### Credits
+- Russian localization and language switcher by
+  [NotDev (EikeiDev)](https://github.com/EikeiDev) — full
+  credit for the translation and its natural-phrasing polish.
+- Indonesian, Bangla, Hindi, Spanish, Portuguese
+  (Brazil), Turkish and Arabic localizations by Ricca.
+
 ## 8.0.4 — 31 Dec 2026 (versionCode 183)
 
 One update with everything new since 7.9.5. Install it over

@@ -15,8 +15,8 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **8.0.4** (Dec 2026,
-versionCode 183) · Latest release: [v7.9.5](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v7.9.5).
+Package: `neel.nex.player` · Current version: **8.0.5** (Dec 2026,
+versionCode 184) · Latest release: [v8.0.4](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.0.4).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
@@ -25,6 +25,21 @@ The Google TV version lives in the separate [NexPlayerTV](https://github.com/Ove
 ## Introducing NexRemote and Widgets
 
 ![NexRemote widgets](docs/assets/nexremote-widget-banner-horizontal.png)
+
+## What's new in 8.0.5
+
+- **Nine languages**: English, Русский, Bahasa Indonesia,
+  বাংলা, हिन्दी, Español, Português (Brasil), Türkçe and
+  العربية, with a language switcher in Settings (System
+  default follows your phone). New 8.0.4 features are
+  translated too.
+- Full Russian localization and the language switcher by
+  **[NotDev (EikeiDev)](https://github.com/EikeiDev)** —
+  full credit, including the natural-phrasing polish.
+- Indonesian, Bangla, Hindi, Spanish, Portuguese (Brasil),
+  Turkish and Arabic localizations by Ricca.
+- Existing modules keep working; no module update needed.
+  See `CHANGELOG.md`.
 
 ## What's new in 8.0.4
 
@@ -277,6 +292,15 @@ NexPlayer stands on other people's open-source work. Thank you:
   Profiles with the Privacy module, the Backup and Watch Stats
   modules, and more VAPT hardening. Later fixes and polish build
   on that base.
+- **[NotDev (EikeiDev)](https://github.com/EikeiDev)** — full
+  Russian localization and the in-app language switcher
+  (Settings › Language: System default / English / Русский / Bahasa Indonesia / বাংলা / हिन्दी / Español / Português (Brasil) / Türkçe / العربية),
+  including natural-phrasing polish across the whole interface.
+- **Ricca** — Indonesian (Bahasa Indonesia), Bangla
+  (বাংলা), Hindi (हिन्दी), Spanish (Español), Portuguese
+  (Brasil), Turkish (Türkçe) and Arabic (العربية)
+  localizations, natural UI phrasing across the whole
+  interface.
 - **[VideoLAN](https://github.com/videolan)** — libVLC 3.7.8 and the
   [VLC for Android](https://github.com/videolan/vlc-android)
   open-source project are the playback engine, LGPL 2.1 or later.
