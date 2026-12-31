@@ -158,6 +158,8 @@
             android:text="@string/settings_group_network"/>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:background="@drawable/row_bg" android:clipToOutline="true">
+            <include android:id="@+id/rowRememberStreamLink" layout="@layout/item_setting_row"/>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
             <include android:id="@+id/rowSmb1" layout="@layout/item_setting_row"/>
             <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
             <include android:id="@+id/rowSetup" layout="@layout/item_setting_row"/>

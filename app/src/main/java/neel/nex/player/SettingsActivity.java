@@ -262,6 +262,16 @@ public class SettingsActivity extends SettingsRemoteChunk {
         });
 
         // Network & more.
+        // BA: remember last Network Stream link, default off;
+        // off clears the stored link (Prefs).
+        switchRow(R.id.rowRememberStreamLink,
+                R.string.settings_remember_stream_link,
+                R.string.settings_remember_stream_link_note,
+                prefs.rememberStreamLink(), new Toggle() {
+            @Override public void set(boolean on) {
+                prefs.setRememberStreamLink(on);
+            }
+        });
         switchRow(R.id.rowSmb1, R.string.settings_smb1, R.string.settings_smb1_short_note,
                 prefs.preferSmb1(), new Toggle() {
             @Override public void set(boolean on) { prefs.setPreferSmb1(on); }

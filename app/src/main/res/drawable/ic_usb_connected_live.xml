@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/ic_usb_connected">
+    <target android:name="liveDot">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:duration="900"
+                    android:valueFrom="0.8" android:valueTo="1.15" android:valueType="floatType"
+                    android:repeatCount="1" android:repeatMode="reverse"/>
+                <objectAnimator android:propertyName="scaleY" android:duration="900"
+                    android:valueFrom="0.8" android:valueTo="1.15" android:valueType="floatType"
+                    android:repeatCount="1" android:repeatMode="reverse"/>
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

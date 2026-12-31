@@ -166,12 +166,83 @@
             <Space android:id="@+id/homeGapLocal" android:layout_width="12dp" android:layout_height="1dp"/>
             <include android:id="@+id/btnLocal" layout="@layout/item_home_tile"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/homeRowUsb"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
+        <!-- AY: Network Stream takes the old USB tile position,
+             same card as the others; USB OTG moves below as a
+             big long live storage card in Streams. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="12dp" android:orientation="horizontal">
-            <include android:id="@+id/btnUsb" layout="@layout/item_home_tile"/>
-            <Space android:id="@+id/usbGap" android:layout_width="12dp" android:layout_height="1dp"/>
+            <include android:id="@+id/btnNetworkStream" layout="@layout/item_home_tile"/>
+            <Space android:id="@+id/homeGapStream" android:layout_width="12dp" android:layout_height="1dp"/>
             <include android:id="@+id/btnAddServer" layout="@layout/item_home_tile"/>
+        </LinearLayout>
+
+        <TextView android:id="@+id/sectionStreams" style="@style/NexHomeHeading" android:layout_marginTop="20dp"
+            android:text="@string/section_streams"/>
+        <LinearLayout android:id="@+id/btnUsb"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:background="@drawable/card_bg" android:clipToOutline="true"
+            android:foreground="@drawable/ripple_r18" android:padding="14dp"
+            android:clickable="true" android:focusable="true">
+            <FrameLayout android:layout_width="48dp" android:layout_height="48dp"
+                android:background="@drawable/icon_bg">
+                <ImageView android:id="@+id/usbIcon"
+                    android:layout_width="30dp" android:layout_height="30dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_usb"
+                    android:importantForAccessibility="no"/>
+                <View android:id="@+id/usbLiveDot"
+                    android:layout_width="12dp" android:layout_height="12dp"
+                    android:layout_gravity="top|end"
+                    android:background="@drawable/usb_live_dot"
+                    android:visibility="gone"/>
+            </FrameLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="14dp"
+                android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/usbName"
+                        android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/home_usb_otg"
+                        android:textSize="15sp" android:textStyle="bold"
+                        android:textColor="?attr/nexText"
+                        android:maxLines="1" android:ellipsize="end"/>
+                    <TextView android:id="@+id/usbState"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/home_usb_none"
+                        android:textSize="12sp" android:textStyle="bold"
+                        android:textColor="?attr/nexText2"/>
+                </LinearLayout>
+                <TextView android:id="@+id/usbSub"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/home_usb_connect_hint"
+                    android:textSize="12sp" android:textColor="?attr/nexText2"
+                    android:maxLines="1" android:ellipsize="end"/>
+                <ProgressBar android:id="@+id/usbStorageBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent" android:layout_height="6dp"
+                    android:layout_marginTop="10dp"
+                    android:max="1000" android:progress="0"
+                    android:progressDrawable="@drawable/progress_track"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+                    <TextView android:id="@+id/usbUsed"
+                        android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textSize="12sp" android:textColor="?attr/nexText2"
+                        android:maxLines="1" android:ellipsize="end"/>
+                    <TextView android:id="@+id/usbFree"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:textSize="12sp" android:textStyle="bold"
+                        android:textColor="?attr/nexText"
+                        android:maxLines="1"/>
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Recently added -->

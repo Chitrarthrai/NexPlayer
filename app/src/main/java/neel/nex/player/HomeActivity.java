@@ -50,10 +50,10 @@ public class HomeActivity extends HomeContinueChunk {
                 getString(R.string.browse_internal_sub));
         setTile(R.id.btnLocal, R.drawable.ic_server, R.string.browse_local,
                 getString(R.string.browse_local_sub_short));
-        setTile(R.id.btnUsb, R.drawable.ic_usb, R.string.browse_usb,
-                getString(R.string.browse_usb_sub));
         setTile(R.id.btnAddServer, R.drawable.ic_add, R.string.browse_add_server,
                 getString(R.string.browse_add_server_sub));
+        setTile(R.id.btnNetworkStream, R.drawable.ic_network_stream,
+                R.string.network_stream, getString(R.string.network_stream_sub));
 
         ProfileUi.applyHome(this);
         findViewById(R.id.btnInternal).setOnClickListener(v -> openInternal());
@@ -61,6 +61,8 @@ public class HomeActivity extends HomeContinueChunk {
         findViewById(R.id.btnUsb).setOnClickListener(v -> openUsb());
         findViewById(R.id.btnAddServer).setOnClickListener(v ->
                 startActivity(new Intent(HomeActivity.this, SmbSetupActivity.class)));
+        findViewById(R.id.btnNetworkStream).setOnClickListener(
+                v -> openNetworkStreamDialog());
         findViewById(R.id.tvFavHeading).setOnClickListener(v -> openFavoriteCard());
         findViewById(R.id.favSeeAll).setOnClickListener(v -> openFavoriteCard());
         findViewById(R.id.recentAll).setOnClickListener(v -> openAllVideos());
@@ -99,6 +101,53 @@ public class HomeActivity extends HomeContinueChunk {
         scanVideos(false);
     }
 
+    /** AX: Network Stream card — paste a link, play it (Next
+     *  Player's NetworkStreamCard, adapted to NexPlayer). */
+    private void openNetworkStreamDialog() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint(R.string.network_stream_hint);
+        input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        // BA: manual paste only — never read/auto-paste clipboard.
+        // Prefill only the remembered link, and only when the
+        // Settings toggle is on (default off = empty, cleared).
+        if (prefs != null && prefs.rememberStreamLink()) {
+            String last = prefs.lastStreamLink();
+            if (last != null && !last.isEmpty()) {
+                input.setText(last);
+                input.setSelection(last.length());
+            }
+        } else if (prefs != null) {
+            prefs.clearLastStreamLink();
+        }
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        android.widget.FrameLayout wrap = new android.widget.FrameLayout(this);
+        wrap.setPadding(pad, pad / 2, pad, 0);
+        wrap.addView(input);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.network_stream)
+                .setView(wrap)
+                .setPositiveButton(R.string.network_stream_open, (d, w) -> {
+                    String url = input.getText().toString().trim();
+                    android.net.Uri uri = android.net.Uri.parse(url);
+                    if (!StreamApiChunk.isStreamScheme(uri.getScheme())
+                            || uri.getHost() == null) {
+                        android.widget.Toast.makeText(this,
+                                R.string.network_stream_invalid,
+                                android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (prefs != null) prefs.setLastStreamLink(url);
+                    Intent out = new Intent(this, PlayerActivity.class);
+                    out.setAction(Intent.ACTION_VIEW);
+                    out.setDataAndType(uri, "video/*");
+                    startActivity(out);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         // 4.1.1: re-attach so returning here jelly-slides too
@@ -123,7 +172,8 @@ public class HomeActivity extends HomeContinueChunk {
         if (countedWithPrivacy != null && countedWithPrivacy != prefs.hiddenFoldersPrivate()) {
             scanVideos(false);
         }
-        refreshUsbCard(UsbStorageMonitor.listVolumes(this));
+        refreshLiveCards();
+        startLiveCards();
         usbReceiver = UsbStorageMonitor.register(this, new UsbStorageMonitor.Listener() {
             @Override public void onVolumesChanged(List<UsbStorageMonitor.UsbVolume> volumes) {
                 refreshUsbCard(volumes);
@@ -133,6 +183,7 @@ public class HomeActivity extends HomeContinueChunk {
 
     @Override protected void onPause() {
         super.onPause();
+        stopLiveCards();
         UsbStorageMonitor.unregister(this, usbReceiver);
         usbReceiver = null;
     }

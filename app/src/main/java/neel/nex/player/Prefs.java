@@ -72,6 +72,38 @@ public class Prefs  extends PrefsMigrationChunk {
      *  and Remote Mode. Default true (existing behaviour). */
     public boolean remoteNotifEnabled() { return safeBoolean(sp, KEY_REMOTE_NOTIF, true); }
     public void setRemoteNotifEnabled(boolean v) { sp.edit().putBoolean(KEY_REMOTE_NOTIF, v).apply(); }
+    /** BA: remember last Network Stream link. Default OFF;
+     *  turning off clears the stored link immediately. Link
+     *  lives in the backup-excluded secure file (may carry
+     *  a token), never in plain settings/backup. */
+    public boolean rememberStreamLink() {
+        return safeBoolean(sp, KEY_REMEMBER_STREAM_LINK, false);
+    }
+    public void setRememberStreamLink(boolean v) {
+        sp.edit().putBoolean(KEY_REMEMBER_STREAM_LINK, v).apply();
+        if (!v) clearLastStreamLink();
+    }
+    public String lastStreamLink() {
+        if (!rememberStreamLink()) return "";
+        return safeString(secure, KEY_LAST_STREAM_LINK, "");
+    }
+    public void setLastStreamLink(String v) {
+        if (!rememberStreamLink() || v == null || v.isEmpty()) {
+            clearLastStreamLink(); return;
+        }
+        secure.edit().putString(KEY_LAST_STREAM_LINK, v).apply();
+    }
+    public void clearLastStreamLink() {
+        secure.edit().remove(KEY_LAST_STREAM_LINK).apply();
+    }
+    /** BB: Cast control "Keep Screen Lit". Default OFF =
+     *  current idle-black behaviour; ON never dims. */
+    public boolean castKeepScreenLit() {
+        return safeBoolean(sp, KEY_CAST_KEEP_LIT, false);
+    }
+    public void setCastKeepScreenLit(boolean v) {
+        sp.edit().putBoolean(KEY_CAST_KEEP_LIT, v).apply();
+    }
 
     /** v3.4: All Videos also lists videos inside folders that hold a
      *  .nomedia file (Android's media catalogue skips them). Default

@@ -58,14 +58,18 @@ public class OpenWithActivity extends Activity {
             }
             Uri data = in.getData();
             String scheme = data.getScheme();
-            if (!"content".equals(scheme) && !"file".equals(scheme)) {
+            boolean stream = StreamApiChunk.isStreamScheme(scheme);
+            if (!stream && !"content".equals(scheme)
+                    && !"file".equals(scheme)) {
                 refuse();
                 return;
             }
             Boolean audio = isAudio(in, data);
             if (audio == null) {
-                refuse();
-                return;
+                // AX: a stream link with no usable type/extension
+                // (Lampa/TorrServer) is video, as in Next Player.
+                if (stream) audio = Boolean.FALSE;
+                else { refuse(); return; }
             }
             Intent out = new Intent(this, audio
                     ? AudioPlayerActivity.class : PlayerActivity.class);
@@ -76,7 +80,31 @@ public class OpenWithActivity extends Activity {
                     & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
                 out.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             }
-            // Deliberately NO extras, NO ClipData copied from `in`.
+            // AX: only the sanitised Next Player/MX stream API
+            // extras cross (title/position/headers/playlist/subs);
+            // every internal extra is still stripped.
+            String apiTitle = StreamApiChunk.title(in);
+            if (apiTitle != null) out.putExtra(PlayerActivity.EXTRA_TITLE, apiTitle);
+            long pos = StreamApiChunk.positionMs(
+                    in.getExtras() == null ? null : in.getExtras().get("position"));
+            if (pos >= 0) out.putExtra(StreamApiChunk.EXTRA_POSITION, pos);
+            java.util.Map<String, String> hdrs = StreamApiChunk.headers(
+                    in.getExtras() == null ? null : in.getExtras().get("headers"));
+            if (!hdrs.isEmpty()) {
+                out.putExtra(StreamApiChunk.EXTRA_HEADERS,
+                        StreamApiChunk.flatten(hdrs));
+            }
+            java.util.ArrayList<String> playlist =
+                    StreamApiChunk.playlist(in, data.toString());
+            if (playlist.size() > 1) {
+                out.putStringArrayListExtra(StreamApiChunk.EXTRA_PLAYLIST, playlist);
+                out.putStringArrayListExtra(StreamApiChunk.EXTRA_PLAYLIST_NAMES,
+                        StreamApiChunk.playlistNames(in, playlist.size()));
+            }
+            java.util.ArrayList<String> subs = StreamApiChunk.subs(in);
+            if (!subs.isEmpty()) {
+                out.putStringArrayListExtra(PlayerActivity.EXTRA_SUBTITLES, subs);
+            }
             startActivity(out);
             // Video only: jump-cut, no trampoline exit
             // animation over the rotating player window.
@@ -99,7 +127,8 @@ public class OpenWithActivity extends Activity {
             if (t.startsWith("audio/")) return Boolean.TRUE;
             if (t.startsWith("video/")
                     || "application/x-matroska".equals(t)
-                    || "application/ogg".equals(t)) return Boolean.FALSE;
+                    || "application/ogg".equals(t)
+                    || t.contains("mpegurl")) return Boolean.FALSE;
         }
         String path = data.getPath();
         String name = path == null ? "" : path.toLowerCase(Locale.US);

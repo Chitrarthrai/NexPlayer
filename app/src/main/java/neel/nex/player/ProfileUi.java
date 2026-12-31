@@ -36,9 +36,10 @@ final class ProfileUi {
         show(a, R.id.btnLocal, r.network);
         show(a, R.id.homeGapLocal, r.network);
         show(a, R.id.btnAddServer, false);
-        show(a, R.id.usbGap, false);
+        show(a, R.id.btnNetworkStream, r.network);
+        show(a, R.id.homeGapStream, false);
         show(a, R.id.btnUsb, usb);
-        show(a, R.id.homeRowUsb, usb);
+        show(a, R.id.sectionStreams, usb);
     }
 
     private static void show(Activity a, int id, boolean on) {

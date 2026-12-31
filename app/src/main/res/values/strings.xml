@@ -296,7 +296,7 @@
     <string name="about_updates">Check for updates</string>
     <string name="about_licenses">Open-source licenses</string>
     <string name="about_log">Share debug log</string>
-    <string name="about_licenses_text">libVLC 3.7.8 — VideoLAN, LGPL 2.1 or later\njcifs-ng 2.1.10 — LGPL 2.1\nSMBJ 0.14.0 — Apache License 2.0\nAndroidX (AppCompat, RecyclerView, Core, Media, Security) — Apache License 2.0\nRoboto — Apache License 2.0\nPocket Remote (Ad-free-TV-remote) by Shivu — TV Remote protocol adapted from https://github.com/xway98/Ad-free-TV-remote (commit 64c004e), MIT License</string>
+    <string name="about_licenses_text">libVLC 3.7.8 — VideoLAN, LGPL 2.1 or later\njcifs-ng 2.1.10 — LGPL 2.1\nSMBJ 0.14.0 — Apache License 2.0\nAndroidX (AppCompat, RecyclerView, Core, Media, Security) — Apache License 2.0\nRoboto — Apache License 2.0\nExternal stream handling adapted from Next Player by Anil Beesetti (https://github.com/anilbeesetti/nextplayer), GPL-3.0\nPocket Remote (Ad-free-TV-remote) by Shivu — TV Remote protocol adapted from https://github.com/xway98/Ad-free-TV-remote (commit 64c004e), MIT License</string>
     <string name="about_log_none">No debug log yet. Turn on Settings › Advanced › Verbose / debug logs, play a video, then share it from here.</string>
     <string name="about_log_warn">The debug log can contain server addresses and network logins. Only share it with someone you trust.</string>
     <string name="about_log_share">Share</string>
@@ -493,6 +493,23 @@
         <item quantity="one">%d server found — tap one to see its shares.</item>
         <item quantity="other">%d servers found — tap one to see its shares.</item>
     </plurals>
+    <string name="network_stream">Network Stream</string>
+    <string name="network_stream_sub">Paste a stream link</string>
+    <string name="network_stream_hint">https://example.com/video.m3u8</string>
+    <string name="network_stream_open">Open stream</string>
+    <string name="network_stream_invalid">That link can’t be opened here.</string>
+    <string name="settings_remember_stream_link">Remember last stream link</string>
+    <string name="settings_remember_stream_link_note">Keep the last Network Stream link filled in</string>
+    <string name="section_streams">Streams</string>
+    <string name="home_usb_otg">USB OTG</string>
+    <string name="home_usb_connected">Connected</string>
+    <string name="home_usb_connect_hint">Connect a USB drive</string>
+    <string name="home_usb_used">%1$s used of %2$s</string>
+    <string name="home_usb_free">%1$s free</string>
+    <string name="home_usb_size_unknown">Size unavailable</string>
+    <string name="home_internal_free">%1$s free of %2$s</string>
+    <string name="home_servers_saved">%1$d saved server(s)</string>
+    <string name="home_no_servers_saved">No saved servers yet</string>
     <string name="open_with_unsupported">That file type can’t be opened here.</string>
     <string name="smb_pass_saved_hint">Saved password — leave blank to keep it</string>
     <string name="widget_nexremote_desc">Saved TV</string>

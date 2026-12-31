@@ -33,7 +33,7 @@ import java.util.List;
  */
 /** Chunk of HomeActivity — split for size only; behavior identical to the
  *  original single file. See HomeActivity for the assembled class. */
-abstract class HomeScanChunk extends HomeStateChunk {
+abstract class HomeScanChunk extends HomeLiveChunk {
     // Cross-chunk declarations (implemented in a later chunk).
     protected abstract void finishRefreshFeedback(int count);
     protected abstract void showRecent(List<MediaItem> recent);
@@ -70,22 +70,6 @@ abstract class HomeScanChunk extends HomeStateChunk {
         ((TextView) t.findViewById(R.id.tileName)).setText(name);
         ((TextView) t.findViewById(R.id.tileSub)).setText(sub);
         t.setContentDescription(getString(name) + ", " + sub);
-    }
-
-    /** The USB tile keeps its place; with no drive it is dimmed and
-     *  reads "Not connected". One drive: its label. Several: a count. */
-    protected void refreshUsbCard(List<UsbStorageMonitor.UsbVolume> volumes) {
-        usbVolumes = volumes == null ? new ArrayList<UsbStorageMonitor.UsbVolume>() : volumes;
-        View card = findViewById(R.id.btnUsb);
-        if (card == null) return;
-        boolean any = !usbVolumes.isEmpty();
-        card.setAlpha(any ? 1f : 0.5f);
-        card.setEnabled(any);
-        TextView sub = card.findViewById(R.id.tileSub);
-        if (!any) sub.setText(R.string.home_usb_none);
-        else if (usbVolumes.size() == 1) sub.setText(usbVolumes.get(0).label);
-        else sub.setText(getString(R.string.home_drives_connected, usbVolumes.size()));
-        card.setContentDescription(getString(R.string.browse_usb) + ", " + sub.getText());
     }
 
     protected void openUsb() {
