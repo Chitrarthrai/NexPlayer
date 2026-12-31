@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_running">Perfil %1$s</string>
+    <string name="profile_end_desc">Encerrar este perfil</string>
+    <string name="profile_end_title">Encerrar este perfil?</string>
+    <string name="profile_end_button">Encerrar</string>
+    <string name="profile_use_pin">Usar PIN</string>
+    <string name="profile_pin_new">Escolha um PIN</string>
+    <string name="profile_pin_repeat">Digite o PIN novamente</string>
+    <string name="profile_pin_current">PIN atual</string>
+    <string name="profile_pin_hint">%1$d a %2$d dígitos</string>
+    <string name="profile_pin_warning">Não se esqueça dele. Se um perfil estiver ativo e o PIN for perdido, a única saída é limpar os dados do NexPlayer. Isso também exclui os arquivos no Vault.</string>
+    <string name="profile_pin_wrong">Esse PIN não está correto</string>
+    <string name="profile_pin_failed">Não foi possível salvar o PIN</string>
+    <string name="profile_next">Avançar</string>
+    <string name="profile_save">Salvar</string>
+    <string name="profile_blocked">Não disponível neste perfil</string>
+    <plurals name="profile_wait_s">
+        <item quantity="one">Tentativas erradas demais. Tente novamente em %1$d segundo.</item>
+        <item quantity="other">Tentativas erradas demais. Tente novamente em %1$d segundos.</item>
+    </plurals>
+    <plurals name="profile_wait_m">
+        <item quantity="one">Tentativas erradas demais. Tente novamente em %1$d minuto.</item>
+        <item quantity="other">Tentativas erradas demais. Tente novamente em %1$d minutos.</item>
+    </plurals>
+</resources>

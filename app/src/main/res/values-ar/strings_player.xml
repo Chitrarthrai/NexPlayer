@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_back">رجوع</string>
+    <string name="player_audio_subtitles">الصوت والترجمة</string>
+    <string name="player_more_options">المزيد من الخيارات</string>
+    <string name="player_back_seconds">الرجوع %1$d ثانية</string>
+    <string name="player_forward_seconds">التقديم %1$d ثانية</string>
+    <string name="player_play_pause">تشغيل أو إيقاف مؤقت</string>
+    <string name="player_unlock_controls">فتح قفل عناصر التحكم</string>
+    <string name="player_lock_controls">قفل عناصر التحكم</string>
+    <string name="player_aspect_ratio">نسبة العرض إلى الارتفاع</string>
+    <string name="player_aspect_fit">ملاءمة</string>
+    <string name="player_aspect_fill">ملء</string>
+    <string name="player_aspect_chip">النسبة: %1$s</string>
+    <string name="player_playback_speed">سرعة التشغيل</string>
+    <string name="player_sleep_timer">مؤقت النوم</string>
+    <string name="player_rotate_screen">تدوير الشاشة</string>
+    <string name="player_next_episode">الحلقة التالية</string>
+    <string name="player_next_episode_desc">الحلقة التالية: %1$s</string>
+    <string name="player_seek_keys_hint">التقديم: يسار / يمين = ±3 دقائق</string>
+    <string name="player_portrait">عمودي</string>
+    <string name="player_landscape">أفقي</string>
+    <string name="player_jump_to_time">الانتقال إلى وقت</string>
+    <string name="player_jump_to_time_title">الانتقال إلى وقت</string>
+    <string name="player_jump_to_time_message">أدخل وقتًا (mm:ss)</string>
+    <string name="player_go">انتقال</string>
+    <string name="player_cancel">إلغاء</string>
+    <string name="player_ok">موافق</string>
+    <string name="player_video_information">معلومات الفيديو</string>
+    <string name="player_repeat_mode">وضع التكرار: %1$s</string>
+    <string name="player_repeat_one">تكرار واحد</string>
+    <string name="player_repeat_off">التكرار متوقف</string>
+    <string name="player_off">إيقاف</string>
+    <string name="player_close">إغلاق المشغّل</string>
+    <string name="player_minutes">%1$d دقيقة</string>
+    <string name="player_minutes_short">%1$d دقيقة</string>
+    <string name="player_sleep_timer_chip">مؤقت النوم: %1$d دقيقة</string>
+    <string name="player_info_file">الملف: %1$s</string>
+    <string name="player_info_duration">المدة: %1$s</string>
+    <string name="player_info_current_time">الوقت الحالي: %1$s</string>
+    <string name="player_info_audio_track">مسار الصوت: %1$s</string>
+    <string name="player_info_subtitle_track">مسار الترجمة: %1$s</string>
+    <string name="player_track_disabled">معطّل</string>
+    <string name="player_no_audio_tracks">لا توجد مسارات صوت</string>
+    <string name="player_no_subtitles">لا توجد ترجمة في هذا الفيديو</string>
+    <string name="player_disable_track">تعطيل المسار</string>
+    <string name="player_track_selected_desc">%1$s، محدد</string>
+    <string name="player_error_engine">تعذر بدء محرك VLC: %1$s</string>
+    <string name="player_error_unknown">خطأ غير معروف</string>
+    <string name="player_error_playback">خطأ في التشغيل — قد يحتاج هذا الملف إلى مفكك ترميز مختلف</string>
+    <string name="player_error_no_video">لا يوجد فيديو لتشغيله</string>
+    <string name="player_error_list_tracks">تعذر عرض المسارات</string>
+    <string name="player_tracks_audio">الصوت</string>
+    <string name="player_tracks_subtitles">الترجمة</string>
+    <string name="player_tracks_audio_note">ينتقل اختيارك إلى الحلقات التالية في هذا المجلد.</string>
+    <string name="player_tracks_subtitles_note">يُحفظ لكل ملف ولكل مجلد.</string>
+</resources>

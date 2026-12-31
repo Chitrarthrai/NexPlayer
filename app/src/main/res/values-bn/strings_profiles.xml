@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_running">%1$s প্রোফাইল</string>
+    <string name="profile_end_desc">এই প্রোফাইল শেষ করুন</string>
+    <string name="profile_end_title">এই প্রোফাইল শেষ করবেন?</string>
+    <string name="profile_end_button">শেষ করুন</string>
+    <string name="profile_use_pin">PIN ব্যবহার করুন</string>
+    <string name="profile_pin_new">একটি PIN বেছে নিন</string>
+    <string name="profile_pin_repeat">PINটি আবার লিখুন</string>
+    <string name="profile_pin_current">বর্তমান PIN</string>
+    <string name="profile_pin_hint">%1$d থেকে %2$d অঙ্ক</string>
+    <string name="profile_pin_warning">ভুলে যাবেন না। প্রোফাইল চলার সময় PIN হারিয়ে গেলে বের হওয়ার একমাত্র উপায় NexPlayer-এর ডেটা মুছে ফেলা। তাতে Vault-এর ফাইলও মুছে যাবে।</string>
+    <string name="profile_pin_wrong">এই PINটি ঠিক নয়</string>
+    <string name="profile_pin_failed">PIN সংরক্ষণ করা যায়নি</string>
+    <string name="profile_next">পরবর্তী</string>
+    <string name="profile_save">সংরক্ষণ করুন</string>
+    <string name="profile_blocked">এই প্রোফাইলে পাওয়া যাবে না</string>
+    <plurals name="profile_wait_s">
+        <item quantity="one">অনেকবার ভুল চেষ্টা হয়েছে। %1$d সেকেন্ড পরে আবার চেষ্টা করুন।</item>
+        <item quantity="other">অনেকবার ভুল চেষ্টা হয়েছে। %1$d সেকেন্ড পরে আবার চেষ্টা করুন।</item>
+    </plurals>
+    <plurals name="profile_wait_m">
+        <item quantity="one">অনেকবার ভুল চেষ্টা হয়েছে। %1$d মিনিট পরে আবার চেষ্টা করুন।</item>
+        <item quantity="other">অনেকবার ভুল চেষ্টা হয়েছে। %1$d মিনিট পরে আবার চেষ্টা করুন।</item>
+    </plurals>
+</resources>

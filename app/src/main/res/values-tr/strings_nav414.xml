@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_videos_tab">Videolar sekmesi</string>
+    <string name="settings_videos_tab_note">Alt çubukta Tüm videolar\'ı ve Ana Sayfa arama düğmesini göster</string>
+</resources>

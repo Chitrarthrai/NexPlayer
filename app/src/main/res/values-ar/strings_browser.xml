@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Header / toolbar penjelajah -->
+    <string name="browser_back">رجوع</string>
+    <string name="browser_search_videos">البحث عن الفيديوهات</string>
+    <string name="browser_grid_view">عرض شبكي</string>
+    <string name="browser_list_view">عرض قائمة</string>
+    <string name="browser_pin_home">التثبيت في الرئيسية</string>
+    <string name="browser_unpin_home">إزالة من المفضلة</string>
+    <string name="browser_added_favorite">أُضيف إلى المفضلة</string>
+    <string name="browser_removed_favorite">أُزيل من المفضلة</string>
+    <string name="browser_exit_selection">الخروج من التحديد</string>
+    <string name="browser_clear_search">مسح البحث</string>
+    <string name="browser_nothing_here">لا شيء هنا بعد</string>
+    <string name="browser_sign_in">تسجيل الدخول</string>
+    <string name="browser_details">التفاصيل</string>
+    <string name="browser_usb_removed">تمت إزالة تخزين USB</string>
+    <string name="browser_listing_failed">حدث خطأ ما — حاول مجددًا.</string>
+    <string name="browser_guest_empty">سجّل الدخول لرؤية هذا المجلد — يمكن للضيوف عرض الخادم لكن لا فتح مشاركاته.</string>
+    <string name="browser_sign_in_retry_hint">اضغط تسجيل الدخول لإعادة المحاولة.</string>
+    <string name="browser_shares_on">المشاركات على %1$s</string>
+    <string name="browser_phone">الهاتف</string>
+    <string name="browser_diagnostics_label">معلومات تشخيص NexPlayer</string>
+    <string name="browser_new_folder_denied">لم يسمح الخادم بذلك (لا إذن لتغيير هذا المجلد).</string>
+    <string name="browser_new_folder_readonly">لم يسمح Android بذلك. قد يكون التخزين للقراءة فقط.</string>
+
+    <!-- Label singkat tombol urutkan -->
+    <string name="sort_name_az_short">أ–ي</string>
+    <string name="sort_name_za_short">ي–أ</string>
+    <string name="sort_newest_short">الأحدث</string>
+    <string name="sort_oldest_short">الأقدم</string>
+    <string name="sort_largest_short">الأكبر</string>
+
+    <!-- Dialog login tersimpan / nama folder bersama / masuk -->
+    <string name="browser_sign_in_other">تسجيل الدخول كمستخدم مختلف</string>
+    <string name="browser_cancel">إلغاء</string>
+    <string name="browser_username">اسم المستخدم</string>
+    <string name="browser_password">كلمة المرور</string>
+    <string name="browser_guest">ضيف</string>
+
+    <!-- Akar pemilih (ItemSource) -->
+    <string name="pick_root_internal">الذاكرة الداخلية</string>
+    <string name="pick_root_local">الشبكة المحلية</string>
+    <string name="pick_root_usb">تخزين USB</string>
+
+    <!-- Subjudul baris / lencana (MediaAdapter) -->
+    <string name="row_folder">مجلد</string>
+    <string name="row_video">فيديو</string>
+    <string name="row_audio">صوت</string>
+    <string name="row_file">ملف</string>
+    <string name="row_apk">APK</string>
+    <string name="row_apk_size">APK • %1$s</string>
+    <string name="row_badge_up_next">التالي</string>
+    <string name="row_badge_resume">استئناف</string>
+    <string name="row_badge_watched">تمت مشاهدته</string>
+    <string name="row_more_options">المزيد من الخيارات لـ %1$s</string>
+    <string name="row_more">المزيد من الخيارات</string>
+    <string name="row_selected">محدد</string>
+    <string name="row_left">تبقى %1$s</string>
+    <string name="row_minutes">%1$d دقيقة</string>
+    <string name="row_hours_minutes">%1$d ساعة %2$d دقيقة</string>
+
+    <!-- Pencarian / filter (SearchFilter) -->
+    <string name="search_no_filter_match">لا توجد فيديوهات مطابقة لهذا المرشح</string>
+    <string name="search_chip_selected">%1$s، محدد</string>
+
+    <!-- Chip terakhir diputar / berikutnya (PlaybackLauncher) -->
+    <string name="chip_up_next_desc">الحلقة التالية — اضغط للتشغيل</string>
+    <string name="chip_last_played_desc">آخر حلقة شُغّلت — اضغط للاستئناف</string>
+
+    <!-- Beranda -->
+    <string name="home_refresh">تحديث</string>
+    <string name="home_updated">تم التحديث الآن • %1$d فيديو</string>
+    <string name="home_drives_connected">%1$d محرك متصل</string>
+    <string name="home_usb_title">تخزين USB</string>
+    <string name="home_internal_title">الذاكرة الداخلية</string>
+    <string name="home_local_title">الشبكة المحلية</string>
+    <string name="home_no_favourites">لا توجد مفضلة بعد — اضغط النجمة على مجلد لتثبيته</string>
+    <string name="home_continue_desc">%1$s: %2$s، %3$s</string>
+</resources>

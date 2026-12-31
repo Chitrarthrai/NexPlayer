@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_running">Profil %1$s</string>
+    <string name="profile_end_desc">Akhiri profil ini</string>
+    <string name="profile_end_title">Akhiri profil ini?</string>
+    <string name="profile_end_button">Akhiri</string>
+    <string name="profile_use_pin">Gunakan PIN</string>
+    <string name="profile_pin_new">Pilih PIN</string>
+    <string name="profile_pin_repeat">Ketik PIN lagi</string>
+    <string name="profile_pin_current">PIN saat ini</string>
+    <string name="profile_pin_hint">%1$d sampai %2$d digit</string>
+    <string name="profile_pin_warning">Jangan sampai lupa. Jika profil sedang berjalan dan PIN hilang, satu-satunya cara keluar adalah menghapus data NexPlayer. Itu juga menghapus file di Vault.</string>
+    <string name="profile_pin_wrong">PIN itu tidak benar</string>
+    <string name="profile_pin_failed">PIN tidak bisa disimpan</string>
+    <string name="profile_next">Lanjut</string>
+    <string name="profile_save">Simpan</string>
+    <string name="profile_blocked">Tidak tersedia di profil ini</string>
+    <plurals name="profile_wait_s">
+        <item quantity="other">Terlalu banyak percobaan yang salah. Coba lagi dalam %1$d detik.</item>
+    </plurals>
+    <plurals name="profile_wait_m">
+        <item quantity="other">Terlalu banyak percobaan yang salah. Coba lagi dalam %1$d menit.</item>
+    </plurals>
+</resources>

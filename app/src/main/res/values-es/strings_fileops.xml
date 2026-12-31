@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fileops_folder">Carpeta</string>
+    <string name="fileops_audio">Audio</string>
+    <string name="fileops_left">Quedan %1$s</string>
+    <string name="fileops_unavailable">%1$s, no disponible. %2$s</string>
+    <string name="fileops_fav_added">Agregado a Favoritos</string>
+    <string name="fileops_fav_removed">Quitado de Favoritos</string>
+    <string name="fileops_this_phone">este teléfono</string>
+    <string name="fileops_in_transfer">Esto se está copiando o moviendo ahora mismo. Espera a que termine e inténtalo de nuevo.</string>
+    <string name="fileops_in_transfer_note">Ocupado copiando o moviendo</string>
+    <string name="fileops_share_truncated">Compartiendo los primeros %1$d videos de esta carpeta.</string>
+
+    <string name="rename_no_permission">NexPlayer necesita acceso al almacenamiento para cambiar este nombre. Permítelo y luego toca Cambiar nombre de nuevo.</string>
+    <string name="rename_gone">Ya no está ahí: puede haberse movido o eliminado.</string>
+    <string name="rename_exists">Ya hay algo llamado “%1$s” en esta carpeta.</string>
+    <string name="rename_not_allowed_local">Android no permitió cambiar el nombre. El almacenamiento puede ser de solo lectura.</string>
+    <string name="rename_not_allowed_server">El servidor no permitió cambiar el nombre (sin permiso para cambiar esta carpeta).</string>
+    <string name="rename_in_use">El archivo está en uso en el servidor. Ciérralo ahí e inténtalo de nuevo.</string>
+    <string name="rename_signin_rejected">Inicio de sesión rechazado: NexPlayer no pudo cambiar este nombre.</string>
+    <string name="rename_failed">El cambio de nombre no funcionó: %1$s</string>
+    <string name="rename_signin_cancelled">Inicio de sesión cancelado: el nombre no se cambió.</string>
+
+    <string name="signin_title">Iniciar sesión en %1$s</string>
+    <string name="signin_message">Este servidor necesita un nombre de usuario y una contraseña.</string>
+    <string name="signin_username">Nombre de usuario</string>
+    <string name="signin_password">Contraseña</string>
+    <string name="signin_connect">Conectar</string>
+    <string name="signin_guest">Invitado</string>
+
+    <string name="sel_deleted_one">%1$s eliminado</string>
+    <string name="sel_skipped_list">Omitidos: %1$s</string>
+    <string name="sel_skipped_one">Omitido: %1$s</string>
+    <string name="sel_signin_needed_source">Se necesita iniciar sesión en el servidor de origen.</string>
+    <string name="move_original_changed">“%1$s” cambió mientras se movía, así que se conservó el original.</string>
+    <string name="move_original_kept_state">Se copió a %1$s, pero algunos originales no se pudieron quitar, así que conservaron sus posiciones de continuación y pistas elegidas:</string>
+
+    <string name="details_open_folder">Abrir carpeta</string>
+    <string name="details_play_named">Reproducir %1$s</string>
+    <string name="details_watched">Visto</string>
+    <string name="details_stopped_of">Detenido en %1$s de %2$s · quedan %3$s</string>
+    <string name="details_stopped">Detenido en %1$s</string>
+    <string name="details_not_played">Aún no reproducido</string>
+    <string name="details_unknown_value">Desconocido</string>
+    <string name="details_video_count">%1$d video</string>
+    <string name="details_videos_count">%1$d videos</string>
+    <string name="details_other_files">, %1$d archivos más</string>
+    <string name="details_in_folders"> en %1$d carpetas</string>
+    <string name="details_contents_partial"> (el conteo se detuvo antes: hay más)</string>
+    <string name="details_type_file">Archivo %1$s</string>
+    <string name="details_type_plain">Archivo</string>
+    <string name="details_duration_hm">%1$d h %2$d min</string>
+    <string name="details_duration_ms">%1$d min %2$s s</string>
+    <string name="details_remembered_audio">Audio: %1$s</string>
+    <string name="details_remembered_subs">Subtítulos: %1$s</string>
+    <string name="details_remembered_off">Desactivado</string>
+    <string name="details_remembered_folder">%1$s (carpeta)</string>
+</resources>

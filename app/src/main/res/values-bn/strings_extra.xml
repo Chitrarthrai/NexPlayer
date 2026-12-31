@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Extracted UI strings for Modules, Cast, APK Installer, Layouts and App Language. -->
+<resources>
+    <!-- App language switcher (Settings) -->
+    <string name="settings_app_lang">ভাষা</string>
+    <string name="settings_app_lang_note">অ্যাপের ইন্টারফেসের ভাষা</string>
+    <string name="settings_app_lang_system">সিস্টেম ডিফল্ট</string>
+    <string name="settings_lang_ru">রুশ</string>
+
+    <!-- Manifest / Layouts / Common -->
+    <string name="nx_install_label">NexPlayer মডিউল ইনস্টল করুন</string>
+    <string name="cast_to_tv">TV-তে Cast করুন</string>
+    <string name="cast_casting_to_tap">%1$s-এ Cast হচ্ছে — ডিসপ্লের জন্য ট্যাপ করুন</string>
+    <string name="cast_name">Cast</string>
+    <string name="cast_subtitle">Chromecast / TV-র বিল্ট-ইন Cast</string>
+    <string name="menu_send_to_tv">TV-তে পাঠান</string>
+    <string name="menu_send_to_tv_named">TV-তে পাঠান · %1$s</string>
+    <string name="about_downloads">ডাউনলোড</string>
+
+    <!-- Settings Modules dialogs &amp; legacy note -->
+    <string name="settings_modules_installed_title">মডিউল এখনো ইনস্টল করা আছে</string>
+    <plurals name="settings_modules_installed_msg">
+        <item quantity="one">%1$dটি মডিউল ইনস্টল করা আছে। আগে মডিউল বিভাগে এটি মুছুন, তারপর মডিউল ট্যাব বন্ধ করুন।</item>
+        <item quantity="other">%1$dটি মডিউল ইনস্টল করা আছে। আগে মডিউল বিভাগে সেগুলো মুছুন, তারপর মডিউল ট্যাব বন্ধ করুন।</item>
+    </plurals>
+    <string name="settings_modules_repo_title">মডিউল</string>
+    <string name="settings_modules_repo_msg">অফিসিয়াল মডিউল অফিসিয়াল NexPlayer মডিউল রেপোতে পাওয়া যাবে।\n\nমডিউল বিভাগে মডিউল ইনস্টল দিয়ে .nx মডিউল ফাইলও যোগ করা যায়, অথবা .nx ফাইল NexPlayer দিয়ে খোলা যায়।</string>
+    <string name="updates_moved_note">আপডেট পরীক্ষা এখন একটি ঐচ্ছিক মডিউল। মডিউল ট্যাব থেকে Updates ইনস্টল করুন, অথবা About-এ GitHub দেখুন।</string>
+
+    <!-- Modules screen &amp; detail -->
+    <plurals name="modules_installed_count">
+        <item quantity="one">%1$dটি ইনস্টল করা</item>
+        <item quantity="other">%1$dটি ইনস্টল করা</item>
+    </plurals>
+    <string name="modules_quarantined_row">%1$s — লোড করা গেল না\n%2$s\nঠিক করতে নতুন কপি ইনস্টল করুন, অথবা ফাইলটি মুছতে ট্যাপ করুন</string>
+    <string name="modules_delete_refused_title">প্রত্যাখ্যাত মডিউল ফাইল মুছবেন?</string>
+    <string name="modules_delete_refused_msg">%1$s\n%2$s\n\nএই মডিউলের নতুন কপি ইনস্টল করলে তা ঠিক হয়ে যাবে এবং সংরক্ষিত ডেটা থেকে যাবে। মুছলে শুধু ফাইলটিই যাবে; সংরক্ষিত ডেটা ডিভাইসে থেকে যাবে।</string>
+    <string name="modules_deleted_file">%1$s মোছা হয়েছে</string>
+    <string name="modules_delete_failed">মোছা ব্যর্থ: %1$s</string>
+    <string name="modules_refused">মডিউল প্রত্যাখ্যান করা হয়েছে: %1$s</string>
+    <string name="modules_install_running">আরেকটি মডিউল ইনস্টল ইতিমধ্যে চলছে</string>
+    <string name="modules_installed_toast">%1$s ইনস্টল হয়েছে</string>
+    <string name="modules_updated_restart">%1$s আপডেট হয়েছে — লোড করতে NexPlayer রিস্টার্ট করুন</string>
+    <string name="modules_install_failed">ইনস্টল ব্যর্থ: %1$s</string>
+    <string name="modules_delete_title">%1$s মুছবেন?</string>
+    <string name="modules_delete_default_msg">মডিউলটি NexPlayer থেকে সরিয়ে ফেলা হবে।</string>
+    <string name="modules_delete_running">আরেকটি মডিউল মোছা ইতিমধ্যে চলছে</string>
+    <string name="modules_removing">সরানো হচ্ছে…</string>
+    <string name="modules_restoring_progress">ফিরিয়ে আনা হচ্ছে… %1$d%% · %2$.0f MiB/s</string>
+    <string name="modules_delete_stopped_title">মোছা থেমে গেছে</string>
+    <string name="modules_delete_stopped_msg">%1$dটি ফাইল ফিরিয়ে আনা যায়নি, মডিউল রাখা হয়েছে। %2$s\n\nজোর করে মুছলে ফিরিয়ে না এনেই মডিউলটি মুছে যাবে। এর ডেটা ডিভাইসে যেমন আছে তেমনই থেকে যাবে।</string>
+    <string name="modules_keep_module">মডিউল রাখুন</string>
+    <string name="modules_force_delete">জোর করে মুছুন</string>
+    <string name="modules_deleted_restart">%1$s মোছা হয়েছে। এর কোড পুরোপুরি থামাতে NexPlayer রিস্টার্ট করুন।</string>
+    <string name="modules_deleted_restored_restart">%1$s মোছা হয়েছে, %2$dটি ফাইল ফিরিয়ে আনা হয়েছে। এর কোড পুরোপুরি থামাতে NexPlayer রিস্টার্ট করুন।</string>
+    <string name="modules_restored_delete_failed">মডিউলের ডেটা ফিরিয়ে আনা হয়েছে, কিন্তু ফাইল মোছা ব্যর্থ: %1$s</string>
+
+    <string name="module_detail_back">‹  মডিউল</string>
+    <string name="module_detail_back_desc">মডিউলে ফিরে যান</string>
+    <string name="module_detail_meta_official">NexPlayer · অফিসিয়াল\nসংস্করণ %1$s</string>
+    <string name="module_detail_meta_community">%1$s · কমিউনিটি\nসংস্করণ %2$s</string>
+    <string name="module_detail_community_warn">কমিউনিটি মডিউল — NexPlayer দ্বারা যাচাই করা নয়। এটি NexPlayer-এর ভেতরে কোড চালায়।</string>
+    <string name="module_detail_open">%1$s খুলুন</string>
+    <string name="module_detail_settings_head">সেটিংস</string>
+    <string name="module_detail_features_head">ফিচার</string>
+    <string name="module_detail_delete">মডিউল মুছুন</string>
+    <string name="module_detail_delete_desc">%1$s মডিউল মুছুন</string>
+    <string name="module_row_desc">%1$s মডিউল, সংস্করণ %2$s</string>
+    <string name="module_row_desc_attention">%1$s মডিউল, সংস্করণ %2$s, মনোযোগ দরকার</string>
+
+    <!-- Known official module short descriptions -->
+    <string name="module_short_abrepeat">ভিডিওর নির্দিষ্ট অংশ ঠিকঠাক লুপ করুন</string>
+    <string name="module_short_backup">সেটআপ সংরক্ষণ ও ফিরিয়ে আনুন</string>
+    <string name="module_short_cast">Chromecast / TV-র বিল্ট-ইন Cast</string>
+    <string name="module_short_dlna">Wi-Fi-তে DLNA সার্ভার</string>
+    <string name="module_short_mediainfo">বিস্তারিতে মান ও কোডেক</string>
+    <string name="module_short_playercontrols">উজ্জ্বলতা, ভলিউম ও লক</string>
+    <string name="module_short_playertheme">নিজের থিম বানান</string>
+    <string name="module_short_skipintro">ইন্ট্রো ও ক্রেডিট বাদ দিন</string>
+    <string name="module_short_smbserver">SMB দিয়ে ফোল্ডার শেয়ার করুন</string>
+    <string name="module_short_subtitles">অনলাইনে সাবটাইটেল খুঁজুন</string>
+    <string name="module_short_themes">পুরো প্লেয়ারের জন্য থিম</string>
+    <string name="module_short_updates">প্রতিদিন পরীক্ষা, এক ট্যাপে ইনস্টল</string>
+    <string name="module_short_privacy">বাচ্চা ও অতিথিদের প্রোফাইল</string>
+    <string name="module_short_watchstats">ঘণ্টা, সেরা সিরিজ ও ধারাবাহিকতা</string>
+    <string name="module_short_vault">বায়োমেট্রিক এনক্রিপ্ট করা ফাইল</string>
+
+    <!-- Module install consent &amp; permissions -->
+    <string name="module_consent_official">অফিসিয়াল মডিউল — স্বাক্ষর যাচাই হয়েছে।</string>
+    <string name="module_consent_community">কমিউনিটি মডিউল — NexPlayer দ্বারা যাচাই করা নয়।</string>
+    <string name="module_consent_version">%1$s v%2$s (কোড %3$d)</string>
+    <string name="module_consent_author">লেখক: %1$s</string>
+    <string name="module_consent_id">মডিউল আইডি: %1$s</string>
+    <string name="module_consent_corrupt">ইনস্টল করা কপিটি পড়া যাচ্ছে না (নষ্ট)। এই ফাইলটি ইনস্টল করলে তা ঠিক হয়ে যাবে; মডিউলের সংরক্ষিত ডেটা থেকে যাবে।</string>
+    <string name="module_consent_replaces">ইনস্টল করা v%1$s (কোড %2$d) বদলে → কোড %3$d হবে</string>
+    <string name="module_consent_same_ver"> — একই সংস্করণ, আবার ইনস্টল</string>
+    <string name="module_consent_downgrade">এটি ইনস্টল করা সংস্করণের চেয়ে পুরোনো — ইনস্টল প্রত্যাখ্যান করা হবে (ডাউনগ্রেড)। আগের সংস্করণে ফিরতে আগে মডিউলটি মুছুন।</string>
+    <string name="module_consent_diff_key">ইনস্টল করা সংস্করণের চেয়ে আলাদা লেখকের চাবি দিয়ে স্বাক্ষরিত — ইনস্টল প্রত্যাখ্যান করা হবে।</string>
+    <string name="module_consent_added_perms">নতুন ঘোষিত ব্যবহার: %1$s</string>
+    <string name="module_consent_removed_perms">আর ঘোষণা করা হয়নি: %1$s</string>
+    <string name="module_consent_added_features">নতুন ফিচার (বন্ধ অবস্থায় শুরু হয়, মডিউল পেজে চালু করুন): %1$s</string>
+    <string name="module_consent_no_sandbox">এটি NexPlayer-এর ভেতরে NexPlayer-এর সমান অ্যাক্সেস নিয়েই কোড চালায় (ফাইল, নেটওয়ার্ক আর সংরক্ষিত লগইন)। কোনো স্যান্ডবক্স নেই।</string>
+    <string name="module_consent_declared">ঘোষিত ব্যবহার (যা ব্যবহার করে বলে জানিয়েছে — কার্যকর করা হয় না): %1$s</string>
+    <string name="module_consent_none_declared">কিছুই ঘোষণা করা হয়নি</string>
+    <string name="module_consent_sensitive_official">সংবেদনশীল হোস্ট অ্যাক্সেস (শুধু অফিসিয়াল): %1$s</string>
+    <string name="module_consent_sensitive_community">সংবেদনশীল হোস্ট অ্যাক্সেস ঘোষণা করা হয়েছে (%1$s) — NexPlayer কমিউনিটি মডিউলকে এটি দেবে না।</string>
+    <string name="module_consent_fingerprint">লেখকের চাবির ফিঙ্গারপ্রিন্ট:\n%1$s</string>
+    <string name="module_consent_legacy_v1">পুরোনো স্বাক্ষর v1 দিয়ে স্বাক্ষরিত।</string>
+
+    <string name="module_perm_player_events">কোন ভিডিও কখন চালানো হয়, তা দেখা</string>
+    <string name="module_perm_player_controls">ভিডিও প্লেয়ার নিয়ন্ত্রণ করা</string>
+    <string name="module_perm_media_info">ভিডিও ফাইলের বিস্তারিত পড়া</string>
+    <string name="module_perm_app_update">ইনস্টলের জন্য NexPlayer আপডেট দেওয়া</string>
+    <string name="module_perm_lan_media">Wi-Fi-তে মিডিয়া সার্ভার খুঁজে ব্রাউজ করা</string>
+    <string name="module_perm_lan_server">এই ফোন থেকে Wi-Fi-তে ফাইল শেয়ার করা</string>
+    <string name="module_perm_network_state">Wi-Fi নেটওয়ার্কের বিস্তারিত দেখা</string>
+    <string name="module_perm_smb_login">সংরক্ষিত সার্ভার পাসওয়ার্ড পড়া (শুধু অফিসিয়াল মডিউল)</string>
+    <string name="module_perm_profile_lock">PIN দিয়ে NexPlayer একটি প্রোফাইলে লক করা (শুধু অফিসিয়াল মডিউল)</string>
+    <string name="module_perm_app_backup">সেটিংস, ইতিহাস আর সংরক্ষিত সার্ভার লগইন ব্যাকআপ ও ফিরিয়ে আনা (শুধু অফিসিয়াল মডিউল)</string>
+    <string name="module_perm_cast">Wi-Fi-তে TV খুঁজে সেখানে ভিডিও চালানো</string>
+    <string name="module_perm_home_actions">হোমে বোতাম যোগ করা</string>
+    <string name="module_perm_item_menu">ফাইলের মেনুতে কাজ যোগ করা</string>
+    <string name="module_perm_foreground_service">নোটিফিকেশনসহ ব্যাকগ্রাউন্ডে কাজ চালিয়ে যাওয়া</string>
+    <string name="module_perm_folder_picker">ফোল্ডার বেছে নিতে বলা</string>
+    <string name="module_perm_file_picker">ফাইল বেছে নিতে বলা</string>
+    <string name="module_perm_play_for_me">নিজের ভিডিও NexPlayer-এ চালানো</string>
+    <string name="module_perm_private_storage">নিজের ফাইল NexPlayer-এর ভেতরে রাখা</string>
+    <string name="module_perm_biometric">ফিঙ্গারপ্রিন্ট বা মুখ চাওয়া</string>
+    <string name="module_perm_listing">ফাইলের তালিকায় যা দেখায় তা বদলানো</string>
+    <string name="module_perm_theme">NexPlayer-এর চেহারা বদলানো</string>
+
+    <!-- NxInstallActivity / ModuleScreenActivity / ModuleForegroundService -->
+    <string name="nx_install_disabled">মডিউল বন্ধ আছে।\n\nআগে সেটিংস থেকে মডিউল ট্যাব চালু করুন, তারপর এই .nx ফাইলটি আবার খুলুন।</string>
+    <string name="nx_install_no_file">কোনো মডিউল ফাইল দেওয়া হয়নি।</string>
+    <string name="nx_install_checking">মডিউল পরীক্ষা হচ্ছে…</string>
+    <string name="nx_install_installing">ইনস্টল হচ্ছে…</string>
+    <string name="nx_install_running">আরেকটি মডিউল ইনস্টল ইতিমধ্যে চলছে।</string>
+    <string name="module_not_installed">মডিউল ইনস্টল করা নেই</string>
+    <string name="module_failed_open">মডিউল খোলা যায়নি</string>
+    <string name="module_svc_channel">মডিউল সার্ভিস</string>
+    <string name="module_svc_channel_desc">চলমান NexPlayer মডিউল (যেমন SMB Server)</string>
+    <string name="module_svc_running">মডিউল চলছে</string>
+    <string name="module_svc_stop">বন্ধ করুন</string>
+
+    <!-- Cast UI -->
+    <string name="cast_displays_title">ডিসপ্লে</string>
+    <string name="cast_displays_hint">একটি TV বেছে নিন, তারপর স্বাভাবিকভাবে ফাইল চালান (অথবা TV-তে পাঠান ব্যবহার করুন) — এটি ফোনের বদলে TV-তে চলবে।</string>
+    <string name="cast_open_controller">কন্ট্রোলার খুলুন</string>
+    <string name="cast_disconnect_upper">সংযোগ বিচ্ছিন্ন করুন</string>
+    <string name="cast_disconnect">সংযোগ বিচ্ছিন্ন করুন</string>
+    <string name="cast_searching_wifi">এই Wi-Fi-তে TV খোঁজা হচ্ছে…</string>
+    <string name="cast_searching">খোঁজা হচ্ছে…</string>
+    <string name="cast_searching_tvs">TV খোঁজা হচ্ছে…</string>
+    <string name="cast_search_again">আবার খুঁজুন</string>
+    <string name="cast_no_device_guide">কোনো Chromecast পাওয়া যায়নি। TV-তে বিল্ট-ইন Chromecast থাকতে হবে (অথবা Chromecast লাগানো থাকতে হবে), চালু থাকতে হবে এবং এই ফোনের একই Wi-Fi-তে থাকতে হবে। তারপর আবার খুঁজুন।</string>
+    <string name="cast_state_connecting">সংযোগ হচ্ছে…</string>
+    <string name="cast_state_buffering">বাফার হচ্ছে…</string>
+    <string name="cast_state_playing">চলছে</string>
+    <string name="cast_state_paused">বিরতিতে আছে</string>
+    <string name="cast_state_finished">শেষ হয়েছে</string>
+    <string name="cast_state_error">সমস্যা</string>
+    <string name="cast_state_disconnected">সংযোগ বিচ্ছিন্ন</string>
+    <string name="cast_state_connected">সংযুক্ত</string>
+    <string name="cast_state_connecting_to">%1$s-এ সংযোগ হচ্ছে…</string>
+    <string name="cast_state_buffering_on">%1$s-এ বাফার হচ্ছে…</string>
+    <string name="cast_state_playing_on">%1$s-এ চলছে</string>
+    <string name="cast_state_paused_on">%1$s-এ বিরতিতে আছে</string>
+    <string name="cast_state_finished_on">%1$s-এ শেষ হয়েছে</string>
+    <string name="cast_state_failed_on">%1$s-এ প্লেব্যাক ব্যর্থ হয়েছে</string>
+    <string name="cast_state_tv_disconnected">TV-র সংযোগ বিচ্ছিন্ন হয়েছে</string>
+    <string name="cast_state_connected_renderer">\'%1$s\' রেন্ডারারের সঙ্গে সংযুক্ত</string>
+    <string name="cast_state_connected_play">\'%1$s\' রেন্ডারারের সঙ্গে সংযুক্ত — স্বাভাবিকভাবে ফাইল চালান</string>
+    <string name="cast_state_connected_to">%1$s-এর সঙ্গে সংযুক্ত</string>
+    <string name="cast_state_casting_to">%1$s-এ Cast হচ্ছে</string>
+    <string name="cast_section_tv">TV</string>
+    <string name="cast_section_now_playing">এখন চলছে</string>
+    <string name="cast_section_last_error">সর্বশেষ সমস্যা</string>
+    <string name="cast_section_diagnostics">ডায়াগনস্টিক</string>
+    <string name="cast_copy_last_error">সর্বশেষ সমস্যা কপি করুন</string>
+    <string name="cast_last_error_copied">সর্বশেষ সমস্যা কপি হয়েছে</string>
+    <string name="cast_error_copied">সমস্যা কপি হয়েছে</string>
+    <string name="cast_diag_hint">কপি করতে ডায়াগনস্টিকে লং-প্রেস করুন।</string>
+    <string name="cast_diag_copied">ডায়াগনস্টিক কপি হয়েছে।</string>
+    <string name="cast_guide">যেকোনো হেডারে Cast আইকনে ট্যাপ করে ডিসপ্লেতে TV বেছে নিন, তারপর যেকোনো ফাইল স্বাভাবিকভাবে চালান (অথবা ফাইলের মেনুতে TV-তে পাঠান ব্যবহার করুন) — এটি ফোনের বদলে TV-তে চলবে, পোর্ট্রেট Cast নিয়ন্ত্রণ আর মিডিয়া নোটিফিকেশনসহ। সেখানে সংযোগ বিচ্ছিন্ন করুন (অথবা এখানে বন্ধ করুন) চাপলে লোকাল প্লেব্যাকে ফিরে যাবে।\n\nTV-তে বিল্ট-ইন Chromecast থাকতে হবে (অথবা Chromecast লাগানো থাকতে হবে) এবং এই ফোনের একই Wi-Fi-তে থাকতে হবে। TV সমর্থন করলে ফাইল যেমন আছে তেমনই চলে; না হলে ফোন পথে রূপান্তর করে, যাতে বাফার হতে পারে (বিশেষ করে 4K) এবং ব্যাটারি খরচ হয়। DRM স্ট্রিম আর Vault ফাইল Cast করা যায় না। লোকাল বা নেটওয়ার্ক ফাইলের পাশে একই নামের .vtt সাবটাইটেল থাকলে তাও পাঠানো হয়।</string>
+    <string name="cast_tv_not_found">ওই TV আর পাওয়া যাচ্ছে না। আবার খুঁজুন।</string>
+    <string name="cast_disconnected_renderer">\'%1$s\' রেন্ডারার থেকে সংযোগ বিচ্ছিন্ন হয়েছে</string>
+    <string name="cast_disconnected_local">\'%1$s\' রেন্ডারার থেকে সংযোগ বিচ্ছিন্ন হয়েছে। ফাইল আবার এই ফোনেই চলবে।</string>
+    <string name="cast_off_note">Cast বন্ধ আছে। ব্যবহার করতে এই মডিউলের ফিচারে \"হোমে Cast আইকন\" চালু করুন।</string>
+    <string name="cast_tv_default">TV</string>
+    <string name="cast_played_time">%1$s চলেছে</string>
+    <string name="cast_total_time">মোট %1$s</string>
+    <string name="cast_left_time">আর -%1$s</string>
+    <string name="cast_start_failed_retry">TV-তে শুরু করা গেল না — আবার চেষ্টায় ট্যাপ করুন</string>
+    <string name="cast_error_retry">%1$s — আবার চেষ্টায় ট্যাপ করুন</string>
+    <string name="cast_seek_unavailable">সিক এখনো পাওয়া যাচ্ছে না</string>
+    <string name="cast_reading_info">ফাইলের তথ্য পড়া হচ্ছে…</string>
+    <string name="cast_info_title">তথ্য</string>
+    <string name="cast_dim_desc">Cast হচ্ছে — নিয়ন্ত্রণ দেখতে ট্যাপ করুন</string>
+    <string name="cast_artwork_desc">আর্টওয়ার্ক</string>
+    <string name="cast_casting_desc">Cast হচ্ছে</string>
+    <string name="cast_audio_unavailable">অডিও ট্র্যাক এখনো পাওয়া যাচ্ছে না</string>
+    <string name="cast_track_n">ট্র্যাক %1$d</string>
+    <string name="cast_audio_title">অডিও</string>
+    <string name="cast_audio_switch_failed">অডিও ট্র্যাক বদলানো গেল না</string>
+    <string name="cast_subtitles_title">সাবটাইটেল</string>
+    <string name="cast_subtitles_unsupported">Cast করার সময় সাবটাইটেল এখনো সমর্থিত নয়</string>
+    <string name="cast_subtitles_unsupported_vtt">Cast করার সময় সাবটাইটেল এখনো সমর্থিত নয়। প্লেব্যাক শুরুর সময় একই নামের .vtt সাবটাইটেল পাঠানো হয়েছিল।</string>
+    <string name="cast_notif_channel">Cast প্লেব্যাক</string>
+    <string name="cast_notif_channel_desc">ফাইল TV-তে চলার সময়ের নিয়ন্ত্রণ</string>
+    <string name="cast_notif_output">আউটপুট</string>
+    <string name="cast_replay">আবার চালান</string>
+    <string name="cast_retry">আবার চেষ্টা করুন</string>
+    <string name="cast_info_format">ফরম্যাট</string>
+    <string name="cast_info_duration">দৈর্ঘ্য</string>
+    <string name="cast_info_video">ভিডিও</string>
+    <string name="cast_info_resolution">রেজোলিউশন</string>
+    <string name="cast_info_frame_rate">ফ্রেম রেট</string>
+    <string name="cast_info_video_bitrate">ভিডিও বিটরেট</string>
+    <string name="cast_info_audio">অডিও</string>
+    <string name="cast_info_audio_bitrate">অডিও বিটরেট</string>
+    <string name="cast_info_sending">পাঠানো হচ্ছে</string>
+    <string name="cast_info_ch">%1$d ch</string>
+
+    <!-- APK installer -->
+    <string name="apk_install_in_progress">একটি APK ইনস্টল ইতিমধ্যে চলছে।</string>
+    <string name="apk_install_confirm_title">%1$s ইনস্টল করবেন?</string>
+    <string name="apk_install_confirm_msg">ফাইল: %1$s\nআকার: %2$s\n\nএটি Android ইনস্টলার খোলে। NexPlayer নিজে থেকে কিছু ইনস্টল করবে না।</string>
+    <string name="apk_install_too_large">এই ফাইলটি %1$s — APK ডাউনলোডের %2$s সীমার চেয়ে বড়, তাই ডাউনলোড করা হবে না।</string>
+    <string name="apk_install_this_title">এই APK ইনস্টল করবেন?</string>
+    <string name="apk_install_this_msg">ফাইল: %1$s\n%2$s\n\nএটি Android ইনস্টলার খোলে। NexPlayer নিজে থেকে কিছু ইনস্টল করবে না।</string>
+    <string name="apk_install_open_settings_failed">এই ডিভাইসে সেটিংস খোলা গেল না।</string>
+    <string name="apk_download_cancelled">ডাউনলোড বাতিল হয়েছে।</string>
+    <string name="apk_signer_same">বিদ্যমান অ্যাপ আপডেট হবে (একই চাবি)</string>
+    <string name="apk_signer_diff">ইনস্টল করা অ্যাপের চেয়ে আলাদা স্বাক্ষর চাবি — Android প্রত্যাখ্যান করবে বা আনইনস্টল চাইবে</string>
+    <string name="apk_signer_new">নতুন অ্যাপ (এখন ইনস্টল করা নেই)</string>
+    <string name="apk_identity_package">প্যাকেজ: %1$s</string>
+    <string name="apk_identity_full">অ্যাপ: %1$s\nপ্যাকেজ: %2$s\nসংস্করণ: %3$s (%4$d)\nস্বাক্ষরকারী: %5$s</string>
+</resources>

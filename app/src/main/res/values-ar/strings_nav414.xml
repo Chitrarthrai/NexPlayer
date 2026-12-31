@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_videos_tab">تبويب الفيديوهات</string>
+    <string name="settings_videos_tab_note">إظهار كل الفيديوهات في الشريط السفلي وزر البحث في الرئيسية</string>
+</resources>

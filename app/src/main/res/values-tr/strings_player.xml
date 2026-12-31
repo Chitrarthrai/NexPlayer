@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_back">Geri</string>
+    <string name="player_audio_subtitles">Ses ve altyazılar</string>
+    <string name="player_more_options">Daha fazla seçenek</string>
+    <string name="player_back_seconds">%1$d saniye geri</string>
+    <string name="player_forward_seconds">%1$d saniye ileri</string>
+    <string name="player_play_pause">Oynat veya duraklat</string>
+    <string name="player_unlock_controls">Denetimlerin kilidini aç</string>
+    <string name="player_lock_controls">Denetimleri kilitle</string>
+    <string name="player_aspect_ratio">En boy oranı</string>
+    <string name="player_aspect_fit">Sığdır</string>
+    <string name="player_aspect_fill">Doldur</string>
+    <string name="player_aspect_chip">En boy: %1$s</string>
+    <string name="player_playback_speed">Oynatma hızı</string>
+    <string name="player_sleep_timer">Uyku zamanlayıcısı</string>
+    <string name="player_rotate_screen">Ekranı döndür</string>
+    <string name="player_next_episode">Sonraki bölüm</string>
+    <string name="player_next_episode_desc">Sonraki bölüm: %1$s</string>
+    <string name="player_seek_keys_hint">Atlama: Sol / Sağ = ±3 dk</string>
+    <string name="player_portrait">Dikey</string>
+    <string name="player_landscape">Yatay</string>
+    <string name="player_jump_to_time">Zamana git</string>
+    <string name="player_jump_to_time_title">Zamana Git</string>
+    <string name="player_jump_to_time_message">Bir zaman girin (dd:ss)</string>
+    <string name="player_go">Git</string>
+    <string name="player_cancel">İptal et</string>
+    <string name="player_ok">Tamam</string>
+    <string name="player_video_information">Video bilgisi</string>
+    <string name="player_repeat_mode">Tekrar modu: %1$s</string>
+    <string name="player_repeat_one">Birini tekrarla</string>
+    <string name="player_repeat_off">Tekrar kapalı</string>
+    <string name="player_off">Kapalı</string>
+    <string name="player_close">Oynatıcıyı kapat</string>
+    <string name="player_minutes">%1$d dakika</string>
+    <string name="player_minutes_short">%1$d dk</string>
+    <string name="player_sleep_timer_chip">Uyku zamanlayıcısı: %1$d dk</string>
+    <string name="player_info_file">Dosya: %1$s</string>
+    <string name="player_info_duration">Süre: %1$s</string>
+    <string name="player_info_current_time">Geçerli zaman: %1$s</string>
+    <string name="player_info_audio_track">Ses parçası: %1$s</string>
+    <string name="player_info_subtitle_track">Altyazı parçası: %1$s</string>
+    <string name="player_track_disabled">Devre dışı</string>
+    <string name="player_no_audio_tracks">Ses parçası yok</string>
+    <string name="player_no_subtitles">Bu videoda altyazı yok</string>
+    <string name="player_disable_track">Parçayı devre dışı bırak</string>
+    <string name="player_track_selected_desc">%1$s, seçili</string>
+    <string name="player_error_engine">VLC motoru başlatılamadı: %1$s</string>
+    <string name="player_error_unknown">bilinmeyen hata</string>
+    <string name="player_error_playback">Oynatma hatası — bu dosya farklı bir kod çözücü gerektirebilir</string>
+    <string name="player_error_no_video">Oynatılacak video yok</string>
+    <string name="player_error_list_tracks">Parçalar listelenemedi</string>
+    <string name="player_tracks_audio">SES</string>
+    <string name="player_tracks_subtitles">ALTYAZILAR</string>
+    <string name="player_tracks_audio_note">Seçiminiz bu klasördeki sonraki bölümlere taşınır.</string>
+    <string name="player_tracks_subtitles_note">Dosya ve klasör başına hatırlanır.</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_modules">মডিউল</string>
+    <string name="settings_modules_tab">মডিউল ট্যাব</string>
+    <string name="settings_modules_tab_note">নিচের বারে মডিউল দেখান</string>
+    <string name="modules_title">মডিউল</string>
+    <string name="modules_subtitle">ইনস্টল করা .nx মডিউল</string>
+    <string name="modules_empty">কোনো মডিউল ইনস্টল করা নেই।\n.nx ফাইল যোগ করতে ‘মডিউল ইনস্টল করুন’ চাপুন।</string>
+    <string name="module_add">মডিউল ইনস্টল করুন</string>
+    <string name="module_add_desc">.nx ফাইল থেকে মডিউল ইনস্টল করুন</string>
+    <string name="module_visit_repo">রিপোতে যান</string>
+</resources>

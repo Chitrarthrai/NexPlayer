@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_modules">Módulos</string>
+    <string name="settings_modules_tab">Pestaña Módulos</string>
+    <string name="settings_modules_tab_note">Mostrar Módulos en la barra inferior</string>
+    <string name="modules_title">Módulos</string>
+    <string name="modules_subtitle">Módulos .nx instalados</string>
+    <string name="modules_empty">No hay módulos instalados.\nToca Instalar módulo para agregar un archivo .nx.</string>
+    <string name="module_add">Instalar módulo</string>
+    <string name="module_add_desc">Instalar un módulo desde un archivo .nx</string>
+    <string name="module_visit_repo">Visitar repositorio</string>
+</resources>

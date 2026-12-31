@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_running">ملف %1$s</string>
+    <string name="profile_end_desc">إنهاء هذا الملف الشخصي</string>
+    <string name="profile_end_title">إنهاء هذا الملف الشخصي؟</string>
+    <string name="profile_end_button">إنهاء</string>
+    <string name="profile_use_pin">استخدام PIN</string>
+    <string name="profile_pin_new">اختر رقم PIN</string>
+    <string name="profile_pin_repeat">اكتب رقم PIN مجددًا</string>
+    <string name="profile_pin_current">رقم PIN الحالي</string>
+    <string name="profile_pin_hint">من %1$d إلى %2$d أرقام</string>
+    <string name="profile_pin_warning">لا تنسه. إذا كان ملف شخصي قيد التشغيل وفُقد رقم PIN، فالطريقة الوحيدة للخروج هي مسح بيانات NexPlayer. وهذا يحذف أيضًا الملفات في الخزنة.</string>
+    <string name="profile_pin_wrong">رقم PIN هذا غير صحيح</string>
+    <string name="profile_pin_failed">تعذر حفظ رقم PIN</string>
+    <string name="profile_next">التالي</string>
+    <string name="profile_save">حفظ</string>
+    <string name="profile_blocked">غير متاح في هذا الملف الشخصي</string>
+    <plurals name="profile_wait_s">
+        <item quantity="zero">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d ثانية.</item>
+        <item quantity="one">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d ثانية.</item>
+        <item quantity="two">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d ثانيتين.</item>
+        <item quantity="few">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d ثوانٍ.</item>
+        <item quantity="many">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d ثانية.</item>
+        <item quantity="other">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d ثانية.</item>
+    </plurals>
+    <plurals name="profile_wait_m">
+        <item quantity="zero">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d دقيقة.</item>
+        <item quantity="one">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d دقيقة.</item>
+        <item quantity="two">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d دقيقتين.</item>
+        <item quantity="few">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d دقائق.</item>
+        <item quantity="many">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d دقيقة.</item>
+        <item quantity="other">محاولات خاطئة كثيرة جدًا. حاول مجددًا بعد %1$d دقيقة.</item>
+    </plurals>
+</resources>

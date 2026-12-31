@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lupakan server: semuanya untuk server itu ikut terhapus. -->
+    <string name="v450_forget_title">%1$s भूल जाएँ?</string>
+    <string name="v450_forget_msg">इससे NexPlayer में %1$s के लिए सहेजा सब कुछ हट जाएगा: सहेजा लॉगिन, देखने का इतिहास और रिज़्यूम पॉइंट, याद रखे ऑडियो/सबटाइटल ट्रैक, पसंदीदा, थंबनेल और कैश की गई सूचियाँ। अन्य सर्वर और लोकल फ़ाइलें नहीं छुई जाएँगी। अगली बार फिर साइन इन करना होगा।</string>
+    <string name="v450_forget_confirm">सब कुछ भूल जाएँ</string>
+    <string name="v450_forgotten_toast">%1$s भुला दिया गया — लॉगिन, इतिहास, पसंदीदा और कैश हट गए।</string>
+    <string name="v450_forgotten_status">%1$s भुला दिया गया — इसके लिए सहेजा सब कुछ हट गया।</string>
+
+    <!-- Pengaturan › Pustaka: bersihkan cache / hapus riwayat. -->
+    <string name="v450_clear_cache">कैश साफ़ करें</string>
+    <string name="v450_clear_cache_note">थंबनेल, आइकन, डायग्नोस्टिक्स, लॉग और अस्थायी फ़ाइलें</string>
+    <string name="v450_clear_cache_msg">कैश किए गए थंबनेल, APK आइकन, डायग्नोस्टिक्स, डीबग लॉग और अस्थायी फ़ाइलों का %1$s हटाएँ? ज़रूरत पड़ने पर ये फिर बन जाएँगे। लॉगिन, पसंदीदा, इतिहास और सेटिंग्स बने रहेंगे।</string>
+    <string name="v450_clear_cache_confirm">कैश साफ़ करें</string>
+    <string name="v450_cache_cleared_toast">कैश साफ़ हुआ — %1$s खाली हुआ।</string>
+    <string name="v450_cache_already_empty">कैश पहले से खाली है।</string>
+    <string name="v450_clear_history">इतिहास साफ़ करें</string>
+    <string name="v450_clear_history_note">रिज़्यूम पॉइंट, देखे हुए निशान, देखना जारी रखें</string>
+    <string name="v450_clear_history_msg">देखने का सारा इतिहास (%1$d एंट्री) हटाएँ? रिज़्यूम पॉइंट, देखे हुए निशान और ‘देखना जारी रखें’ चले जाएँगे। लॉगिन, पसंदीदा, याद रखे ट्रैक और सेटिंग्स बने रहेंगे।</string>
+    <string name="v450_clear_history_confirm">इतिहास साफ़ करें</string>
+    <string name="v450_history_cleared_toast">इतिहास साफ़ हुआ — %1$d एंट्री हट गईं।</string>
+    <string name="v450_history_already_empty">इतिहास पहले से खाली है।</string>
+    <string name="v450_history_entries">%1$d एंट्री</string>
+</resources>

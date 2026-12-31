@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fileops_folder">مجلد</string>
+    <string name="fileops_audio">صوت</string>
+    <string name="fileops_left">تبقى %1$s</string>
+    <string name="fileops_unavailable">%1$s، غير متاح. %2$s</string>
+    <string name="fileops_fav_added">أُضيف إلى المفضلة</string>
+    <string name="fileops_fav_removed">أُزيل من المفضلة</string>
+    <string name="fileops_this_phone">هذا الهاتف</string>
+    <string name="fileops_in_transfer">يتم نسخ هذا أو نقله الآن. انتظر حتى ينتهي، ثم حاول مجددًا.</string>
+    <string name="fileops_in_transfer_note">مشغول بالنسخ أو النقل</string>
+    <string name="fileops_share_truncated">مشاركة أول %1$d فيديو من هذا المجلد.</string>
+
+    <string name="rename_no_permission">يحتاج NexPlayer إلى وصول التخزين لإعادة تسمية هذا. اسمح بذلك، ثم اضغط إعادة التسمية مجددًا.</string>
+    <string name="rename_gone">لم يعد موجودًا — ربما نُقل أو حُذف.</string>
+    <string name="rename_exists">يوجد شيء باسم «%1$s» في هذا المجلد بالفعل.</string>
+    <string name="rename_not_allowed_local">لم يسمح Android بإعادة التسمية. قد يكون التخزين للقراءة فقط.</string>
+    <string name="rename_not_allowed_server">لم يسمح الخادم بإعادة التسمية (لا إذن لتغيير هذا المجلد).</string>
+    <string name="rename_in_use">الملف قيد الاستخدام على الخادم. أغلقه هناك وحاول مجددًا.</string>
+    <string name="rename_signin_rejected">رُفض تسجيل الدخول — تعذر على NexPlayer إعادة تسمية هذا.</string>
+    <string name="rename_failed">لم تنجح إعادة التسمية: %1$s</string>
+    <string name="rename_signin_cancelled">أُلغي تسجيل الدخول — لم يتغير الاسم.</string>
+
+    <string name="signin_title">تسجيل الدخول إلى %1$s</string>
+    <string name="signin_message">يحتاج هذا الخادم إلى اسم مستخدم وكلمة مرور.</string>
+    <string name="signin_username">اسم المستخدم</string>
+    <string name="signin_password">كلمة المرور</string>
+    <string name="signin_connect">اتصال</string>
+    <string name="signin_guest">ضيف</string>
+
+    <string name="sel_deleted_one">تم حذف %1$s</string>
+    <string name="sel_skipped_list">تم التخطي: %1$s</string>
+    <string name="sel_skipped_one">تم التخطي: %1$s</string>
+    <string name="sel_signin_needed_source">يلزم تسجيل الدخول لخادم المصدر.</string>
+    <string name="move_original_changed">تغير «%1$s» أثناء نقله، لذا تم الاحتفاظ بالأصل.</string>
+    <string name="move_original_kept_state">تم النسخ إلى %1$s، لكن تعذرت إزالة بعض النسخ الأصلية، فاحتفظت بنقاط استئنافها واختيارات مساراتها:</string>
+
+    <string name="details_open_folder">فتح المجلد</string>
+    <string name="details_play_named">تشغيل %1$s</string>
+    <string name="details_watched">تمت مشاهدته</string>
+    <string name="details_stopped_of">توقف عند %1$s من %2$s · تبقى %3$s</string>
+    <string name="details_stopped">توقف عند %1$s</string>
+    <string name="details_not_played">لم يُشغَّل بعد</string>
+    <string name="details_unknown_value">غير معروف</string>
+    <string name="details_video_count">%1$d فيديو</string>
+    <string name="details_videos_count">%1$d فيديوهات</string>
+    <string name="details_other_files">، %1$d ملفات أخرى</string>
+    <string name="details_in_folders"> في %1$d مجلدات</string>
+    <string name="details_contents_partial"> (توقف العدّ مبكرًا — يوجد المزيد)</string>
+    <string name="details_type_file">ملف %1$s</string>
+    <string name="details_type_plain">ملف</string>
+    <string name="details_duration_hm">%1$d ساعة %2$d دقيقة</string>
+    <string name="details_duration_ms">%1$d دقيقة %2$s ث</string>
+    <string name="details_remembered_audio">الصوت: %1$s</string>
+    <string name="details_remembered_subs">الترجمة: %1$s</string>
+    <string name="details_remembered_off">إيقاف</string>
+    <string name="details_remembered_folder">%1$s (مجلد)</string>
+</resources>

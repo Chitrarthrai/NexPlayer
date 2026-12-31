@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Configuração (tela de Permissões) -->
+    <string name="perm_remote_mode">Modo Controle</string>
+    <string name="perm_remote_mode_sub">Só um controle de TV — sem biblioteca de mídia, sem permissão de armazenamento. Pareie uma TV e controle-a daqui</string>
+    <!-- Configurações, ambos os modos -->
+    <string name="settings_group_app_mode">Modo do app</string>
+    <string name="remote_mode_row">Mudar para o Modo Controle</string>
+    <string name="remote_mode_row_note_regular">Usar o NexPlayer só como controle de TV</string>
+    <string name="remote_mode_row_value_regular">Normal</string>
+    <string name="remote_mode_row_value_remote">Controle</string>
+    <string name="remote_mode_switch_regular">Mudar para o modo Normal</string>
+    <string name="remote_mode_switch_regular_note">Trazer de volta Início, mídia e módulos</string>
+    <!-- Avisos de mudança -->
+    <string name="remote_mode_to_remote_title">Mudar para o Modo Controle?</string>
+    <string name="remote_mode_to_remote_msg">O NexPlayer será reiniciado só como controle de TV: a lista de TVs pareadas e as Configurações, nada mais.\n\nInício, mídia, Cast e módulos ficam ocultos, não excluídos — tudo, incluindo suas TVs pareadas, continua aqui quando você voltar. Nenhuma permissão de armazenamento é necessária no Modo Controle.</string>
+    <string name="remote_mode_to_remote_confirm">Mudar e reiniciar</string>
+    <string name="remote_mode_to_regular_title">Mudar para o modo Normal?</string>
+    <string name="remote_mode_to_regular_msg">O NexPlayer será reiniciado com o layout completo: Início, mídia, módulos e Configurações.\n\nSuas TVs pareadas são mantidas — se uma TV estiver pareada, o Controle da TV continua na barra inferior. Nenhuma permissão é pedida agora; você pode conceder acesso ao armazenamento depois em Configurações › Permissões e configuração. Nada é excluído.</string>
+    <string name="remote_mode_to_regular_confirm">Mudar e reiniciar</string>
+    <string name="remote_mode_switch_failed">Não foi possível salvar a mudança de modo — nada foi alterado.</string>
+    <string name="remote_mode_blocked">O Modo Controle está ativado — mude para o modo Normal em Configurações para usar isto.</string>
+    <!-- Configurações mínimas do Modo Controle: opções do Controle da TV -->
+    <string name="remote_mode_group_remote">Controle da TV</string>
+    <string name="remote_mode_paired">TVs pareadas</string>
+    <string name="remote_mode_paired_note">Adicione, pareie ou remova TVs na página do Controle</string>
+    <string name="remote_mode_paired_none">Nenhuma ainda</string>
+    <string name="remote_mode_wake">Acordar a TV (Ligar/Desligar)</string>
+    <string name="remote_mode_wake_note">Ligar/Desligar acorda a TV. Para acordar do modo de espera, defina o MAC do Wake-on-LAN no menu da TV, na página do Controle</string>
+    <string name="remote_mode_notif">Notificação do controle</string>
+    <string name="remote_mode_notif_note">⚡ Ligar/Desligar, ▶️ reproduzir e 🔇 silenciar sua TV, sem abrir o controle</string>
+    <string name="remote_mode_notif_on">Permitida</string>
+    <string name="remote_mode_notif_off">Não permitida</string>
+    <string name="remote_mode_tile">Bloco de Configurações rápidas</string>
+    <string name="remote_mode_tile_note">Abrir o Controle da TV direto do painel de Configurações rápidas</string>
+    <string name="remote_mode_tile_add">Adicionar bloco</string>
+    <string name="remote_mode_tile_manual_title">Adicionar o bloco do Controle da TV</string>
+    <string name="remote_mode_tile_manual_msg">Puxe o painel de Configurações rápidas, toque no botão de editar (lápis) e adicione o bloco do Controle da TV. Um toque nele abre o controle.</string>
+    <!-- Configurações mínimas do Modo Controle: diagnósticos -->
+    <string name="remote_mode_group_diag">Diagnósticos</string>
+    <string name="remote_mode_verbose_note">Grava logs de depuração no cache do app, para Sobre › Salvar log de depuração</string>
+    <string name="remote_mode_about_note">Versão, créditos e logs de depuração</string>
+</resources>

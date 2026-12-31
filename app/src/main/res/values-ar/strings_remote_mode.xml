@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Penyiapan (layar Izin) -->
+    <string name="perm_remote_mode">وضع الريموت</string>
+    <string name="perm_remote_mode_sub">مجرد ريموت تلفزيون — لا مكتبة وسائط ولا إذن تخزين. اقرن تلفزيونًا وتحكم فيه من هنا</string>
+
+    <!-- Pengaturan, kedua mode -->
+    <string name="settings_group_app_mode">وضع التطبيق</string>
+    <string name="remote_mode_row">التبديل إلى وضع الريموت</string>
+    <string name="remote_mode_row_note_regular">استخدام NexPlayer كريموت تلفزيون فقط</string>
+    <string name="remote_mode_row_value_regular">العادي</string>
+    <string name="remote_mode_row_value_remote">الريموت</string>
+    <string name="remote_mode_switch_regular">التبديل إلى الوضع العادي</string>
+    <string name="remote_mode_switch_regular_note">إعادة الرئيسية والوسائط والوحدات</string>
+
+    <!-- Peringatan beralih mode -->
+    <string name="remote_mode_to_remote_title">التبديل إلى وضع الريموت؟</string>
+    <string name="remote_mode_to_remote_msg">سيعيد NexPlayer التشغيل كريموت تلفزيون فقط: قائمة التلفزيونات المقترنة والإعدادات، لا شيء آخر.\n\nالرئيسية والوسائط والإرسال والوحدات مخفية، لا محذوفة — كل شيء، بما فيه تلفزيوناتك المقترنة، ما زال هنا عند التبديل رجوعًا. لا يلزم إذن تخزين في وضع الريموت.</string>
+    <string name="remote_mode_to_remote_confirm">التبديل وإعادة التشغيل</string>
+    <string name="remote_mode_to_regular_title">التبديل إلى الوضع العادي؟</string>
+    <string name="remote_mode_to_regular_msg">سيعيد NexPlayer التشغيل بالتخطيط الكامل: الرئيسية والوسائط والوحدات والإعدادات.\n\nتنتقل تلفزيوناتك المقترنة معك — إذا كان تلفزيون مقترنًا، يبقى ريموت التلفزيون في الشريط السفلي. لا يُطلب إذن الآن؛ يمكنك منح وصول التخزين لاحقًا في الإعدادات › الأذونات والإعداد. لا يُحذف شيء.</string>
+    <string name="remote_mode_to_regular_confirm">التبديل وإعادة التشغيل</string>
+    <string name="remote_mode_switch_failed">تعذر حفظ تبديل الوضع — لم يتغير شيء.</string>
+    <string name="remote_mode_blocked">وضع الريموت قيد التشغيل — بدّل إلى الوضع العادي في الإعدادات لاستخدام هذا.</string>
+
+    <!-- Pengaturan minimal Mode Remot: opsi Remot TV -->
+    <string name="remote_mode_group_remote">ريموت التلفزيون</string>
+    <string name="remote_mode_paired">التلفزيونات المقترنة</string>
+    <string name="remote_mode_paired_note">أضف تلفزيونات أو اقرنها أو أزلها في صفحة الريموت</string>
+    <string name="remote_mode_paired_none">لا شيء بعد</string>
+    <string name="remote_mode_wake">إيقاظ التلفزيون (الطاقة)</string>
+    <string name="remote_mode_wake_note">زر الطاقة يوقظ التلفزيون. للإيقاظ من الاستعداد، عيّن MAC الخاص بـ Wake-on-LAN من قائمة التلفزيون في صفحة الريموت</string>
+    <string name="remote_mode_notif">إشعار الريموت</string>
+    <string name="remote_mode_notif_note">⚡ الطاقة و▶️ التشغيل و🔇 كتم الصوت لتلفزيونك، دون فتح الريموت</string>
+    <string name="remote_mode_notif_on">مسموح</string>
+    <string name="remote_mode_notif_off">غير مسموح</string>
+    <string name="remote_mode_tile">مربع الإعدادات السريعة</string>
+    <string name="remote_mode_tile_note">فتح ريموت التلفزيون مباشرة من لوحة الإعدادات السريعة</string>
+    <string name="remote_mode_tile_add">إضافة مربع</string>
+    <string name="remote_mode_tile_manual_title">إضافة مربع ريموت التلفزيون</string>
+    <string name="remote_mode_tile_manual_msg">اسحب لوحة الإعدادات السريعة لأسفل، واضغط زر التحرير (القلم)، وأضف مربع ريموت التلفزيون. ضغطة واحدة عليه تفتح الريموت.</string>
+
+    <!-- Pengaturan minimal Mode Remot: diagnostik -->
+    <string name="remote_mode_group_diag">معلومات التشخيص</string>
+    <string name="remote_mode_verbose_note">يكتب سجلات التصحيح في ذاكرة التطبيق المؤقتة، لحفظ سجل التصحيح من «حول»</string>
+    <string name="remote_mode_about_note">الإصدار والاعتمادات وسجلات التصحيح</string>
+</resources>

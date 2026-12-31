@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_sleep">Uyku</string>
+    <string name="audio_sleep_timer">Uyku zamanlayıcısı</string>
+    <string name="audio_sleep_message">Oynatma kaç dakika sonra durdurulsun?</string>
+    <string name="audio_sleep_message_active">Yaklaşık %1$d dk içinde durur. Değiştirmek için yeni dakika girin.</string>
+    <string name="audio_sleep_hint">Dakika (1–1440)</string>
+    <string name="audio_sleep_turn_off">Kapat</string>
+    <string name="audio_sleep_invalid">1 ile 1440 arasında tam sayı girin</string>
+    <string name="audio_sleep_not_active">Oynatma etkin değil</string>
+    <string name="audio_sleep_desc_off">Uyku zamanlayıcısı</string>
+    <string name="audio_sleep_desc_on">Uyku zamanlayıcısı, yaklaşık %1$d dakika kaldı. Değiştirmek veya kapatmak için dokunun</string>
+</resources>

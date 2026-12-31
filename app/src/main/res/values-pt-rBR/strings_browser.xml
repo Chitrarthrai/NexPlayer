@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cabeçalho / barra de ferramentas do navegador -->
+    <string name="browser_back">Voltar</string>
+    <string name="browser_search_videos">Buscar vídeos</string>
+    <string name="browser_grid_view">Visualização em grade</string>
+    <string name="browser_list_view">Visualização em lista</string>
+    <string name="browser_pin_home">Fixar no Início</string>
+    <string name="browser_unpin_home">Remover dos favoritos</string>
+    <string name="browser_added_favorite">Adicionado aos favoritos</string>
+    <string name="browser_removed_favorite">Removido dos favoritos</string>
+    <string name="browser_exit_selection">Sair da seleção</string>
+    <string name="browser_clear_search">Limpar busca</string>
+    <string name="browser_nothing_here">Nada aqui ainda</string>
+    <string name="browser_sign_in">Entrar</string>
+    <string name="browser_details">Detalhes</string>
+    <string name="browser_usb_removed">Armazenamento USB removido</string>
+    <string name="browser_listing_failed">Algo deu errado — tente novamente.</string>
+    <string name="browser_guest_empty">Entre para ver esta pasta — convidados podem listar o servidor, mas não abrir seus compartilhamentos.</string>
+    <string name="browser_sign_in_retry_hint">Toque em ENTRAR para tentar novamente.</string>
+    <string name="browser_shares_on">Compartilhamentos em %1$s</string>
+    <string name="browser_phone">Celular</string>
+    <string name="browser_diagnostics_label">Diagnósticos do NexPlayer</string>
+    <string name="browser_new_folder_denied">o servidor não permitiu (sem permissão para alterar esta pasta).</string>
+    <string name="browser_new_folder_readonly">O Android não permitiu. O armazenamento pode ser somente leitura.</string>
+    <string name="sort_name_az_short">A–Z</string>
+    <string name="sort_name_za_short">Z–A</string>
+    <string name="sort_newest_short">Recentes</string>
+    <string name="sort_oldest_short">Antigos</string>
+    <string name="sort_largest_short">Maiores</string>
+    <!-- Diálogos de login salvo / nome do compartilhamento / entrada -->
+    <string name="browser_sign_in_other">Entrar como outro usuário</string>
+    <string name="browser_cancel">Cancelar</string>
+    <string name="browser_username">Nome de usuário</string>
+    <string name="browser_password">Senha</string>
+    <string name="browser_guest">Convidado</string>
+    <!-- Raízes do seletor -->
+    <string name="pick_root_internal">Armazenamento interno</string>
+    <string name="pick_root_local">Rede local</string>
+    <string name="pick_root_usb">Armazenamento USB</string>
+    <!-- Subtítulos / selos das linhas -->
+    <string name="row_folder">Pasta</string>
+    <string name="row_video">Vídeo</string>
+    <string name="row_audio">Áudio</string>
+    <string name="row_file">Arquivo</string>
+    <string name="row_apk">APK</string>
+    <string name="row_apk_size">APK • %1$s</string>
+    <string name="row_badge_up_next">A seguir</string>
+    <string name="row_badge_resume">Continuar</string>
+    <string name="row_badge_watched">Assistido</string>
+    <string name="row_more_options">Mais opções para %1$s</string>
+    <string name="row_more">Mais opções</string>
+    <string name="row_selected">Selecionado</string>
+    <string name="row_left">Restam %1$s</string>
+    <string name="row_minutes">%1$d min</string>
+    <string name="row_hours_minutes">%1$d h %2$d min</string>
+    <!-- Busca / filtro -->
+    <string name="search_no_filter_match">Nenhum vídeo corresponde a este filtro</string>
+    <string name="search_chip_selected">%1$s, selecionado</string>
+    <!-- Selo de último reproduzido / a seguir -->
+    <string name="chip_up_next_desc">Próximo episódio — toque para reproduzir</string>
+    <string name="chip_last_played_desc">Último episódio reproduzido — toque para continuar</string>
+    <!-- Início -->
+    <string name="home_refresh">Atualizar</string>
+    <string name="home_updated">Atualizado agora • %1$d vídeos</string>
+    <string name="home_drives_connected">%1$d unidades conectadas</string>
+    <string name="home_usb_title">Armazenamento USB</string>
+    <string name="home_internal_title">Memória interna</string>
+    <string name="home_local_title">Rede local</string>
+    <string name="home_no_favourites">Nenhum favorito ainda — toque na estrela de uma pasta para fixá-la</string>
+    <string name="home_continue_desc">%1$s: %2$s, %3$s</string>
+</resources>

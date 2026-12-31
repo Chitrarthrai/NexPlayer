@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_modules">Modul</string>
+    <string name="settings_modules_tab">Tab Modul</string>
+    <string name="settings_modules_tab_note">Tampilkan Modul di bilah bawah</string>
+    <string name="modules_title">Modul</string>
+    <string name="modules_subtitle">Modul .nx yang terpasang</string>
+    <string name="modules_empty">Belum ada modul yang terpasang.\nKetuk Pasang modul untuk menambahkan file .nx.</string>
+    <string name="module_add">Pasang modul</string>
+    <string name="module_add_desc">Pasang modul dari file .nx</string>
+    <string name="module_visit_repo">Kunjungi repo</string>
+</resources>

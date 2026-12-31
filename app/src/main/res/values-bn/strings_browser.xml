@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ব্রাউজার হেডার / টুলবার -->
+    <string name="browser_back">পেছনে</string>
+    <string name="browser_search_videos">ভিডিও খুঁজুন</string>
+    <string name="browser_grid_view">গ্রিড ভিউ</string>
+    <string name="browser_list_view">তালিকা ভিউ</string>
+    <string name="browser_pin_home">হোমে পিন করুন</string>
+    <string name="browser_unpin_home">প্রিয় থেকে সরান</string>
+    <string name="browser_added_favorite">প্রিয়তে যোগ হয়েছে</string>
+    <string name="browser_removed_favorite">প্রিয় থেকে সরানো হয়েছে</string>
+    <string name="browser_exit_selection">বাছাই থেকে বেরিয়ে যান</string>
+    <string name="browser_clear_search">খোঁজা মুছে ফেলুন</string>
+    <string name="browser_nothing_here">এখানে এখনো কিছু নেই</string>
+    <string name="browser_sign_in">সাইন ইন করুন</string>
+    <string name="browser_details">বিস্তারিত</string>
+    <string name="browser_usb_removed">USB স্টোরেজ সরানো হয়েছে</string>
+    <string name="browser_listing_failed">কিছু একটা ঠিক হয়নি — আবার চেষ্টা করুন।</string>
+    <string name="browser_guest_empty">এই ফোল্ডার দেখতে সাইন ইন করুন — অতিথিরা সার্ভারের তালিকা দেখতে পারেন, কিন্তু শেয়ার খুলতে পারেন না।</string>
+    <string name="browser_sign_in_retry_hint">আবার চেষ্টা করতে সাইন ইন-এ ট্যাপ করুন।</string>
+    <string name="browser_shares_on">%1$s-এর শেয়ার</string>
+    <string name="browser_phone">ফোন</string>
+    <string name="browser_diagnostics_label">NexPlayer ডায়াগনস্টিক</string>
+    <string name="browser_new_folder_denied">সার্ভার অনুমতি দেয়নি (এই ফোল্ডার বদলানোর অনুমতি নেই)।</string>
+    <string name="browser_new_folder_readonly">Android অনুমতি দেয়নি। স্টোরেজটি শুধু পড়ার জন্য হতে পারে।</string>
+
+    <!-- সাজানোর বোতামের ছোট লেবেল -->
+    <string name="sort_name_az_short">A–Z</string>
+    <string name="sort_name_za_short">Z–A</string>
+    <string name="sort_newest_short">নতুন</string>
+    <string name="sort_oldest_short">পুরোনো</string>
+    <string name="sort_largest_short">বড়</string>
+
+    <!-- সংরক্ষিত লগইন / শেয়ারের নাম / সাইন ইন ডায়ালগ -->
+    <string name="browser_sign_in_other">অন্য ইউজার হিসেবে সাইন ইন করুন</string>
+    <string name="browser_cancel">বাতিল করুন</string>
+    <string name="browser_username">ইউজারনেম</string>
+    <string name="browser_password">পাসওয়ার্ড</string>
+    <string name="browser_guest">অতিথি</string>
+
+    <!-- পিকার রুট (ItemSource) -->
+    <string name="pick_root_internal">ইন্টারনাল স্টোরেজ</string>
+    <string name="pick_root_local">লোকাল নেটওয়ার্ক</string>
+    <string name="pick_root_usb">USB স্টোরেজ</string>
+
+    <!-- সারির সাবটাইটেল / ব্যাজ (MediaAdapter) -->
+    <string name="row_folder">ফোল্ডার</string>
+    <string name="row_video">ভিডিও</string>
+    <string name="row_audio">অডিও</string>
+    <string name="row_file">ফাইল</string>
+    <string name="row_apk">APK</string>
+    <string name="row_apk_size">APK • %1$s</string>
+    <string name="row_badge_up_next">এরপর আসছে</string>
+    <string name="row_badge_resume">আবার চালান</string>
+    <string name="row_badge_watched">দেখা হয়েছে</string>
+    <string name="row_more_options">%1$s-এর আরো অপশন</string>
+    <string name="row_more">আরো অপশন</string>
+    <string name="row_selected">বেছে নেওয়া হয়েছে</string>
+    <string name="row_left">আর %1$s</string>
+    <string name="row_minutes">%1$d মিনিট</string>
+    <string name="row_hours_minutes">%1$d ঘণ্টা %2$d মিনিট</string>
+
+    <!-- খোঁজা / ফিল্টার (SearchFilter) -->
+    <string name="search_no_filter_match">এই ফিল্টারের সঙ্গে কোনো ভিডিও মিলল না</string>
+    <string name="search_chip_selected">%1$s, বেছে নেওয়া হয়েছে</string>
+
+    <!-- সর্বশেষ চলা / এরপর আসছে চিপ (PlaybackLauncher) -->
+    <string name="chip_up_next_desc">পরের পর্ব — চালাতে ট্যাপ করুন</string>
+    <string name="chip_last_played_desc">সর্বশেষ চলা পর্ব — আবার চালাতে ট্যাপ করুন</string>
+
+    <!-- হোম -->
+    <string name="home_refresh">রিফ্রেশ করুন</string>
+    <string name="home_updated">এইমাত্র আপডেট হয়েছে • %1$dটি ভিডিও</string>
+    <string name="home_drives_connected">%1$dটি ড্রাইভ সংযুক্ত</string>
+    <string name="home_usb_title">USB স্টোরেজ</string>
+    <string name="home_internal_title">ইন্টারনাল মেমরি</string>
+    <string name="home_local_title">লোকাল নেটওয়ার্ক</string>
+    <string name="home_no_favourites">এখনো কোনো প্রিয় নেই — পিন করতে ফোল্ডারের তারায় ট্যাপ করুন</string>
+    <string name="home_continue_desc">%1$s: %2$s, %3$s</string>
+</resources>

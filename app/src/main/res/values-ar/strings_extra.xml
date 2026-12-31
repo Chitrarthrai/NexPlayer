@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Extracted UI strings for Modules, Cast, APK Installer, Layouts and App Language. -->
+<resources>
+    <!-- App language switcher (Settings) -->
+    <string name="settings_app_lang">اللغة</string>
+    <string name="settings_app_lang_note">لغة واجهة التطبيق</string>
+    <string name="settings_app_lang_system">افتراضي النظام</string>
+    <string name="settings_lang_ru">الروسية</string>
+
+    <!-- Manifest / Layouts / Common -->
+    <string name="nx_install_label">تثبيت وحدة NexPlayer</string>
+    <string name="cast_to_tv">الإرسال إلى التلفزيون</string>
+    <string name="cast_casting_to_tap">جارٍ الإرسال إلى %1$s — اضغط لشاشات العرض</string>
+    <string name="cast_name">الإرسال</string>
+    <string name="cast_subtitle">Chromecast / إرسال مدمج في التلفزيون</string>
+    <string name="menu_send_to_tv">الإرسال إلى التلفزيون</string>
+    <string name="menu_send_to_tv_named">الإرسال إلى التلفزيون · %1$s</string>
+    <string name="about_downloads">التنزيلات</string>
+
+    <!-- Settings Modules dialogs &amp; legacy note -->
+    <string name="settings_modules_installed_title">ما زالت هناك وحدات مثبتة</string>
+    <plurals name="settings_modules_installed_msg">
+        <item quantity="zero">%1$d وحدة مثبتة. احذفها في قسم الوحدات أولًا، ثم أوقف تبويب الوحدات.</item>
+        <item quantity="one">%1$d وحدة مثبتة. احذفها في قسم الوحدات أولًا، ثم أوقف تبويب الوحدات.</item>
+        <item quantity="two">%1$d وحدتان مثبتتان. احذفهما في قسم الوحدات أولًا، ثم أوقف تبويب الوحدات.</item>
+        <item quantity="few">%1$d وحدات مثبتة. احذفها في قسم الوحدات أولًا، ثم أوقف تبويب الوحدات.</item>
+        <item quantity="many">%1$d وحدة مثبتة. احذفها في قسم الوحدات أولًا، ثم أوقف تبويب الوحدات.</item>
+        <item quantity="other">%1$d وحدة مثبتة. احذفها في قسم الوحدات أولًا، ثم أوقف تبويب الوحدات.</item>
+    </plurals>
+    <string name="settings_modules_repo_title">الوحدات</string>
+    <string name="settings_modules_repo_msg">يمكن العثور على الوحدات الرسمية في مستودع وحدات NexPlayer الرسمي.\n\nيمكنك أيضًا إضافة ملف وحدة .nx عبر «تثبيت وحدة» في قسم الوحدات، أو فتح ملف .nx بـ NexPlayer.</string>
+    <string name="updates_moved_note">التحقق من التحديثات أصبح الآن وحدة اختيارية. ثبّت «التحديثات» من تبويب الوحدات، أو تحقق من GitHub في «حول».</string>
+
+    <!-- Modules screen &amp; detail -->
+    <plurals name="modules_installed_count">
+        <item quantity="zero">%1$d مثبتة</item>
+        <item quantity="one">%1$d مثبتة</item>
+        <item quantity="two">%1$d مثبتتان</item>
+        <item quantity="few">%1$d مثبتة</item>
+        <item quantity="many">%1$d مثبتة</item>
+        <item quantity="other">%1$d مثبتة</item>
+    </plurals>
+    <string name="modules_quarantined_row">%1$s — تعذر التحميل\n%2$s\nثبّت نسخة جديدة للإصلاح، أو اضغط لحذف هذا الملف</string>
+    <string name="modules_delete_refused_title">حذف ملف الوحدة المرفوضة؟</string>
+    <string name="modules_delete_refused_msg">%1$s\n%2$s\n\nتثبيت نسخة جديدة من هذه الوحدة يصلحها ويحتفظ ببياناتها المحفوظة. الحذف يزيل الملف فقط؛ وتبقى البيانات المحفوظة على الجهاز.</string>
+    <string name="modules_deleted_file">تم حذف %1$s</string>
+    <string name="modules_delete_failed">فشل الحذف: %1$s</string>
+    <string name="modules_refused">تم رفض الوحدة: %1$s</string>
+    <string name="modules_install_running">تثبيت وحدة أخرى قيد التشغيل بالفعل</string>
+    <string name="modules_installed_toast">تم تثبيت %1$s</string>
+    <string name="modules_updated_restart">تم تحديث %1$s — أعد تشغيل NexPlayer لتحميلها</string>
+    <string name="modules_install_failed">فشل التثبيت: %1$s</string>
+    <string name="modules_delete_title">حذف %1$s؟</string>
+    <string name="modules_delete_default_msg">ستتم إزالة الوحدة من NexPlayer.</string>
+    <string name="modules_delete_running">حذف وحدة أخرى قيد التشغيل بالفعل</string>
+    <string name="modules_removing">جارٍ الإزالة…</string>
+    <string name="modules_restoring_progress">جارٍ الاستعادة… %1$d%% · %2$.0f MiB/ث</string>
+    <string name="modules_delete_stopped_title">توقف الحذف</string>
+    <string name="modules_delete_stopped_msg">تعذرت استعادة %1$d ملف، فتم الاحتفاظ بالوحدة. %2$s\n\nالحذف القسري يزيل الوحدة على أي حال، دون استعادة. وتبقى بياناتها على الجهاز كما هي.</string>
+    <string name="modules_keep_module">الاحتفاظ بالوحدة</string>
+    <string name="modules_force_delete">حذف قسري</string>
+    <string name="modules_deleted_restart">تم حذف %1$s. أعد تشغيل NexPlayer لإيقاف كودها تمامًا.</string>
+    <string name="modules_deleted_restored_restart">تم حذف %1$s، واستُعيد %2$d ملف. أعد تشغيل NexPlayer لإيقاف كودها تمامًا.</string>
+    <string name="modules_restored_delete_failed">تمت استعادة بيانات الوحدة لكن فشل حذف الملف: %1$s</string>
+
+    <string name="module_detail_back">‹  الوحدات</string>
+    <string name="module_detail_back_desc">الرجوع إلى الوحدات</string>
+    <string name="module_detail_meta_official">NexPlayer · رسمية\nالإصدار %1$s</string>
+    <string name="module_detail_meta_community">%1$s · مجتمع\nالإصدار %2$s</string>
+    <string name="module_detail_community_warn">وحدة مجتمع — غير موثقة من NexPlayer. تشغّل كودًا داخل NexPlayer.</string>
+    <string name="module_detail_open">فتح %1$s</string>
+    <string name="module_detail_settings_head">الإعدادات</string>
+    <string name="module_detail_features_head">الميزات</string>
+    <string name="module_detail_delete">حذف الوحدة</string>
+    <string name="module_detail_delete_desc">حذف وحدة %1$s</string>
+    <string name="module_row_desc">وحدة %1$s، الإصدار %2$s</string>
+    <string name="module_row_desc_attention">وحدة %1$s، الإصدار %2$s، تحتاج إلى انتباه</string>
+
+    <!-- Known official module short descriptions -->
+    <string name="module_short_abrepeat">تكرار جزء من الفيديو بدقة</string>
+    <string name="module_short_backup">حفظ إعدادك واستعادته</string>
+    <string name="module_short_cast">Chromecast / إرسال مدمج في التلفزيون</string>
+    <string name="module_short_dlna">خوادم DLNA في شبكة Wi-Fi لديك</string>
+    <string name="module_short_mediainfo">الجودة وبرامج الترميز في التفاصيل</string>
+    <string name="module_short_playercontrols">السطوع والصوت والقفل</string>
+    <string name="module_short_playertheme">أنشئ سمتك الخاصة</string>
+    <string name="module_short_skipintro">تخطي المقدمات وشارات النهاية</string>
+    <string name="module_short_smbserver">مشاركة مجلد عبر SMB</string>
+    <string name="module_short_subtitles">البحث عن الترجمة عبر الإنترنت</string>
+    <string name="module_short_themes">سمات للمشغّل بأكمله</string>
+    <string name="module_short_updates">تحقق يومي، تثبيت بضغطة واحدة</string>
+    <string name="module_short_privacy">ملفات للأطفال والضيوف</string>
+    <string name="module_short_watchstats">الساعات وأفضل المسلسلات والسلاسل</string>
+    <string name="module_short_vault">ملفات مشفرة بالبصمة</string>
+
+    <!-- Module install consent &amp; permissions -->
+    <string name="module_consent_official">وحدة رسمية — تم التحقق من التوقيع.</string>
+    <string name="module_consent_community">وحدة مجتمع — غير موثقة من NexPlayer.</string>
+    <string name="module_consent_version">%1$s v%2$s (الكود %3$d)</string>
+    <string name="module_consent_author">المؤلف: %1$s</string>
+    <string name="module_consent_id">معرّف الوحدة: %1$s</string>
+    <string name="module_consent_corrupt">النسخة المثبتة غير قابلة للقراءة (تالفة). تثبيت هذا الملف يصلحها؛ ويُحتفظ ببيانات الوحدة المحفوظة.</string>
+    <string name="module_consent_replaces">يستبدل v%1$s المثبت (الكود %2$d) ← الكود %3$d</string>
+    <string name="module_consent_same_ver"> — الإصدار نفسه، إعادة تثبيت</string>
+    <string name="module_consent_downgrade">هذا أقدم من المثبت — سيتم رفض التثبيت (رجوع لإصدار أقدم). احذف الوحدة أولًا للرجوع.</string>
+    <string name="module_consent_diff_key">موقعة بمفتاح مؤلف مختلف عن المثبت — سيتم رفض التثبيت.</string>
+    <string name="module_consent_added_perms">استخدام معلن جديد: %1$s</string>
+    <string name="module_consent_removed_perms">لم يعد معلنًا: %1$s</string>
+    <string name="module_consent_added_features">ميزات جديدة (تبدأ متوقفة، فعّلها في صفحة الوحدة): %1$s</string>
+    <string name="module_consent_no_sandbox">تشغّل كودًا داخل NexPlayer بنفس وصول NexPlayer نفسه (ملفاتك وشبكتك وتسجيلات دخولك المحفوظة). لا يوجد صندوق عزل.</string>
+    <string name="module_consent_declared">الاستخدام المعلن (ما تقول إنها تستخدمه — غير مفروض): %1$s</string>
+    <string name="module_consent_none_declared">لا شيء معلن</string>
+    <string name="module_consent_sensitive_official">وصول حساس إلى المضيف (لرسمية فقط): %1$s</string>
+    <string name="module_consent_sensitive_community">تم إعلان وصول حساس إلى المضيف (%1$s) — لن يمنح NexPlayer هذا لوحدة مجتمع.</string>
+    <string name="module_consent_fingerprint">بصمة مفتاح المؤلف:\n%1$s</string>
+    <string name="module_consent_legacy_v1">موقعة بتوقيع قديم v1.</string>
+
+    <string name="module_perm_player_events">رؤية الفيديوهات التي تشغّلها، ومتى</string>
+    <string name="module_perm_player_controls">التحكم في مشغّل الفيديو</string>
+    <string name="module_perm_media_info">قراءة تفاصيل ملفات الفيديو لديك</string>
+    <string name="module_perm_app_update">عرض تحديثات NexPlayer للتثبيت</string>
+    <string name="module_perm_lan_media">العثور على خوادم الوسائط في شبكة Wi-Fi لديك وتصفحها</string>
+    <string name="module_perm_lan_server">مشاركة الملفات من هذا الهاتف في شبكة Wi-Fi لديك</string>
+    <string name="module_perm_network_state">رؤية تفاصيل شبكة Wi-Fi لديك</string>
+    <string name="module_perm_smb_login">قراءة كلمات مرور خوادمك المحفوظة (للوحدات الرسمية فقط)</string>
+    <string name="module_perm_profile_lock">قفل NexPlayer على ملف شخصي، برقم PIN (للوحدات الرسمية فقط)</string>
+    <string name="module_perm_app_backup">النسخ الاحتياطي لإعداداتك وسجلك وتسجيلات دخول خوادمك المحفوظة واستعادتها (للوحدات الرسمية فقط)</string>
+    <string name="module_perm_cast">العثور على التلفزيونات في شبكة Wi-Fi لديك وتشغيل الفيديوهات عليها</string>
+    <string name="module_perm_home_actions">إضافة زر في الرئيسية</string>
+    <string name="module_perm_item_menu">إضافة إجراءات إلى قائمة ملف</string>
+    <string name="module_perm_foreground_service">مواصلة العمل في الخلفية، مع إشعار</string>
+    <string name="module_perm_folder_picker">مطالبتك باختيار مجلد</string>
+    <string name="module_perm_file_picker">مطالبتك باختيار ملفات</string>
+    <string name="module_perm_play_for_me">تشغيل فيديوهاتها الخاصة في NexPlayer</string>
+    <string name="module_perm_private_storage">الاحتفاظ بملفاتها الخاصة داخل NexPlayer</string>
+    <string name="module_perm_biometric">مطالبتك ببصمة إصبعك أو وجهك</string>
+    <string name="module_perm_listing">تغيير ما تعرضه قوائم الملفات</string>
+    <string name="module_perm_theme">تغيير مظهر NexPlayer</string>
+
+    <!-- NxInstallActivity / ModuleScreenActivity / ModuleForegroundService -->
+    <string name="nx_install_disabled">الوحدات متوقفة.\n\nفعّل تبويب الوحدات من الإعدادات أولًا، ثم افتح ملف .nx هذا مجددًا.</string>
+    <string name="nx_install_no_file">لم يُعطَ أي ملف وحدة.</string>
+    <string name="nx_install_checking">جارٍ فحص الوحدة…</string>
+    <string name="nx_install_installing">جارٍ التثبيت…</string>
+    <string name="nx_install_running">تثبيت وحدة أخرى قيد التشغيل بالفعل.</string>
+    <string name="module_not_installed">الوحدة غير مثبتة</string>
+    <string name="module_failed_open">فشل فتح الوحدة</string>
+    <string name="module_svc_channel">خدمات الوحدات</string>
+    <string name="module_svc_channel_desc">وحدات NexPlayer قيد التشغيل (مثل خادم SMB)</string>
+    <string name="module_svc_running">الوحدة قيد التشغيل</string>
+    <string name="module_svc_stop">إيقاف</string>
+
+    <!-- Cast UI -->
+    <string name="cast_displays_title">شاشات العرض</string>
+    <string name="cast_displays_hint">اختر تلفزيونًا، ثم شغّل ملفًا كالمعتاد (أو استخدم الإرسال إلى التلفزيون) — سيُشغَّل على التلفزيون بدلًا من هذا الهاتف.</string>
+    <string name="cast_open_controller">فتح وحدة التحكم</string>
+    <string name="cast_disconnect_upper">قطع الاتصال</string>
+    <string name="cast_disconnect">قطع الاتصال</string>
+    <string name="cast_searching_wifi">جارٍ البحث عن تلفزيونات في شبكة Wi-Fi هذه…</string>
+    <string name="cast_searching">جارٍ البحث…</string>
+    <string name="cast_searching_tvs">جارٍ البحث عن تلفزيونات…</string>
+    <string name="cast_search_again">البحث مجددًا</string>
+    <string name="cast_no_device_guide">لم يُعثر على Chromecast. يحتاج التلفزيون إلى Chromecast مدمج (أو Chromecast موصول)، وأن يكون قيد التشغيل وعلى شبكة Wi-Fi نفسها كهذا الهاتف. ثم ابحث مجددًا.</string>
+    <string name="cast_state_connecting">جارٍ الاتصال…</string>
+    <string name="cast_state_buffering">جارٍ التخزين المؤقت…</string>
+    <string name="cast_state_playing">جارٍ التشغيل</string>
+    <string name="cast_state_paused">متوقف مؤقتًا</string>
+    <string name="cast_state_finished">انتهى</string>
+    <string name="cast_state_error">خطأ</string>
+    <string name="cast_state_disconnected">تم قطع الاتصال</string>
+    <string name="cast_state_connected">متصل</string>
+    <string name="cast_state_connecting_to">جارٍ الاتصال بـ %1$s…</string>
+    <string name="cast_state_buffering_on">جارٍ التخزين المؤقت على %1$s…</string>
+    <string name="cast_state_playing_on">جارٍ التشغيل على %1$s</string>
+    <string name="cast_state_paused_on">متوقف مؤقتًا على %1$s</string>
+    <string name="cast_state_finished_on">انتهى على %1$s</string>
+    <string name="cast_state_failed_on">فشل التشغيل على %1$s</string>
+    <string name="cast_state_tv_disconnected">تم قطع اتصال التلفزيون</string>
+    <string name="cast_state_connected_renderer">متصل بجهاز العرض «%1$s»</string>
+    <string name="cast_state_connected_play">متصل بجهاز العرض «%1$s» — شغّل ملفًا كالمعتاد</string>
+    <string name="cast_state_connected_to">متصل بـ %1$s</string>
+    <string name="cast_state_casting_to">جارٍ الإرسال إلى %1$s</string>
+    <string name="cast_section_tv">التلفزيون</string>
+    <string name="cast_section_now_playing">يُشغَّل الآن</string>
+    <string name="cast_section_last_error">آخر خطأ</string>
+    <string name="cast_section_diagnostics">معلومات التشخيص</string>
+    <string name="cast_copy_last_error">نسخ آخر خطأ</string>
+    <string name="cast_last_error_copied">تم نسخ آخر خطأ</string>
+    <string name="cast_error_copied">تم نسخ الخطأ</string>
+    <string name="cast_diag_hint">اضغط مطولًا على معلومات التشخيص للنسخ.</string>
+    <string name="cast_diag_copied">تم نسخ معلومات التشخيص.</string>
+    <string name="cast_guide">اضغط أيقونة الإرسال في أي ترويسة، واختر تلفزيونك في شاشات العرض، ثم شغّل أي ملف كالمعتاد (أو استخدم الإرسال إلى التلفزيون في قائمة ملف) — سيُشغَّل على التلفزيون بدلًا من هذا الهاتف، مع عناصر تحكم إرسال عمودية وإشعار وسائط. قطع الاتصال هناك (أو الإيقاف هنا) يعيدك إلى التشغيل المحلي.\n\nيحتاج التلفزيون إلى Chromecast مدمج (أو Chromecast موصول)، على شبكة Wi-Fi نفسها كهذا الهاتف. تُشغَّل الملفات كما هي عندما يدعمها التلفزيون؛ وإلا يحوّلها الهاتف أثناء الإرسال، ما قد يسبب تخزينًا مؤقتًا (خاصة 4K) ويستهلك البطارية. لا يمكن إرسال بث DRM وملفات الخزنة. تُرسَل أيضًا ترجمة .vtt بنفس الاسم بجانب ملف محلي أو ملف شبكة.</string>
+    <string name="cast_tv_not_found">لم يعد هذا التلفزيون موجودًا. ابحث مجددًا.</string>
+    <string name="cast_disconnected_renderer">تم قطع الاتصال بجهاز العرض «%1$s»</string>
+    <string name="cast_disconnected_local">تم قطع الاتصال بجهاز العرض «%1$s». تُشغَّل الملفات على هذا الهاتف مجددًا.</string>
+    <string name="cast_off_note">الإرسال متوقف. فعّل «أيقونة الإرسال في الرئيسية» في ميزات هذه الوحدة لاستخدامه.</string>
+    <string name="cast_tv_default">التلفزيون</string>
+    <string name="cast_played_time">تم تشغيل %1$s</string>
+    <string name="cast_total_time">المجموع %1$s</string>
+    <string name="cast_left_time">تبقى -%1$s</string>
+    <string name="cast_start_failed_retry">تعذر البدء على التلفزيون — اضغط إعادة المحاولة</string>
+    <string name="cast_error_retry">%1$s — اضغط إعادة المحاولة</string>
+    <string name="cast_seek_unavailable">التقديم غير متاح بعد</string>
+    <string name="cast_reading_info">جارٍ قراءة معلومات الملف…</string>
+    <string name="cast_info_title">المعلومات</string>
+    <string name="cast_dim_desc">جارٍ الإرسال — اضغط لإظهار عناصر التحكم</string>
+    <string name="cast_artwork_desc">الغلاف</string>
+    <string name="cast_casting_desc">جارٍ الإرسال</string>
+    <string name="cast_audio_unavailable">مسارات الصوت غير متاحة بعد</string>
+    <string name="cast_track_n">المسار %1$d</string>
+    <string name="cast_audio_title">الصوت</string>
+    <string name="cast_audio_switch_failed">تعذر تبديل مسار الصوت</string>
+    <string name="cast_subtitles_title">الترجمة</string>
+    <string name="cast_subtitles_unsupported">الترجمة غير مدعومة بعد أثناء الإرسال</string>
+    <string name="cast_subtitles_unsupported_vtt">الترجمة غير مدعومة بعد أثناء الإرسال. أُرسلت ترجمة .vtt بنفس الاسم عند بدء التشغيل.</string>
+    <string name="cast_notif_channel">تشغيل الإرسال</string>
+    <string name="cast_notif_channel_desc">عناصر التحكم أثناء تشغيل ملف على التلفزيون</string>
+    <string name="cast_notif_output">الإخراج</string>
+    <string name="cast_replay">إعادة التشغيل</string>
+    <string name="cast_retry">إعادة المحاولة</string>
+    <string name="cast_info_format">التنسيق</string>
+    <string name="cast_info_duration">المدة</string>
+    <string name="cast_info_video">الفيديو</string>
+    <string name="cast_info_resolution">الدقة</string>
+    <string name="cast_info_frame_rate">معدل الإطارات</string>
+    <string name="cast_info_video_bitrate">معدل بت الفيديو</string>
+    <string name="cast_info_audio">الصوت</string>
+    <string name="cast_info_audio_bitrate">معدل بت الصوت</string>
+    <string name="cast_info_sending">جارٍ الإرسال</string>
+    <string name="cast_info_ch">%1$d قناة</string>
+
+    <!-- APK installer -->
+    <string name="apk_install_in_progress">تثبيت APK قيد التنفيذ بالفعل.</string>
+    <string name="apk_install_confirm_title">تثبيت %1$s؟</string>
+    <string name="apk_install_confirm_msg">الملف: %1$s\nالحجم: %2$s\n\nيفتح هذا مثبّت Android. لن يثبّت NexPlayer أي شيء بنفسه.</string>
+    <string name="apk_install_too_large">حجم هذا الملف %1$s — أكبر من حد %2$s لتنزيل APK، لذا لن يُنزَّل.</string>
+    <string name="apk_install_this_title">تثبيت APK هذا؟</string>
+    <string name="apk_install_this_msg">الملف: %1$s\n%2$s\n\nيفتح هذا مثبّت Android. لن يثبّت NexPlayer أي شيء بنفسه.</string>
+    <string name="apk_install_open_settings_failed">تعذر فتح الإعدادات على هذا الجهاز.</string>
+    <string name="apk_download_cancelled">أُلغي التنزيل.</string>
+    <string name="apk_signer_same">يحدّث تطبيقًا موجودًا (المفتاح نفسه)</string>
+    <string name="apk_signer_diff">مفتاح توقيع مختلف عن المثبت — سيرفض Android أو يطلب إلغاء التثبيت</string>
+    <string name="apk_signer_new">تطبيق جديد (غير مثبت حاليًا)</string>
+    <string name="apk_identity_package">الحزمة: %1$s</string>
+    <string name="apk_identity_full">التطبيق: %1$s\nالحزمة: %2$s\nالإصدار: %3$s (%4$d)\nالموقّع: %5$s</string>
+</resources>

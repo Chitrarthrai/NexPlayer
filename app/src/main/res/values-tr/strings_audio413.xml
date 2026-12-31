@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_quality_lossless">Kayıpsız</string>
+    <string name="audio_quality_bit_depth">%1$d-bit</string>
+    <string name="audio_quality_sample_rate">%1$s kHz</string>
+    <string name="audio_quality_bitrate">%1$d kbps</string>
+    <string name="audio_quality_row">Ses kalitesi</string>
+</resources>

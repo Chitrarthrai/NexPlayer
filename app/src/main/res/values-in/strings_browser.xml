@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Header / toolbar penjelajah -->
+    <string name="browser_back">Kembali</string>
+    <string name="browser_search_videos">Cari video</string>
+    <string name="browser_grid_view">Tampilan kisi</string>
+    <string name="browser_list_view">Tampilan daftar</string>
+    <string name="browser_pin_home">Sematkan ke Beranda</string>
+    <string name="browser_unpin_home">Hapus dari Favorit</string>
+    <string name="browser_added_favorite">Ditambahkan ke Favorit</string>
+    <string name="browser_removed_favorite">Dihapus dari Favorit</string>
+    <string name="browser_exit_selection">Keluar dari pilihan</string>
+    <string name="browser_clear_search">Hapus pencarian</string>
+    <string name="browser_nothing_here">Belum ada apa-apa di sini</string>
+    <string name="browser_sign_in">Masuk</string>
+    <string name="browser_details">Detail</string>
+    <string name="browser_usb_removed">Penyimpanan USB dilepas</string>
+    <string name="browser_listing_failed">Ada yang tidak beres — coba lagi, ya.</string>
+    <string name="browser_guest_empty">Masuk untuk melihat folder ini — tamu bisa melihat daftar server, tetapi tidak bisa membuka folder bersamanya.</string>
+    <string name="browser_sign_in_retry_hint">Ketuk MASUK untuk mencoba lagi.</string>
+    <string name="browser_shares_on">Folder bersama di %1$s</string>
+    <string name="browser_phone">Ponsel</string>
+    <string name="browser_diagnostics_label">Diagnostik NexPlayer</string>
+    <string name="browser_new_folder_denied">server tidak mengizinkannya (tidak ada izin untuk mengubah folder ini).</string>
+    <string name="browser_new_folder_readonly">Android tidak mengizinkannya. Penyimpanannya mungkin hanya bisa dibaca.</string>
+
+    <!-- Label singkat tombol urutkan -->
+    <string name="sort_name_az_short">A–Z</string>
+    <string name="sort_name_za_short">Z–A</string>
+    <string name="sort_newest_short">Terbaru</string>
+    <string name="sort_oldest_short">Terlama</string>
+    <string name="sort_largest_short">Terbesar</string>
+
+    <!-- Dialog login tersimpan / nama folder bersama / masuk -->
+    <string name="browser_sign_in_other">Masuk sebagai pengguna lain</string>
+    <string name="browser_cancel">Batal</string>
+    <string name="browser_username">Nama pengguna</string>
+    <string name="browser_password">Kata sandi</string>
+    <string name="browser_guest">Tamu</string>
+
+    <!-- Akar pemilih (ItemSource) -->
+    <string name="pick_root_internal">Penyimpanan internal</string>
+    <string name="pick_root_local">Jaringan lokal</string>
+    <string name="pick_root_usb">Penyimpanan USB</string>
+
+    <!-- Subjudul baris / lencana (MediaAdapter) -->
+    <string name="row_folder">Folder</string>
+    <string name="row_video">Video</string>
+    <string name="row_audio">Audio</string>
+    <string name="row_file">File</string>
+    <string name="row_apk">APK</string>
+    <string name="row_apk_size">APK • %1$s</string>
+    <string name="row_badge_up_next">Berikutnya</string>
+    <string name="row_badge_resume">Lanjutkan</string>
+    <string name="row_badge_watched">Sudah ditonton</string>
+    <string name="row_more_options">Opsi lainnya untuk %1$s</string>
+    <string name="row_more">Opsi lainnya</string>
+    <string name="row_selected">Terpilih</string>
+    <string name="row_left">%1$s tersisa</string>
+    <string name="row_minutes">%1$d mnt</string>
+    <string name="row_hours_minutes">%1$d j %2$d mnt</string>
+
+    <!-- Pencarian / filter (SearchFilter) -->
+    <string name="search_no_filter_match">Tidak ada video yang cocok dengan filter ini</string>
+    <string name="search_chip_selected">%1$s, dipilih</string>
+
+    <!-- Chip terakhir diputar / berikutnya (PlaybackLauncher) -->
+    <string name="chip_up_next_desc">Episode berikutnya — ketuk untuk memutar</string>
+    <string name="chip_last_played_desc">Episode terakhir diputar — ketuk untuk melanjutkan</string>
+
+    <!-- Beranda -->
+    <string name="home_refresh">Segarkan</string>
+    <string name="home_updated">Baru saja diperbarui • %1$d video</string>
+    <string name="home_drives_connected">%1$d drive terhubung</string>
+    <string name="home_usb_title">Penyimpanan USB</string>
+    <string name="home_internal_title">Memori internal</string>
+    <string name="home_local_title">Jaringan lokal</string>
+    <string name="home_no_favourites">Belum ada Favorit — ketuk bintang pada folder untuk menyematkannya</string>
+    <string name="home_continue_desc">%1$s: %2$s, %3$s</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_videos_tab">ভিডিও ট্যাব</string>
+    <string name="settings_videos_tab_note">নিচের বারে সব ভিডিও আর হোমের খোঁজার বোতাম দেখান</string>
+</resources>

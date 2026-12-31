@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Penyiapan (layar Izin) -->
+    <string name="perm_remote_mode">Mode Remot</string>
+    <string name="perm_remote_mode_sub">Hanya remot TV — tanpa pustaka media, tanpa izin penyimpanan. Sandingkan TV dan kontrol dari sini</string>
+
+    <!-- Pengaturan, kedua mode -->
+    <string name="settings_group_app_mode">Mode aplikasi</string>
+    <string name="remote_mode_row">Beralih ke Mode Remot</string>
+    <string name="remote_mode_row_note_regular">Gunakan NexPlayer hanya sebagai remot TV</string>
+    <string name="remote_mode_row_value_regular">Biasa</string>
+    <string name="remote_mode_row_value_remote">Remot</string>
+    <string name="remote_mode_switch_regular">Beralih ke mode Biasa</string>
+    <string name="remote_mode_switch_regular_note">Kembalikan Beranda, media, dan modul</string>
+
+    <!-- Peringatan beralih mode -->
+    <string name="remote_mode_to_remote_title">Beralih ke Mode Remot?</string>
+    <string name="remote_mode_to_remote_msg">NexPlayer akan dimulai ulang hanya sebagai remot TV: daftar TV tersanding dan Pengaturan, tidak ada yang lain.\n\nBeranda, media, Cast, dan modul disembunyikan, bukan dihapus — semuanya, termasuk TV yang tersanding, tetap ada saat beralih kembali. Mode Remot tidak memerlukan izin penyimpanan.</string>
+    <string name="remote_mode_to_remote_confirm">Beralih dan mulai ulang</string>
+    <string name="remote_mode_to_regular_title">Beralih ke mode Biasa?</string>
+    <string name="remote_mode_to_regular_msg">NexPlayer akan dimulai ulang dengan tampilan lengkap: Beranda, media, modul, dan Pengaturan.\n\nTV yang tersanding tetap terbawa — jika ada TV yang tersanding, Remot TV tetap ada di bilah bawah. Tidak ada izin yang diminta sekarang; akses penyimpanan bisa diberikan nanti di Pengaturan › Izin &amp; penyiapan. Tidak ada yang dihapus.</string>
+    <string name="remote_mode_to_regular_confirm">Beralih dan mulai ulang</string>
+    <string name="remote_mode_switch_failed">Tidak bisa menyimpan peralihan mode — tidak ada yang diubah.</string>
+    <string name="remote_mode_blocked">Mode Remot aktif — beralih ke mode Biasa di Pengaturan untuk memakai ini.</string>
+
+    <!-- Pengaturan minimal Mode Remot: opsi Remot TV -->
+    <string name="remote_mode_group_remote">Remot TV</string>
+    <string name="remote_mode_paired">TV tersanding</string>
+    <string name="remote_mode_paired_note">Tambah, sandingkan, atau hapus TV di halaman Remot</string>
+    <string name="remote_mode_paired_none">Belum ada</string>
+    <string name="remote_mode_wake">Bangunkan TV (Daya)</string>
+    <string name="remote_mode_wake_note">Daya membangunkan TV. Untuk membangunkan dari siaga, atur MAC Wake-on-LAN dari menu TV di halaman Remot</string>
+    <string name="remote_mode_notif">Notifikasi remot</string>
+    <string name="remote_mode_notif_note">⚡ Daya, ▶️ putar, dan 🔇 bisukan untuk TV, tanpa membuka remot</string>
+    <string name="remote_mode_notif_on">Diizinkan</string>
+    <string name="remote_mode_notif_off">Tidak diizinkan</string>
+    <string name="remote_mode_tile">Tile Pengaturan Cepat</string>
+    <string name="remote_mode_tile_note">Buka Remot TV langsung dari panel Pengaturan Cepat</string>
+    <string name="remote_mode_tile_add">Tambah tile</string>
+    <string name="remote_mode_tile_manual_title">Tambah tile Remot TV</string>
+    <string name="remote_mode_tile_manual_msg">Tarik turun panel Pengaturan Cepat, ketuk tombol edit (pensil), lalu tambahkan tile Remot TV. Sekali ketuk langsung membuka remot.</string>
+
+    <!-- Pengaturan minimal Mode Remot: diagnostik -->
+    <string name="remote_mode_group_diag">Diagnostik</string>
+    <string name="remote_mode_verbose_note">Menulis log debug ke cache aplikasi, untuk Tentang › Simpan log debug</string>
+    <string name="remote_mode_about_note">Versi, kredit, dan log debug</string>
+</resources>

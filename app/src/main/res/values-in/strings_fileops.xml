@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fileops_folder">Folder</string>
+    <string name="fileops_audio">Audio</string>
+    <string name="fileops_left">%1$s tersisa</string>
+    <string name="fileops_unavailable">%1$s, tidak tersedia. %2$s</string>
+    <string name="fileops_fav_added">Ditambahkan ke Favorit</string>
+    <string name="fileops_fav_removed">Dihapus dari Favorit</string>
+    <string name="fileops_this_phone">ponsel ini</string>
+    <string name="fileops_in_transfer">Ini sedang disalin atau dipindahkan sekarang. Tunggu sampai selesai, lalu coba lagi.</string>
+    <string name="fileops_in_transfer_note">Sedang menyalin atau memindahkan</string>
+    <string name="fileops_share_truncated">Membagikan %1$d video pertama dari folder ini.</string>
+
+    <string name="rename_no_permission">NexPlayer memerlukan akses penyimpanan untuk mengganti nama ini. Izinkan dulu, lalu ketuk Ganti nama lagi.</string>
+    <string name="rename_gone">Sudah tidak ada di sana — mungkin sudah dipindahkan atau dihapus.</string>
+    <string name="rename_exists">Sudah ada yang bernama “%1$s” di folder ini.</string>
+    <string name="rename_not_allowed_local">Android tidak mengizinkan penggantian nama. Penyimpanannya mungkin hanya bisa dibaca.</string>
+    <string name="rename_not_allowed_server">Server tidak mengizinkan penggantian nama (tidak ada izin untuk mengubah folder ini).</string>
+    <string name="rename_in_use">File sedang dipakai di server. Tutup dulu di sana, lalu coba lagi.</string>
+    <string name="rename_signin_rejected">Login ditolak — NexPlayer tidak bisa mengganti nama ini.</string>
+    <string name="rename_failed">Penggantian nama tidak berhasil: %1$s</string>
+    <string name="rename_signin_cancelled">Login dibatalkan — nama tidak diubah.</string>
+
+    <string name="signin_title">Masuk ke %1$s</string>
+    <string name="signin_message">Server ini memerlukan nama pengguna dan kata sandi.</string>
+    <string name="signin_username">Nama pengguna</string>
+    <string name="signin_password">Kata sandi</string>
+    <string name="signin_connect">Hubungkan</string>
+    <string name="signin_guest">Tamu</string>
+
+    <string name="sel_deleted_one">%1$s dihapus</string>
+    <string name="sel_skipped_list">Dilewati: %1$s</string>
+    <string name="sel_skipped_one">Dilewati: %1$s</string>
+    <string name="sel_signin_needed_source">Perlu masuk ke server sumber.</string>
+    <string name="move_original_changed">“%1$s” berubah saat sedang dipindahkan, jadi file aslinya tetap disimpan.</string>
+    <string name="move_original_kept_state">Sudah disalin ke %1$s, tetapi beberapa file asli tidak bisa dihapus, jadi posisi lanjut dan pilihan treknya tetap tersimpan:</string>
+
+    <string name="details_open_folder">Buka folder</string>
+    <string name="details_play_named">Putar %1$s</string>
+    <string name="details_watched">Sudah ditonton</string>
+    <string name="details_stopped_of">Berhenti di %1$s dari %2$s · %3$s tersisa</string>
+    <string name="details_stopped">Berhenti di %1$s</string>
+    <string name="details_not_played">Belum pernah diputar</string>
+    <string name="details_unknown_value">Tidak diketahui</string>
+    <string name="details_video_count">%1$d video</string>
+    <string name="details_videos_count">%1$d video</string>
+    <string name="details_other_files">, %1$d file lain</string>
+    <string name="details_in_folders"> di %1$d folder</string>
+    <string name="details_contents_partial"> (penghitungan berhenti lebih awal — masih ada lagi)</string>
+    <string name="details_type_file">File %1$s</string>
+    <string name="details_type_plain">File</string>
+    <string name="details_duration_hm">%1$d j %2$d mnt</string>
+    <string name="details_duration_ms">%1$d mnt %2$s dtk</string>
+    <string name="details_remembered_audio">Audio: %1$s</string>
+    <string name="details_remembered_subs">Subtitel: %1$s</string>
+    <string name="details_remembered_off">Mati</string>
+    <string name="details_remembered_folder">%1$s (folder)</string>
+</resources>

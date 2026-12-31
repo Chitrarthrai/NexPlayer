@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_running">%1$s profili</string>
+    <string name="profile_end_desc">Bu profili bitir</string>
+    <string name="profile_end_title">Bu profil bitirilsin mi?</string>
+    <string name="profile_end_button">Bitir</string>
+    <string name="profile_use_pin">PIN kullan</string>
+    <string name="profile_pin_new">Bir PIN seçin</string>
+    <string name="profile_pin_repeat">PIN\'i yeniden yazın</string>
+    <string name="profile_pin_current">Geçerli PIN</string>
+    <string name="profile_pin_hint">%1$d ile %2$d basamak arası</string>
+    <string name="profile_pin_warning">Unutmayın. Bir profil çalışırken PIN kaybolursa tek çıkış NexPlayer\'ın verilerini temizlemektir. Bu, Vault\'taki dosyaları da siler.</string>
+    <string name="profile_pin_wrong">Bu PIN doğru değil</string>
+    <string name="profile_pin_failed">PIN kaydedilemedi</string>
+    <string name="profile_next">Sonraki</string>
+    <string name="profile_save">Kaydet</string>
+    <string name="profile_blocked">Bu profilde kullanılamıyor</string>
+    <plurals name="profile_wait_s">
+        <item quantity="other">Çok fazla yanlış deneme. %1$d saniye sonra yeniden deneyin.</item>
+    </plurals>
+    <plurals name="profile_wait_m">
+        <item quantity="other">Çok fazla yanlış deneme. %1$d dakika sonra yeniden deneyin.</item>
+    </plurals>
+</resources>

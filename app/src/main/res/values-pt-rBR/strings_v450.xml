@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v450_forget_title">Esquecer %1$s?</string>
+    <string name="v450_forget_msg">Isso exclui tudo o que o NexPlayer armazenou para %1$s: o login salvo, o histórico de reprodução e os pontos de retomada, as faixas de áudio/legenda lembradas, os favoritos, as miniaturas e as listagens em cache. Outros servidores e arquivos locais não são afetados. Você precisará entrar novamente na próxima vez.</string>
+    <string name="v450_forget_confirm">Esquecer tudo</string>
+    <string name="v450_forgotten_toast">%1$s esquecido — login, histórico, favoritos e caches excluídos.</string>
+    <string name="v450_forgotten_status">%1$s esquecido — tudo o que estava armazenado para ele foi excluído.</string>
+    <string name="v450_clear_cache">Limpar cache</string>
+    <string name="v450_clear_cache_note">Miniaturas, ícones, diagnósticos, logs e arquivos temporários</string>
+    <string name="v450_clear_cache_msg">Excluir %1$s de miniaturas, ícones de APK, diagnósticos, logs de depuração e arquivos temporários em cache? Eles são recriados conforme necessário. Logins, favoritos, histórico e configurações são mantidos.</string>
+    <string name="v450_clear_cache_confirm">Limpar cache</string>
+    <string name="v450_cache_cleared_toast">Cache limpo — %1$s liberados.</string>
+    <string name="v450_cache_already_empty">O cache já está vazio.</string>
+    <string name="v450_clear_history">Limpar histórico</string>
+    <string name="v450_clear_history_note">Pontos de retomada, marcas de assistido, Continuar assistindo</string>
+    <string name="v450_clear_history_msg">Excluir todo o histórico de reprodução (%1$d itens)? Os pontos de retomada, as marcas de assistido e o Continuar assistindo serão apagados. Logins, favoritos, faixas lembradas e configurações são mantidos.</string>
+    <string name="v450_clear_history_confirm">Limpar histórico</string>
+    <string name="v450_history_cleared_toast">Histórico limpo — %1$d itens excluídos.</string>
+    <string name="v450_history_already_empty">O histórico já está vazio.</string>
+    <string name="v450_history_entries">%1$d itens</string>
+</resources>

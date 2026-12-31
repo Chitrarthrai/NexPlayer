@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_sleep">স্লিপ</string>
+    <string name="audio_sleep_timer">স্লিপ টাইমার</string>
+    <string name="audio_sleep_message">কত মিনিট পর প্লেব্যাক বন্ধ হবে?</string>
+    <string name="audio_sleep_message_active">প্রায় %1$d মিনিটে বন্ধ হবে। বদলাতে নতুন মিনিট লিখুন।</string>
+    <string name="audio_sleep_hint">মিনিট (1–1440)</string>
+    <string name="audio_sleep_turn_off">বন্ধ করুন</string>
+    <string name="audio_sleep_invalid">1 থেকে 1440-এর মধ্যে একটি পূর্ণ সংখ্যা লিখুন</string>
+    <string name="audio_sleep_not_active">প্লেব্যাক চালু নেই</string>
+    <string name="audio_sleep_desc_off">স্লিপ টাইমার</string>
+    <string name="audio_sleep_desc_on">স্লিপ টাইমার, প্রায় %1$d মিনিট বাকি। বদলাতে বা বন্ধ করতে ট্যাপ করুন</string>
+</resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_remote_mode">Kumanda Modu</string>
+    <string name="perm_remote_mode_sub">Yalnızca TV kumandası — medya kitaplığı yok, depolama izni yok. Bir TV eşleştirip buradan denetleyin</string>
+    <string name="settings_group_app_mode">Uygulama modu</string>
+    <string name="remote_mode_row">Kumanda Modu\'na geç</string>
+    <string name="remote_mode_row_note_regular">NexPlayer\'ı yalnızca TV kumandası olarak kullan</string>
+    <string name="remote_mode_row_value_regular">Normal</string>
+    <string name="remote_mode_row_value_remote">Kumanda</string>
+    <string name="remote_mode_switch_regular">Normal moda geç</string>
+    <string name="remote_mode_switch_regular_note">Ana Sayfa, medya ve modülleri geri getir</string>
+    <string name="remote_mode_to_remote_title">Kumanda Modu\'na geçilsin mi?</string>
+    <string name="remote_mode_to_remote_msg">NexPlayer yalnızca TV kumandası olarak yeniden başlayacak: eşleştirilen TV listesi ve Ayarlar, başka bir şey yok.\n\nAna Sayfa, medya, Cast ve modüller gizlenir, silinmez — eşleştirilen TV\'leriniz dahil her şey geri geçtiğinizde hâlâ burada olur. Kumanda Modu\'nda depolama izni gerekmez.</string>
+    <string name="remote_mode_to_remote_confirm">Geç ve yeniden başlat</string>
+    <string name="remote_mode_to_regular_title">Normal moda geçilsin mi?</string>
+    <string name="remote_mode_to_regular_msg">NexPlayer tam düzenle yeniden başlayacak: Ana Sayfa, medya, modüller ve Ayarlar.\n\nEşleştirilen TV\'leriniz taşınır — bir TV eşleştirilmişse TV Kumandası alt çubukta açık kalır. Şimdi izin istenmez; depolama erişimini daha sonra Ayarlar › İzinler ve kurulum\'dan verebilirsiniz. Hiçbir şey silinmez.</string>
+    <string name="remote_mode_to_regular_confirm">Geç ve yeniden başlat</string>
+    <string name="remote_mode_switch_failed">Mod geçişi kaydedilemedi — hiçbir şey değişmedi.</string>
+    <string name="remote_mode_blocked">Kumanda Modu açık — bunu kullanmak için Ayarlar\'dan Normal moda geçin.</string>
+    <string name="remote_mode_group_remote">TV Kumandası</string>
+    <string name="remote_mode_paired">Eşleştirilen TV\'ler</string>
+    <string name="remote_mode_paired_note">Kumanda sayfasından TV ekleyin, eşleştirin veya kaldırın</string>
+    <string name="remote_mode_paired_none">Henüz yok</string>
+    <string name="remote_mode_wake">TV\'yi uyandır (Güç)</string>
+    <string name="remote_mode_wake_note">Güç TV\'yi uyandırır. Bekleme modundan uyandırmak için Kumanda sayfasındaki TV menüsünden Wake-on-LAN MAC adresini ayarlayın</string>
+    <string name="remote_mode_notif">Kumanda bildirimi</string>
+    <string name="remote_mode_notif_note">Kumandayı açmadan TV\'niz için ⚡ Güç, ▶️ oynat ve 🔇 sessize al</string>
+    <string name="remote_mode_notif_on">İzin verildi</string>
+    <string name="remote_mode_notif_off">İzin verilmedi</string>
+    <string name="remote_mode_tile">Hızlı Ayarlar kutucuğu</string>
+    <string name="remote_mode_tile_note">TV Kumandası\'nı doğrudan Hızlı Ayarlar panelinden açın</string>
+    <string name="remote_mode_tile_add">Kutucuk ekle</string>
+    <string name="remote_mode_tile_manual_title">TV Kumandası kutucuğunu ekle</string>
+    <string name="remote_mode_tile_manual_msg">Hızlı Ayarlar panelini aşağı çekin, düzenle (kalem) düğmesine dokunun ve TV Kumandası kutucuğunu ekleyin. Ona bir dokunuş kumandayı açar.</string>
+    <string name="remote_mode_group_diag">Tanılama</string>
+    <string name="remote_mode_verbose_note">Hata ayıklama günlüklerini uygulama önbelleğine yazar; Hakkında › Hata ayıklama günlüğünü kaydet içindir</string>
+    <string name="remote_mode_about_note">Sürüm, katkılar ve hata ayıklama günlükleri</string>
+</resources>

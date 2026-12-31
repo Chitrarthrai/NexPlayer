@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Extracted UI strings for Modules, Cast, APK Installer, Layouts and App Language. -->
+<resources>
+    <!-- App language switcher (Settings) -->
+    <string name="settings_app_lang">Bahasa</string>
+    <string name="settings_app_lang_note">Bahasa antarmuka aplikasi</string>
+    <string name="settings_app_lang_system">Bawaan sistem</string>
+    <string name="settings_lang_ru">Rusia</string>
+
+    <!-- Manifest / Layouts / Common -->
+    <string name="nx_install_label">Pasang modul NexPlayer</string>
+    <string name="cast_to_tv">Cast ke TV</string>
+    <string name="cast_casting_to_tap">Cast ke %1$s — ketuk untuk Layar</string>
+    <string name="cast_name">Cast</string>
+    <string name="cast_subtitle">Chromecast / Cast bawaan TV</string>
+    <string name="menu_send_to_tv">Kirim ke TV</string>
+    <string name="menu_send_to_tv_named">Kirim ke TV · %1$s</string>
+    <string name="about_downloads">Unduhan</string>
+
+    <!-- Settings Modules dialogs &amp; legacy note -->
+    <string name="settings_modules_installed_title">Modul masih terpasang</string>
+    <plurals name="settings_modules_installed_msg">
+        <item quantity="one">%1$d modul terpasang. Hapus dulu di bagian Modul, lalu matikan tab Modul.</item>
+        <item quantity="other">%1$d modul terpasang. Hapus dulu di bagian Modul, lalu matikan tab Modul.</item>
+    </plurals>
+    <string name="settings_modules_repo_title">Modul</string>
+    <string name="settings_modules_repo_msg">Modul resmi tersedia di repo modul resmi NexPlayer.\n\nBerkas modul .nx juga bisa ditambahkan lewat Pasang modul di bagian Modul, atau dibuka dengan NexPlayer.</string>
+    <string name="updates_moved_note">Pemeriksaan pembaruan kini berupa modul opsional. Pasang Updates dari tab Modul, atau cek GitHub di Tentang.</string>
+
+    <!-- Modules screen &amp; detail -->
+    <plurals name="modules_installed_count">
+        <item quantity="one">%1$d terpasang</item>
+        <item quantity="other">%1$d terpasang</item>
+    </plurals>
+    <string name="modules_quarantined_row">%1$s — tidak dapat dimuat\n%2$s\nPasang salinan baru untuk memperbaikinya, atau ketuk untuk menghapus berkas ini</string>
+    <string name="modules_delete_refused_title">Hapus berkas modul yang ditolak?</string>
+    <string name="modules_delete_refused_msg">%1$s\n%2$s\n\nMemasang salinan baru modul ini akan memperbaikinya dan data tersimpannya tetap aman. Menghapus hanya menghilangkan berkasnya; data tersimpan tetap ada di perangkat.</string>
+    <string name="modules_deleted_file">%1$s dihapus</string>
+    <string name="modules_delete_failed">Gagal menghapus: %1$s</string>
+    <string name="modules_refused">Modul ditolak: %1$s</string>
+    <string name="modules_install_running">Pemasangan modul lain sedang berjalan</string>
+    <string name="modules_installed_toast">%1$s terpasang</string>
+    <string name="modules_updated_restart">%1$s diperbarui — mulai ulang NexPlayer untuk memuatnya</string>
+    <string name="modules_install_failed">Gagal memasang: %1$s</string>
+    <string name="modules_delete_title">Hapus %1$s?</string>
+    <string name="modules_delete_default_msg">Modul akan dihapus dari NexPlayer.</string>
+    <string name="modules_delete_running">Penghapusan modul lain sedang berjalan</string>
+    <string name="modules_removing">Menghapus…</string>
+    <string name="modules_restoring_progress">Memulihkan… %1$d%% · %2$.0f MiB/dtk</string>
+    <string name="modules_delete_stopped_title">Penghapusan dihentikan</string>
+    <string name="modules_delete_stopped_msg">%1$d berkas tidak dapat dipulihkan, modul tetap dipertahankan. %2$s\n\nHapus paksa akan tetap menghapus modul tanpa memulihkan berkas. Datanya tetap ada di perangkat apa adanya.</string>
+    <string name="modules_keep_module">Pertahankan modul</string>
+    <string name="modules_force_delete">Hapus paksa</string>
+    <string name="modules_deleted_restart">%1$s dihapus. Mulai ulang NexPlayer agar kodenya berhenti sepenuhnya.</string>
+    <string name="modules_deleted_restored_restart">%1$s dihapus, %2$d berkas dipulihkan. Mulai ulang NexPlayer agar kodenya berhenti sepenuhnya.</string>
+    <string name="modules_restored_delete_failed">Data modul berhasil dipulihkan, tetapi berkas gagal dihapus: %1$s</string>
+
+    <string name="module_detail_back">‹  Modul</string>
+    <string name="module_detail_back_desc">Kembali ke modul</string>
+    <string name="module_detail_meta_official">NexPlayer · Resmi\nVersi %1$s</string>
+    <string name="module_detail_meta_community">%1$s · Komunitas\nVersi %2$s</string>
+    <string name="module_detail_community_warn">Modul komunitas — tidak diverifikasi oleh NexPlayer. Modul ini menjalankan kode di dalam NexPlayer.</string>
+    <string name="module_detail_open">Buka %1$s</string>
+    <string name="module_detail_settings_head">PENGATURAN</string>
+    <string name="module_detail_features_head">FITUR</string>
+    <string name="module_detail_delete">Hapus modul</string>
+    <string name="module_detail_delete_desc">Hapus modul %1$s</string>
+    <string name="module_row_desc">Modul %1$s, versi %2$s</string>
+    <string name="module_row_desc_attention">Modul %1$s, versi %2$s, perlu perhatian</string>
+
+    <!-- Known official module short descriptions -->
+    <string name="module_short_abrepeat">Ulangi bagian video dengan tepat</string>
+    <string name="module_short_backup">Simpan dan pulihkan pengaturan</string>
+    <string name="module_short_cast">Chromecast / Cast bawaan TV</string>
+    <string name="module_short_dlna">Server DLNA di Wi-Fi</string>
+    <string name="module_short_mediainfo">Kualitas dan codec di Detail</string>
+    <string name="module_short_playercontrols">Kecerahan, volume, dan kunci</string>
+    <string name="module_short_playertheme">Buat tema sendiri</string>
+    <string name="module_short_skipintro">Lewati intro dan kredit</string>
+    <string name="module_short_smbserver">Bagikan folder lewat SMB</string>
+    <string name="module_short_subtitles">Pencarian subtitel online</string>
+    <string name="module_short_themes">Tema untuk seluruh pemutar</string>
+    <string name="module_short_updates">Cek harian, pasang sekali ketuk</string>
+    <string name="module_short_privacy">Profil anak dan tamu</string>
+    <string name="module_short_watchstats">Durasi tonton, tontonan teratas, dan streak</string>
+    <string name="module_short_vault">Berkas terenkripsi biometrik</string>
+
+    <!-- Module install consent &amp; permissions -->
+    <string name="module_consent_official">Modul resmi — tanda tangan terverifikasi.</string>
+    <string name="module_consent_community">Modul komunitas — TIDAK diverifikasi oleh NexPlayer.</string>
+    <string name="module_consent_version">%1$s v%2$s (kode %3$d)</string>
+    <string name="module_consent_author">Pembuat: %1$s</string>
+    <string name="module_consent_id">ID modul: %1$s</string>
+    <string name="module_consent_corrupt">Salinan yang terpasang tidak dapat dibaca (rusak). Memasang berkas ini akan memperbaikinya; data tersimpan modul tetap aman.</string>
+    <string name="module_consent_replaces">Menggantikan v%1$s yang terpasang (kode %2$d) → kode %3$d</string>
+    <string name="module_consent_same_ver"> — versi sama, pasang ulang</string>
+    <string name="module_consent_downgrade">Versi ini LEBIH LAMA dari yang terpasang — pemasangan akan DITOLAK (turun versi). Hapus modulnya dulu untuk kembali ke versi ini.</string>
+    <string name="module_consent_diff_key">Ditandatangani dengan kunci pembuat yang BERBEDA dari yang terpasang — pemasangan akan DITOLAK.</string>
+    <string name="module_consent_added_perms">Penggunaan baru yang dinyatakan: %1$s</string>
+    <string name="module_consent_removed_perms">Tidak lagi dinyatakan: %1$s</string>
+    <string name="module_consent_added_features">Fitur baru (mulai dalam keadaan MATI, nyalakan di halaman modul): %1$s</string>
+    <string name="module_consent_no_sandbox">Modul ini menjalankan kode di dalam NexPlayer dengan akses yang sama seperti NexPlayer sendiri (berkas, jaringan, dan login tersimpan). Tidak ada sandbox.</string>
+    <string name="module_consent_declared">Penggunaan yang dinyatakan (menurut modul — tidak ditegakkan): %1$s</string>
+    <string name="module_consent_none_declared">tidak ada yang dinyatakan</string>
+    <string name="module_consent_sensitive_official">Akses sensitif ke host (khusus modul resmi): %1$s</string>
+    <string name="module_consent_sensitive_community">Akses sensitif ke host dinyatakan (%1$s) — NexPlayer TIDAK akan memberikannya ke modul komunitas.</string>
+    <string name="module_consent_fingerprint">Sidik jari kunci pembuat:\n%1$s</string>
+    <string name="module_consent_legacy_v1">Ditandatangani dengan tanda tangan lama v1.</string>
+
+    <string name="module_perm_player_events">Melihat video yang diputar dan kapan</string>
+    <string name="module_perm_player_controls">Mengontrol pemutar video</string>
+    <string name="module_perm_media_info">Membaca detail berkas video</string>
+    <string name="module_perm_app_update">Menawarkan pembaruan NexPlayer untuk dipasang</string>
+    <string name="module_perm_lan_media">Menemukan dan menjelajahi server media di Wi-Fi</string>
+    <string name="module_perm_lan_server">Membagikan berkas dari ponsel ini di Wi-Fi</string>
+    <string name="module_perm_network_state">Melihat detail jaringan Wi-Fi</string>
+    <string name="module_perm_smb_login">Membaca kata sandi server tersimpan (khusus modul resmi)</string>
+    <string name="module_perm_profile_lock">Mengunci NexPlayer ke satu profil dengan PIN (khusus modul resmi)</string>
+    <string name="module_perm_app_backup">Mencadangkan dan memulihkan pengaturan, riwayat, dan login server tersimpan (khusus modul resmi)</string>
+    <string name="module_perm_cast">Menemukan TV di Wi-Fi dan memutar video di TV tersebut</string>
+    <string name="module_perm_home_actions">Menambah tombol di Beranda</string>
+    <string name="module_perm_item_menu">Menambah tindakan ke menu berkas</string>
+    <string name="module_perm_foreground_service">Tetap bekerja di latar belakang dengan notifikasi</string>
+    <string name="module_perm_folder_picker">Meminta memilih folder</string>
+    <string name="module_perm_file_picker">Meminta memilih berkas</string>
+    <string name="module_perm_play_for_me">Memutar videonya sendiri di NexPlayer</string>
+    <string name="module_perm_private_storage">Menyimpan berkasnya sendiri di dalam NexPlayer</string>
+    <string name="module_perm_biometric">Meminta sidik jari atau wajah</string>
+    <string name="module_perm_listing">Mengubah tampilan daftar berkas</string>
+    <string name="module_perm_theme">Mengubah tampilan NexPlayer</string>
+
+    <!-- NxInstallActivity / ModuleScreenActivity / ModuleForegroundService -->
+    <string name="nx_install_disabled">Modul sedang dimatikan.\n\nAktifkan tab Modul dari Pengaturan dulu, lalu buka berkas .nx ini lagi.</string>
+    <string name="nx_install_no_file">Tidak ada berkas modul yang diberikan.</string>
+    <string name="nx_install_checking">Memeriksa modul…</string>
+    <string name="nx_install_installing">Memasang…</string>
+    <string name="nx_install_running">Pemasangan modul lain sedang berjalan.</string>
+    <string name="module_not_installed">Modul belum terpasang</string>
+    <string name="module_failed_open">Modul gagal dibuka</string>
+    <string name="module_svc_channel">Layanan modul</string>
+    <string name="module_svc_channel_desc">Modul NexPlayer yang sedang berjalan (mis. SMB Server)</string>
+    <string name="module_svc_running">Modul sedang berjalan</string>
+    <string name="module_svc_stop">Hentikan</string>
+
+    <!-- Cast UI -->
+    <string name="cast_displays_title">Layar</string>
+    <string name="cast_displays_hint">Pilih TV, lalu putar berkas seperti biasa (atau gunakan Kirim ke TV) — video akan diputar di TV, bukan di ponsel ini.</string>
+    <string name="cast_open_controller">Buka pengontrol</string>
+    <string name="cast_disconnect_upper">PUTUSKAN</string>
+    <string name="cast_disconnect">Putuskan</string>
+    <string name="cast_searching_wifi">Mencari TV di Wi-Fi ini…</string>
+    <string name="cast_searching">Mencari…</string>
+    <string name="cast_searching_tvs">Mencari TV…</string>
+    <string name="cast_search_again">Cari lagi</string>
+    <string name="cast_no_device_guide">Chromecast tidak ditemukan. TV harus memiliki Chromecast bawaan (atau Chromecast yang terpasang), dalam keadaan menyala, dan terhubung ke Wi-Fi yang sama dengan ponsel ini. Lalu cari lagi.</string>
+    <string name="cast_state_connecting">Menghubungkan…</string>
+    <string name="cast_state_buffering">Buffering…</string>
+    <string name="cast_state_playing">Memutar</string>
+    <string name="cast_state_paused">Dijeda</string>
+    <string name="cast_state_finished">Selesai</string>
+    <string name="cast_state_error">Kesalahan</string>
+    <string name="cast_state_disconnected">Terputus</string>
+    <string name="cast_state_connected">Terhubung</string>
+    <string name="cast_state_connecting_to">Menghubungkan ke %1$s…</string>
+    <string name="cast_state_buffering_on">Buffering di %1$s…</string>
+    <string name="cast_state_playing_on">Memutar di %1$s</string>
+    <string name="cast_state_paused_on">Dijeda di %1$s</string>
+    <string name="cast_state_finished_on">Selesai di %1$s</string>
+    <string name="cast_state_failed_on">Pemutaran gagal di %1$s</string>
+    <string name="cast_state_tv_disconnected">TV terputus</string>
+    <string name="cast_state_connected_renderer">Terhubung ke renderer \'%1$s\'</string>
+    <string name="cast_state_connected_play">Terhubung ke renderer \'%1$s\' — putar berkas seperti biasa</string>
+    <string name="cast_state_connected_to">Terhubung ke %1$s</string>
+    <string name="cast_state_casting_to">Cast ke %1$s</string>
+    <string name="cast_section_tv">TV</string>
+    <string name="cast_section_now_playing">Sedang diputar</string>
+    <string name="cast_section_last_error">Kesalahan terakhir</string>
+    <string name="cast_section_diagnostics">Diagnostik</string>
+    <string name="cast_copy_last_error">Salin kesalahan terakhir</string>
+    <string name="cast_last_error_copied">Kesalahan terakhir disalin</string>
+    <string name="cast_error_copied">Kesalahan disalin</string>
+    <string name="cast_diag_hint">Tekan lama diagnostik untuk menyalin.</string>
+    <string name="cast_diag_copied">Diagnostik disalin.</string>
+    <string name="cast_guide">Ketuk ikon Cast di header mana pun, pilih TV di Layar, lalu putar berkas apa pun seperti biasa (atau gunakan Kirim ke TV di menu berkas) — video akan diputar di TV, bukan di ponsel ini, dengan kontrol Cast potret dan notifikasi media. PUTUSKAN di sana (atau Hentikan di sini) untuk kembali memutar di ponsel.\n\nTV harus memiliki Chromecast bawaan (atau Chromecast yang terpasang) dan terhubung ke Wi-Fi yang sama dengan ponsel ini. Berkas diputar apa adanya jika didukung TV; jika tidak, ponsel akan mengonversinya sambil mengirim, yang bisa menyebabkan buffering (terutama 4K) dan memakai baterai. Streaming DRM dan berkas Vault tidak dapat di-Cast. Subtitel .vtt dengan nama yang sama di samping berkas lokal atau jaringan juga akan dikirim.</string>
+    <string name="cast_tv_not_found">TV itu tidak ditemukan lagi. Cari lagi.</string>
+    <string name="cast_disconnected_renderer">Terputus dari renderer \'%1$s\'</string>
+    <string name="cast_disconnected_local">Terputus dari renderer \'%1$s\'. Berkas kini diputar di ponsel ini lagi.</string>
+    <string name="cast_off_note">Cast sedang mati. Nyalakan \"Ikon Cast di Beranda\" di fitur modul ini untuk menggunakannya.</string>
+    <string name="cast_tv_default">TV</string>
+    <string name="cast_played_time">%1$s diputar</string>
+    <string name="cast_total_time">total %1$s</string>
+    <string name="cast_left_time">sisa %1$s</string>
+    <string name="cast_start_failed_retry">Tidak dapat mulai di TV — ketuk Coba lagi</string>
+    <string name="cast_error_retry">%1$s — ketuk Coba lagi</string>
+    <string name="cast_seek_unavailable">Geser posisi belum tersedia</string>
+    <string name="cast_reading_info">Membaca informasi berkas…</string>
+    <string name="cast_info_title">Informasi</string>
+    <string name="cast_dim_desc">Sedang Cast — ketuk untuk menampilkan kontrol</string>
+    <string name="cast_artwork_desc">Gambar sampul</string>
+    <string name="cast_casting_desc">Sedang Cast</string>
+    <string name="cast_audio_unavailable">Trek Audio belum tersedia</string>
+    <string name="cast_track_n">Trek %1$d</string>
+    <string name="cast_audio_title">Audio</string>
+    <string name="cast_audio_switch_failed">Tidak dapat mengganti trek Audio</string>
+    <string name="cast_subtitles_title">Subtitel</string>
+    <string name="cast_subtitles_unsupported">Subtitel belum didukung saat Cast</string>
+    <string name="cast_subtitles_unsupported_vtt">Subtitel belum didukung saat Cast. Subtitel .vtt dengan nama yang sama sudah dikirim saat pemutaran dimulai.</string>
+    <string name="cast_notif_channel">Pemutaran Cast</string>
+    <string name="cast_notif_channel_desc">Kontrol saat berkas diputar di TV</string>
+    <string name="cast_notif_output">Output</string>
+    <string name="cast_replay">Putar ulang</string>
+    <string name="cast_retry">Coba lagi</string>
+    <string name="cast_info_format">Format</string>
+    <string name="cast_info_duration">Durasi</string>
+    <string name="cast_info_video">Video</string>
+    <string name="cast_info_resolution">Resolusi</string>
+    <string name="cast_info_frame_rate">Laju bingkai</string>
+    <string name="cast_info_video_bitrate">Bitrate video</string>
+    <string name="cast_info_audio">Audio</string>
+    <string name="cast_info_audio_bitrate">Bitrate Audio</string>
+    <string name="cast_info_sending">Mengirim</string>
+    <string name="cast_info_ch">%1$d kanal</string>
+
+    <!-- APK installer -->
+    <string name="apk_install_in_progress">Pemasangan APK lain sedang berlangsung.</string>
+    <string name="apk_install_confirm_title">Pasang %1$s?</string>
+    <string name="apk_install_confirm_msg">Berkas: %1$s\nUkuran: %2$s\n\nIni akan membuka pemasang Android. NexPlayer tidak akan memasang apa pun sendiri.</string>
+    <string name="apk_install_too_large">Berkas ini berukuran %1$s — lebih besar dari batas unduhan APK %2$s, jadi tidak akan diunduh.</string>
+    <string name="apk_install_this_title">Pasang APK ini?</string>
+    <string name="apk_install_this_msg">Berkas: %1$s\n%2$s\n\nIni akan membuka pemasang Android. NexPlayer tidak akan memasang apa pun sendiri.</string>
+    <string name="apk_install_open_settings_failed">Tidak dapat membuka Pengaturan di perangkat ini.</string>
+    <string name="apk_download_cancelled">Unduhan dibatalkan.</string>
+    <string name="apk_signer_same">Memperbarui aplikasi yang sudah ada (kunci sama)</string>
+    <string name="apk_signer_diff">Kunci penandatanganan BERBEDA dari yang terpasang — Android akan menolaknya atau meminta aplikasi lama dicopot dulu</string>
+    <string name="apk_signer_new">Aplikasi baru (belum terpasang)</string>
+    <string name="apk_identity_package">Paket: %1$s</string>
+    <string name="apk_identity_full">Aplikasi: %1$s\nPaket: %2$s\nVersi: %3$s (%4$d)\nPenandatangan: %5$s</string>
+</resources>

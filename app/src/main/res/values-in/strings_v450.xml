@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lupakan server: semuanya untuk server itu ikut terhapus. -->
+    <string name="v450_forget_title">Lupakan %1$s?</string>
+    <string name="v450_forget_msg">Ini menghapus semua yang disimpan NexPlayer untuk %1$s: login tersimpan, riwayat tontonan dan posisi lanjut, trek audio/subtitel yang diingat, Favorit, thumbnail, dan daftar dalam cache. Server lain dan file lokal tidak tersentuh. Nanti akan diminta masuk lagi.</string>
+    <string name="v450_forget_confirm">Lupakan semuanya</string>
+    <string name="v450_forgotten_toast">%1$s dilupakan — login, riwayat, Favorit, dan cache dihapus.</string>
+    <string name="v450_forgotten_status">%1$s dilupakan — semua yang tersimpan untuknya sudah dihapus.</string>
+
+    <!-- Pengaturan › Pustaka: bersihkan cache / hapus riwayat. -->
+    <string name="v450_clear_cache">Bersihkan cache</string>
+    <string name="v450_clear_cache_note">Thumbnail, ikon, diagnostik, log, dan file sementara</string>
+    <string name="v450_clear_cache_msg">Hapus %1$s cache thumbnail, ikon APK, diagnostik, log debug, dan file sementara? Semuanya akan dibuat lagi saat diperlukan. Login, Favorit, riwayat, dan pengaturan tetap tersimpan.</string>
+    <string name="v450_clear_cache_confirm">Bersihkan cache</string>
+    <string name="v450_cache_cleared_toast">Cache dibersihkan — %1$s dibebaskan.</string>
+    <string name="v450_cache_already_empty">Cache sudah kosong.</string>
+    <string name="v450_clear_history">Hapus riwayat</string>
+    <string name="v450_clear_history_note">Posisi lanjut, tanda sudah ditonton, Lanjut menonton</string>
+    <string name="v450_clear_history_msg">Hapus semua riwayat tontonan (%1$d entri)? Posisi lanjut, tanda sudah ditonton, dan Lanjut menonton akan hilang. Login, Favorit, trek yang diingat, dan pengaturan tetap tersimpan.</string>
+    <string name="v450_clear_history_confirm">Hapus riwayat</string>
+    <string name="v450_history_cleared_toast">Riwayat dihapus — %1$d entri dihapus.</string>
+    <string name="v450_history_already_empty">Riwayat sudah kosong.</string>
+    <string name="v450_history_entries">%1$d entri</string>
+</resources>

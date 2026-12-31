@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_sleep">Suspensión</string>
+    <string name="audio_sleep_timer">Temporizador de suspensión</string>
+    <string name="audio_sleep_message">¿Detener la reproducción después de cuántos minutos?</string>
+    <string name="audio_sleep_message_active">Se detiene en unos %1$d min. Escribe nuevos minutos para cambiarlo.</string>
+    <string name="audio_sleep_hint">Minutos (1–1440)</string>
+    <string name="audio_sleep_turn_off">Desactivar</string>
+    <string name="audio_sleep_invalid">Escribe un número entero de 1 a 1440</string>
+    <string name="audio_sleep_not_active">La reproducción no está activa</string>
+    <string name="audio_sleep_desc_off">Temporizador de suspensión</string>
+    <string name="audio_sleep_desc_on">Temporizador de suspensión, quedan unos %1$d minutos. Toca para cambiarlo o desactivarlo</string>
+</resources>

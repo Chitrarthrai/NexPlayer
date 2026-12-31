@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_sleep">स्लीप</string>
+    <string name="audio_sleep_timer">स्लीप टाइमर</string>
+    <string name="audio_sleep_message">कितने मिनट बाद प्लेबैक रोकें?</string>
+    <string name="audio_sleep_message_active">लगभग %1$d मिनट में रुकेगा। बदलने के लिए नए मिनट डालें।</string>
+    <string name="audio_sleep_hint">मिनट (1–1440)</string>
+    <string name="audio_sleep_turn_off">बंद करें</string>
+    <string name="audio_sleep_invalid">1 से 1440 तक का पूरा नंबर डालें</string>
+    <string name="audio_sleep_not_active">प्लेबैक सक्रिय नहीं है</string>
+    <string name="audio_sleep_desc_off">स्लीप टाइमर</string>
+    <string name="audio_sleep_desc_on">स्लीप टाइमर, लगभग %1$d मिनट बचे। बदलने या बंद करने के लिए टैप करें</string>
+</resources>

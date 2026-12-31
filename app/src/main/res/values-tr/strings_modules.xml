@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_modules">Modüller</string>
+    <string name="settings_modules_tab">Modüller sekmesi</string>
+    <string name="settings_modules_tab_note">Alt çubukta Modüller\'i göster</string>
+    <string name="modules_title">Modüller</string>
+    <string name="modules_subtitle">Yüklü .nx modülleri</string>
+    <string name="modules_empty">Yüklü modül yok.\nBir .nx dosyası eklemek için Modül yükle\'ye dokunun.</string>
+    <string name="module_add">Modül yükle</string>
+    <string name="module_add_desc">.nx dosyasından modül yükle</string>
+    <string name="module_visit_repo">Depoyu ziyaret et</string>
+</resources>

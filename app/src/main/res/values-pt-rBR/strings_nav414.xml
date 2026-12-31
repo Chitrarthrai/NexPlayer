@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_videos_tab">Aba Vídeos</string>
+    <string name="settings_videos_tab_note">Mostrar Todos os vídeos na barra inferior e o botão de busca no Início</string>
+</resources>

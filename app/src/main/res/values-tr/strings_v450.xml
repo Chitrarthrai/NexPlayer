@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v450_forget_title">%1$s unutulsun mu?</string>
+    <string name="v450_forget_msg">Bu, NexPlayer\'ın %1$s için sakladığı her şeyi siler: kaydedilen giriş, izleme geçmişi ve devam etme noktaları, hatırlanan ses/altyazı parçaları, favoriler, küçük resimler ve önbelleğe alınan listeler. Diğer sunuculara ve yerel dosyalara dokunulmaz. Bir dahaki sefere yeniden giriş yapmanız istenir.</string>
+    <string name="v450_forget_confirm">Her şeyi unut</string>
+    <string name="v450_forgotten_toast">%1$s unutuldu — giriş, geçmiş, favoriler ve önbellekler silindi.</string>
+    <string name="v450_forgotten_status">%1$s unutuldu — onun için saklanan her şey silindi.</string>
+    <string name="v450_clear_cache">Önbelleği temizle</string>
+    <string name="v450_clear_cache_note">Küçük resimler, simgeler, tanılama bilgileri, günlükler ve geçici dosyalar</string>
+    <string name="v450_clear_cache_msg">%1$s önbelleğe alınmış küçük resim, APK simgesi, tanılama bilgisi, hata ayıklama günlüğü ve geçici dosya silinsin mi? Gerektikçe yeniden oluşturulurlar. Girişler, favoriler, geçmiş ve ayarlar saklanır.</string>
+    <string name="v450_clear_cache_confirm">Önbelleği temizle</string>
+    <string name="v450_cache_cleared_toast">Önbellek temizlendi — %1$s boşaltıldı.</string>
+    <string name="v450_cache_already_empty">Önbellek zaten boş.</string>
+    <string name="v450_clear_history">Geçmişi temizle</string>
+    <string name="v450_clear_history_note">Devam etme noktaları, izlendi işaretleri, İzlemeye devam et</string>
+    <string name="v450_clear_history_msg">Tüm izleme geçmişi (%1$d kayıt) silinsin mi? Devam etme noktaları, izlendi işaretleri ve İzlemeye devam et kaybolacak. Girişler, favoriler, hatırlanan parçalar ve ayarlar saklanır.</string>
+    <string name="v450_clear_history_confirm">Geçmişi temizle</string>
+    <string name="v450_history_cleared_toast">Geçmiş temizlendi — %1$d kayıt silindi.</string>
+    <string name="v450_history_already_empty">Geçmiş zaten boş.</string>
+    <string name="v450_history_entries">%1$d kayıt</string>
+</resources>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_back">Voltar</string>
+    <string name="player_audio_subtitles">Áudio e legendas</string>
+    <string name="player_more_options">Mais opções</string>
+    <string name="player_back_seconds">Voltar %1$d segundos</string>
+    <string name="player_forward_seconds">Avançar %1$d segundos</string>
+    <string name="player_play_pause">Reproduzir ou pausar</string>
+    <string name="player_unlock_controls">Desbloquear controles</string>
+    <string name="player_lock_controls">Bloquear controles</string>
+    <string name="player_aspect_ratio">Proporção da tela</string>
+    <string name="player_aspect_fit">Ajustar</string>
+    <string name="player_aspect_fill">Preencher</string>
+    <string name="player_aspect_chip">Proporção: %1$s</string>
+    <string name="player_playback_speed">Velocidade de reprodução</string>
+    <string name="player_sleep_timer">Temporizador para dormir</string>
+    <string name="player_rotate_screen">Girar a tela</string>
+    <string name="player_next_episode">Próximo episódio</string>
+    <string name="player_next_episode_desc">Próximo episódio: %1$s</string>
+    <string name="player_seek_keys_hint">Buscar: Esquerda / Direita = ±3 min</string>
+    <string name="player_portrait">Retrato</string>
+    <string name="player_landscape">Paisagem</string>
+    <string name="player_jump_to_time">Ir para um momento</string>
+    <string name="player_jump_to_time_title">Ir para um momento</string>
+    <string name="player_jump_to_time_message">Digite um momento (mm:ss)</string>
+    <string name="player_go">Ir</string>
+    <string name="player_cancel">Cancelar</string>
+    <string name="player_ok">OK</string>
+    <string name="player_video_information">Informações do vídeo</string>
+    <string name="player_repeat_mode">Modo de repetição: %1$s</string>
+    <string name="player_repeat_one">Repetir um</string>
+    <string name="player_repeat_off">Repetição desativada</string>
+    <string name="player_off">Desativado</string>
+    <string name="player_close">Fechar o player</string>
+    <string name="player_minutes">%1$d minutos</string>
+    <string name="player_minutes_short">%1$d min</string>
+    <string name="player_sleep_timer_chip">Temporizador para dormir: %1$d min</string>
+    <string name="player_info_file">Arquivo: %1$s</string>
+    <string name="player_info_duration">Duração: %1$s</string>
+    <string name="player_info_current_time">Momento atual: %1$s</string>
+    <string name="player_info_audio_track">Faixa de áudio: %1$s</string>
+    <string name="player_info_subtitle_track">Faixa de legenda: %1$s</string>
+    <string name="player_track_disabled">Desativada</string>
+    <string name="player_no_audio_tracks">Nenhuma faixa de áudio</string>
+    <string name="player_no_subtitles">Sem legendas neste vídeo</string>
+    <string name="player_disable_track">Desativar faixa</string>
+    <string name="player_track_selected_desc">%1$s, selecionado</string>
+    <string name="player_error_engine">Não foi possível iniciar o mecanismo do VLC: %1$s</string>
+    <string name="player_error_unknown">erro desconhecido</string>
+    <string name="player_error_playback">Erro de reprodução — este arquivo pode precisar de outro decodificador</string>
+    <string name="player_error_no_video">Nenhum vídeo para reproduzir</string>
+    <string name="player_error_list_tracks">Não foi possível listar as faixas</string>
+    <string name="player_tracks_audio">ÁUDIO</string>
+    <string name="player_tracks_subtitles">LEGENDAS</string>
+    <string name="player_tracks_audio_note">Sua escolha vale para os próximos episódios desta pasta.</string>
+    <string name="player_tracks_subtitles_note">Lembrado por arquivo e por pasta.</string>
+</resources>

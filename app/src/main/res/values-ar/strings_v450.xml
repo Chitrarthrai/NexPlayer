@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lupakan server: semuanya untuk server itu ikut terhapus. -->
+    <string name="v450_forget_title">نسيان %1$s؟</string>
+    <string name="v450_forget_msg">يحذف هذا كل ما خزّنه NexPlayer لـ %1$s: تسجيل الدخول المحفوظ، وسجل المشاهدة ونقاط الاستئناف، ومسارات الصوت والترجمة المحفوظة، والمفضلة، والصور المصغرة والقوائم المؤقتة. لا تُمس الخوادم الأخرى والملفات المحلية. سيُطلب منك تسجيل الدخول مجددًا في المرة القادمة.</string>
+    <string name="v450_forget_confirm">نسيان كل شيء</string>
+    <string name="v450_forgotten_toast">تم نسيان %1$s — حُذف تسجيل الدخول والسجل والمفضلة والذاكرة المؤقتة.</string>
+    <string name="v450_forgotten_status">تم نسيان %1$s — حُذف كل ما كان مخزنًا له.</string>
+
+    <!-- Pengaturan › Pustaka: bersihkan cache / hapus riwayat. -->
+    <string name="v450_clear_cache">مسح الذاكرة المؤقتة</string>
+    <string name="v450_clear_cache_note">الصور المصغرة والأيقونات ومعلومات التشخيص والسجلات والملفات المؤقتة</string>
+    <string name="v450_clear_cache_msg">حذف %1$s من الصور المصغرة المؤقتة وأيقونات APK ومعلومات التشخيص وسجلات التصحيح والملفات المؤقتة؟ تُبنى مجددًا عند الحاجة. يُحتفظ بتسجيلات الدخول والمفضلة والسجل والإعدادات.</string>
+    <string name="v450_clear_cache_confirm">مسح الذاكرة المؤقتة</string>
+    <string name="v450_cache_cleared_toast">تم مسح الذاكرة المؤقتة — تم تحرير %1$s.</string>
+    <string name="v450_cache_already_empty">الذاكرة المؤقتة فارغة بالفعل.</string>
+    <string name="v450_clear_history">مسح السجل</string>
+    <string name="v450_clear_history_note">نقاط الاستئناف وعلامات المشاهدة ومتابعة المشاهدة</string>
+    <string name="v450_clear_history_msg">حذف كل سجل المشاهدة (%1$d إدخال)؟ ستختفي نقاط الاستئناف وعلامات المشاهدة ومتابعة المشاهدة. يُحتفظ بتسجيلات الدخول والمفضلة والمسارات المحفوظة والإعدادات.</string>
+    <string name="v450_clear_history_confirm">مسح السجل</string>
+    <string name="v450_history_cleared_toast">تم مسح السجل — حُذف %1$d إدخال.</string>
+    <string name="v450_history_already_empty">السجل فارغ بالفعل.</string>
+    <string name="v450_history_entries">%1$d إدخال</string>
+</resources>

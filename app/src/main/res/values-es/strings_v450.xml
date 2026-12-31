@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Olvidar servidor: todo lo de ese servidor se elimina también. -->
+    <string name="v450_forget_title">¿Olvidar %1$s?</string>
+    <string name="v450_forget_msg">Esto elimina todo lo que NexPlayer guardó de %1$s: el inicio de sesión guardado, el historial y los puntos de continuación, las pistas de audio y subtítulos recordadas, los favoritos, las miniaturas y los listados en caché. Otros servidores y los archivos locales no se tocan. Se te pedirá iniciar sesión de nuevo la próxima vez.</string>
+    <string name="v450_forget_confirm">Olvidar todo</string>
+    <string name="v450_forgotten_toast">%1$s olvidado: inicio de sesión, historial, favoritos y cachés eliminados.</string>
+    <string name="v450_forgotten_status">%1$s olvidado: se eliminó todo lo guardado de él.</string>
+
+    <!-- Ajustes › Biblioteca: borrar caché / borrar historial. -->
+    <string name="v450_clear_cache">Borrar caché</string>
+    <string name="v450_clear_cache_note">Miniaturas, iconos, diagnóstico, registros y archivos temporales</string>
+    <string name="v450_clear_cache_msg">¿Eliminar %1$s de miniaturas, iconos de APK, diagnóstico, registros de depuración y archivos temporales en caché? Se reconstruyen cuando hacen falta. Los inicios de sesión, favoritos, historial y ajustes se conservan.</string>
+    <string name="v450_clear_cache_confirm">Borrar caché</string>
+    <string name="v450_cache_cleared_toast">Caché borrada: se liberaron %1$s.</string>
+    <string name="v450_cache_already_empty">La caché ya está vacía.</string>
+    <string name="v450_clear_history">Borrar historial</string>
+    <string name="v450_clear_history_note">Puntos de continuación, marcas de visto, Seguir viendo</string>
+    <string name="v450_clear_history_msg">¿Eliminar todo el historial (%1$d entradas)? Los puntos de continuación, las marcas de visto y Seguir viendo desaparecerán. Los inicios de sesión, favoritos, pistas recordadas y ajustes se conservan.</string>
+    <string name="v450_clear_history_confirm">Borrar historial</string>
+    <string name="v450_history_cleared_toast">Historial borrado: %1$d entradas eliminadas.</string>
+    <string name="v450_history_already_empty">El historial ya está vacío.</string>
+    <string name="v450_history_entries">%1$d entradas</string>
+</resources>

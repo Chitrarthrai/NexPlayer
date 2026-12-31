@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Configuración (pantalla de Permisos) -->
+    <string name="perm_remote_mode">Modo control remoto</string>
+    <string name="perm_remote_mode_sub">Solo un control remoto de TV: sin biblioteca multimedia ni permiso de almacenamiento. Vincula una TV y contrólala desde aquí</string>
+
+    <!-- Ajustes, ambos modos -->
+    <string name="settings_group_app_mode">Modo de la app</string>
+    <string name="remote_mode_row">Cambiar a Modo control remoto</string>
+    <string name="remote_mode_row_note_regular">Usar NexPlayer solo como control remoto de TV</string>
+    <string name="remote_mode_row_value_regular">Normal</string>
+    <string name="remote_mode_row_value_remote">Control remoto</string>
+    <string name="remote_mode_switch_regular">Cambiar a modo Normal</string>
+    <string name="remote_mode_switch_regular_note">Recuperar Inicio, contenido y módulos</string>
+
+    <!-- Advertencias al cambiar de modo -->
+    <string name="remote_mode_to_remote_title">¿Cambiar a Modo control remoto?</string>
+    <string name="remote_mode_to_remote_msg">NexPlayer se reiniciará solo como control remoto de TV: la lista de TV vinculadas y Ajustes, nada más.\n\nInicio, contenido, Cast y módulos se ocultan, no se eliminan: todo, incluidas tus TV vinculadas, seguirá aquí cuando vuelvas. En Modo control remoto no se necesita permiso de almacenamiento.</string>
+    <string name="remote_mode_to_remote_confirm">Cambiar y reiniciar</string>
+    <string name="remote_mode_to_regular_title">¿Cambiar a modo Normal?</string>
+    <string name="remote_mode_to_regular_msg">NexPlayer se reiniciará con el diseño completo: Inicio, contenido, módulos y Ajustes.\n\nTus TV vinculadas se conservan: si hay una TV vinculada, el control remoto de TV seguirá activo en la barra inferior. Ahora no se pide ningún permiso; puedes conceder acceso al almacenamiento más tarde en Ajustes › Permisos y configuración. No se elimina nada.</string>
+    <string name="remote_mode_to_regular_confirm">Cambiar y reiniciar</string>
+    <string name="remote_mode_switch_failed">No se pudo guardar el cambio de modo: no se cambió nada.</string>
+    <string name="remote_mode_blocked">El Modo control remoto está activado: cambia a modo Normal en Ajustes para usar esto.</string>
+
+    <!-- Ajustes mínimos del Modo control remoto: opciones de control remoto de TV -->
+    <string name="remote_mode_group_remote">Control remoto de TV</string>
+    <string name="remote_mode_paired">TV vinculadas</string>
+    <string name="remote_mode_paired_note">Agrega, vincula o quita TV en la página Control</string>
+    <string name="remote_mode_paired_none">Aún ninguna</string>
+    <string name="remote_mode_wake">Despertar TV (Encendido)</string>
+    <string name="remote_mode_wake_note">Encendido despierta la TV. Para despertarla desde el modo de espera, configura su MAC de Wake-on-LAN desde el menú de la TV en la página Control</string>
+    <string name="remote_mode_notif">Notificación del control remoto</string>
+    <string name="remote_mode_notif_note">⚡ Encendido, ▶️ reproducir y 🔇 silencio para tu TV, sin abrir el control remoto</string>
+    <string name="remote_mode_notif_on">Permitida</string>
+    <string name="remote_mode_notif_off">No permitida</string>
+    <string name="remote_mode_tile">Botón de Ajustes rápidos</string>
+    <string name="remote_mode_tile_note">Abre el control remoto de TV directamente desde el panel de Ajustes rápidos</string>
+    <string name="remote_mode_tile_add">Agregar botón</string>
+    <string name="remote_mode_tile_manual_title">Agrega el botón de control remoto de TV</string>
+    <string name="remote_mode_tile_manual_msg">Desliza hacia abajo el panel de Ajustes rápidos, toca el botón de editar (lápiz) y agrega el botón de control remoto de TV. Un toque en él abre el control remoto.</string>
+
+    <!-- Ajustes mínimos del Modo control remoto: diagnóstico -->
+    <string name="remote_mode_group_diag">Diagnóstico</string>
+    <string name="remote_mode_verbose_note">Escribe registros de depuración en la caché de la app, para Acerca de › Guardar registro de depuración</string>
+    <string name="remote_mode_about_note">Versión, créditos y registros de depuración</string>
+</resources>

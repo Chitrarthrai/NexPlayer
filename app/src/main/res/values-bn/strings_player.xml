@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_back">পেছনে</string>
+    <string name="player_audio_subtitles">অডিও ও সাবটাইটেল</string>
+    <string name="player_more_options">আরও অপশন</string>
+    <string name="player_back_seconds">%1$d সেকেন্ড পেছনে</string>
+    <string name="player_forward_seconds">%1$d সেকেন্ড সামনে</string>
+    <string name="player_play_pause">চালান বা থামান</string>
+    <string name="player_unlock_controls">কন্ট্রোল আনলক করুন</string>
+    <string name="player_lock_controls">কন্ট্রোল লক করুন</string>
+    <string name="player_aspect_ratio">অ্যাসপেক্ট রেশিও</string>
+    <string name="player_aspect_fit">ফিট</string>
+    <string name="player_aspect_fill">ফিল</string>
+    <string name="player_aspect_chip">অনুপাত: %1$s</string>
+    <string name="player_playback_speed">প্লেব্যাকের গতি</string>
+    <string name="player_sleep_timer">স্লিপ টাইমার</string>
+    <string name="player_rotate_screen">স্ক্রিন ঘোরান</string>
+    <string name="player_next_episode">পরের পর্ব</string>
+    <string name="player_next_episode_desc">পরের পর্ব: %1$s</string>
+    <string name="player_seek_keys_hint">এগিয়ে-পিছিয়ে: বাম / ডান = ±৩ মিনিট</string>
+    <string name="player_portrait">পোর্ট্রেট</string>
+    <string name="player_landscape">ল্যান্ডস্কেপ</string>
+    <string name="player_jump_to_time">নির্দিষ্ট সময়ে যান</string>
+    <string name="player_jump_to_time_title">নির্দিষ্ট সময়ে যান</string>
+    <string name="player_jump_to_time_message">সময় লিখুন (mm:ss)</string>
+    <string name="player_go">যান</string>
+    <string name="player_cancel">বাতিল</string>
+    <string name="player_ok">ঠিক আছে</string>
+    <string name="player_video_information">ভিডিওর তথ্য</string>
+    <string name="player_repeat_mode">রিপিট মোড: %1$s</string>
+    <string name="player_repeat_one">একটাই রিপিট</string>
+    <string name="player_repeat_off">রিপিট বন্ধ</string>
+    <string name="player_off">বন্ধ</string>
+    <string name="player_close">প্লেয়ার বন্ধ করুন</string>
+    <string name="player_minutes">%1$d মিনিট</string>
+    <string name="player_minutes_short">%1$d মিনিট</string>
+    <string name="player_sleep_timer_chip">স্লিপ টাইমার: %1$d মিনিট</string>
+    <string name="player_info_file">ফাইল: %1$s</string>
+    <string name="player_info_duration">সময়কাল: %1$s</string>
+    <string name="player_info_current_time">বর্তমান সময়: %1$s</string>
+    <string name="player_info_audio_track">অডিও ট্র্যাক: %1$s</string>
+    <string name="player_info_subtitle_track">সাবটাইটেল ট্র্যাক: %1$s</string>
+    <string name="player_track_disabled">বন্ধ করা আছে</string>
+    <string name="player_no_audio_tracks">কোনো অডিও ট্র্যাক নেই</string>
+    <string name="player_no_subtitles">এই ভিডিওতে কোনো সাবটাইটেল নেই</string>
+    <string name="player_disable_track">ট্র্যাক বন্ধ করুন</string>
+    <string name="player_track_selected_desc">%1$s, নির্বাচিত</string>
+    <string name="player_error_engine">VLC ইঞ্জিন চালু করা যায়নি: %1$s</string>
+    <string name="player_error_unknown">অজানা ত্রুটি</string>
+    <string name="player_error_playback">প্লেব্যাকে সমস্যা — এই ফাইলের জন্য অন্য ডিকোডার লাগতে পারে</string>
+    <string name="player_error_no_video">চালানোর মতো কোনো ভিডিও নেই</string>
+    <string name="player_error_list_tracks">ট্র্যাকের তালিকা দেখানো যায়নি</string>
+    <string name="player_tracks_audio">অডিও</string>
+    <string name="player_tracks_subtitles">সাবটাইটেল</string>
+    <string name="player_tracks_audio_note">এই পছন্দ এই ফোল্ডারের পরের পর্বগুলোতেও থাকবে।</string>
+    <string name="player_tracks_subtitles_note">প্রতিটি ফাইল ও ফোল্ডারের জন্য মনে রাখা হয়।</string>
+</resources>

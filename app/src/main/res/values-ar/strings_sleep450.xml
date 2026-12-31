@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_sleep">النوم</string>
+    <string name="audio_sleep_timer">مؤقت النوم</string>
+    <string name="audio_sleep_message">إيقاف التشغيل بعد كم دقيقة؟</string>
+    <string name="audio_sleep_message_active">يتوقف بعد حوالي %1$d دقيقة. أدخل دقائق جديدة لتغييره.</string>
+    <string name="audio_sleep_hint">الدقائق (1–1440)</string>
+    <string name="audio_sleep_turn_off">إيقاف</string>
+    <string name="audio_sleep_invalid">أدخل عددًا صحيحًا من 1 إلى 1440</string>
+    <string name="audio_sleep_not_active">التشغيل غير نشط</string>
+    <string name="audio_sleep_desc_off">مؤقت النوم</string>
+    <string name="audio_sleep_desc_on">مؤقت النوم، تبقى حوالي %1$d دقيقة. اضغط للتغيير أو الإيقاف</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_sleep">Tidur</string>
+    <string name="audio_sleep_timer">Pengatur waktu tidur</string>
+    <string name="audio_sleep_message">Hentikan pemutaran setelah berapa menit?</string>
+    <string name="audio_sleep_message_active">Berhenti dalam sekitar %1$d mnt. Masukkan menit baru untuk mengubahnya.</string>
+    <string name="audio_sleep_hint">Menit (1–1440)</string>
+    <string name="audio_sleep_turn_off">Matikan</string>
+    <string name="audio_sleep_invalid">Masukkan bilangan bulat dari 1 sampai 1440</string>
+    <string name="audio_sleep_not_active">Pemutaran tidak aktif</string>
+    <string name="audio_sleep_desc_off">Pengatur waktu tidur</string>
+    <string name="audio_sleep_desc_on">Pengatur waktu tidur, tersisa sekitar %1$d menit. Ketuk untuk mengubah atau mematikan</string>
+</resources>

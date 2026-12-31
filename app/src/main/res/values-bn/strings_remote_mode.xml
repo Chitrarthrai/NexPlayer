@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- সেটআপ (অনুমতির স্ক্রিন) -->
+    <string name="perm_remote_mode">রিমোট মোড</string>
+    <string name="perm_remote_mode_sub">শুধু একটি TV রিমোট — মিডিয়া লাইব্রেরি নেই, স্টোরেজের অনুমতিও লাগবে না। একটি TV পেয়ার করে এখান থেকে নিয়ন্ত্রণ করুন</string>
+
+    <!-- সেটিংস, দুই মোডেই -->
+    <string name="settings_group_app_mode">অ্যাপ মোড</string>
+    <string name="remote_mode_row">রিমোট মোডে যান</string>
+    <string name="remote_mode_row_note_regular">NexPlayer শুধু TV রিমোট হিসেবে ব্যবহার করুন</string>
+    <string name="remote_mode_row_value_regular">সাধারণ</string>
+    <string name="remote_mode_row_value_remote">রিমোট</string>
+    <string name="remote_mode_switch_regular">সাধারণ মোডে যান</string>
+    <string name="remote_mode_switch_regular_note">হোম, মিডিয়া ও মডিউল ফিরিয়ে আনুন</string>
+
+    <!-- মোড বদলানোর সতর্কবার্তা -->
+    <string name="remote_mode_to_remote_title">রিমোট মোডে যাবেন?</string>
+    <string name="remote_mode_to_remote_msg">NexPlayer শুধু TV রিমোট হিসেবে আবার চালু হবে: পেয়ার করা TV-র তালিকা আর সেটিংস, আর কিছু নয়।\n\nহোম, মিডিয়া, Cast ও মডিউল লুকানো থাকবে, মুছে যাবে না — পেয়ার করা TV-সহ সবকিছুই ফিরে এলে আগের মতোই থাকবে। রিমোট মোডে স্টোরেজের অনুমতি লাগবে না।</string>
+    <string name="remote_mode_to_remote_confirm">বদলে আবার চালু করুন</string>
+    <string name="remote_mode_to_regular_title">সাধারণ মোডে যাবেন?</string>
+    <string name="remote_mode_to_regular_msg">NexPlayer পুরো লেআউট নিয়ে আবার চালু হবে: হোম, মিডিয়া, মডিউল ও সেটিংস।\n\nপেয়ার করা TV 그대로 থাকবে — কোনো TV পেয়ার করা থাকলে নিচের বারে TV রিমোট চালুই থাকবে। এখন কোনো অনুমতি চাওয়া হবে না; পরে সেটিংস › অনুমতি ও সেটআপ থেকে স্টোরেজের অনুমতি দেওয়া যাবে। কিছুই মুছে যাবে না।</string>
+    <string name="remote_mode_to_regular_confirm">বদলে আবার চালু করুন</string>
+    <string name="remote_mode_switch_failed">মোড বদলানো সংরক্ষণ করা যায়নি — কিছুই বদলায়নি।</string>
+    <string name="remote_mode_blocked">রিমোট মোড চালু আছে — এটি ব্যবহার করতে সেটিংস থেকে সাধারণ মোডে যান।</string>
+
+    <!-- রিমোট মোডের ছোট সেটিংস: TV রিমোটের অপশন -->
+    <string name="remote_mode_group_remote">TV রিমোট</string>
+    <string name="remote_mode_paired">পেয়ার করা TV</string>
+    <string name="remote_mode_paired_note">রিমোট পেজে TV যোগ করুন, পেয়ার করুন বা সরান</string>
+    <string name="remote_mode_paired_none">এখনও নেই</string>
+    <string name="remote_mode_wake">TV জাগান (পাওয়ার)</string>
+    <string name="remote_mode_wake_note">পাওয়ার TV জাগায়। স্ট্যান্ডবাই থেকে জাগাতে রিমোট পেজে TV-র মেনু থেকে Wake-on-LAN MAC সেট করুন</string>
+    <string name="remote_mode_notif">রিমোট নোটিফিকেশন</string>
+    <string name="remote_mode_notif_note">⚡ পাওয়ার, ▶️ প্লে ও 🔇 মিউট TV-র জন্য, রিমোট না খুলেই</string>
+    <string name="remote_mode_notif_on">অনুমতি আছে</string>
+    <string name="remote_mode_notif_off">অনুমতি নেই</string>
+    <string name="remote_mode_tile">কুইক সেটিংস টাইল</string>
+    <string name="remote_mode_tile_note">কুইক সেটিংস প্যানেল থেকেই সরাসরি TV রিমোট খুলুন</string>
+    <string name="remote_mode_tile_add">টাইল যোগ করুন</string>
+    <string name="remote_mode_tile_manual_title">TV রিমোট টাইল যোগ করুন</string>
+    <string name="remote_mode_tile_manual_msg">কুইক সেটিংস প্যানেলটি নিচে টানুন, সম্পাদনার (পেন্সিল) বোতামে ট্যাপ করুন, তারপর TV রিমোট টাইলটি যোগ করুন। একবার ট্যাপ করলেই রিমোট খুলবে।</string>
+
+    <!-- রিমোট মোডের ছোট সেটিংস: ডায়াগনস্টিকস -->
+    <string name="remote_mode_group_diag">ডায়াগনস্টিকস</string>
+    <string name="remote_mode_verbose_note">অ্যাপ ক্যাশে ডিবাগ লগ লেখে, সম্পর্কে › ডিবাগ লগ সংরক্ষণের জন্য</string>
+    <string name="remote_mode_about_note">সংস্করণ, কৃতিত্ব ও ডিবাগ লগ</string>
+</resources>

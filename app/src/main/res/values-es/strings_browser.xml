@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Encabezado / barra de herramientas del explorador -->
+    <string name="browser_back">Atrás</string>
+    <string name="browser_search_videos">Buscar videos</string>
+    <string name="browser_grid_view">Vista en cuadrícula</string>
+    <string name="browser_list_view">Vista en lista</string>
+    <string name="browser_pin_home">Fijar en Inicio</string>
+    <string name="browser_unpin_home">Quitar de Favoritos</string>
+    <string name="browser_added_favorite">Agregado a Favoritos</string>
+    <string name="browser_removed_favorite">Quitado de Favoritos</string>
+    <string name="browser_exit_selection">Salir de la selección</string>
+    <string name="browser_clear_search">Borrar búsqueda</string>
+    <string name="browser_nothing_here">Aún no hay nada aquí</string>
+    <string name="browser_sign_in">Iniciar sesión</string>
+    <string name="browser_details">Detalles</string>
+    <string name="browser_usb_removed">Almacenamiento USB retirado</string>
+    <string name="browser_listing_failed">Algo salió mal: inténtalo de nuevo.</string>
+    <string name="browser_guest_empty">Inicia sesión para ver esta carpeta: los invitados pueden ver el servidor, pero no abrir sus carpetas compartidas.</string>
+    <string name="browser_sign_in_retry_hint">Toca INICIAR SESIÓN para reintentar.</string>
+    <string name="browser_shares_on">Carpetas compartidas en %1$s</string>
+    <string name="browser_phone">Teléfono</string>
+    <string name="browser_diagnostics_label">Diagnóstico de NexPlayer</string>
+    <string name="browser_new_folder_denied">el servidor no lo permitió (sin permiso para cambiar esta carpeta).</string>
+    <string name="browser_new_folder_readonly">Android no lo permitió. El almacenamiento puede ser de solo lectura.</string>
+
+    <!-- Etiquetas cortas de ordenación -->
+    <string name="sort_name_az_short">A–Z</string>
+    <string name="sort_name_za_short">Z–A</string>
+    <string name="sort_newest_short">Más recientes</string>
+    <string name="sort_oldest_short">Más antiguos</string>
+    <string name="sort_largest_short">Más grandes</string>
+
+    <!-- Diálogo de inicio de sesión guardado / nombres de carpetas compartidas / iniciar sesión -->
+    <string name="browser_sign_in_other">Iniciar sesión como otro usuario</string>
+    <string name="browser_cancel">Cancelar</string>
+    <string name="browser_username">Nombre de usuario</string>
+    <string name="browser_password">Contraseña</string>
+    <string name="browser_guest">Invitado</string>
+
+    <!-- Raíces del selector (ItemSource) -->
+    <string name="pick_root_internal">Almacenamiento interno</string>
+    <string name="pick_root_local">Red local</string>
+    <string name="pick_root_usb">Almacenamiento USB</string>
+
+    <!-- Subtítulos de fila / insignias (MediaAdapter) -->
+    <string name="row_folder">Carpeta</string>
+    <string name="row_video">Video</string>
+    <string name="row_audio">Audio</string>
+    <string name="row_file">Archivo</string>
+    <string name="row_apk">APK</string>
+    <string name="row_apk_size">APK • %1$s</string>
+    <string name="row_badge_up_next">A continuación</string>
+    <string name="row_badge_resume">Continuar</string>
+    <string name="row_badge_watched">Visto</string>
+    <string name="row_more_options">Más opciones para %1$s</string>
+    <string name="row_more">Más opciones</string>
+    <string name="row_selected">Seleccionado</string>
+    <string name="row_left">Quedan %1$s</string>
+    <string name="row_minutes">%1$d min</string>
+    <string name="row_hours_minutes">%1$d h %2$d min</string>
+
+    <!-- Búsqueda / filtro (SearchFilter) -->
+    <string name="search_no_filter_match">Ningún video coincide con este filtro</string>
+    <string name="search_chip_selected">%1$s, seleccionado</string>
+
+    <!-- Chips de último reproducido / siguiente (PlaybackLauncher) -->
+    <string name="chip_up_next_desc">Episodio siguiente: toca para reproducir</string>
+    <string name="chip_last_played_desc">Último episodio reproducido: toca para continuar</string>
+
+    <!-- Inicio -->
+    <string name="home_refresh">Actualizar</string>
+    <string name="home_updated">Actualizado ahora mismo • %1$d videos</string>
+    <string name="home_drives_connected">%1$d unidades conectadas</string>
+    <string name="home_usb_title">Almacenamiento USB</string>
+    <string name="home_internal_title">Memoria interna</string>
+    <string name="home_local_title">Red local</string>
+    <string name="home_no_favourites">Aún no hay favoritos: toca la estrella en una carpeta para fijarla</string>
+    <string name="home_continue_desc">%1$s: %2$s, %3$s</string>
+</resources>

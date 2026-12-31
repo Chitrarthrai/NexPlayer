@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fileops_folder">ফোল্ডার</string>
+    <string name="fileops_audio">অডিও</string>
+    <string name="fileops_left">%1$s বাকি</string>
+    <string name="fileops_unavailable">%1$s পাওয়া যাচ্ছে না। %2$s</string>
+    <string name="fileops_fav_added">প্রিয়তে যোগ হয়েছে</string>
+    <string name="fileops_fav_removed">প্রিয় থেকে সরানো হয়েছে</string>
+    <string name="fileops_this_phone">এই ফোন</string>
+    <string name="fileops_in_transfer">এটি এখন কপি বা সরানো হচ্ছে। শেষ হওয়া পর্যন্ত অপেক্ষা করে আবার চেষ্টা করুন।</string>
+    <string name="fileops_in_transfer_note">কপি বা সরানো চলছে</string>
+    <string name="fileops_share_truncated">এই ফোল্ডারের প্রথম %1$dটি ভিডিও শেয়ার করা হচ্ছে।</string>
+
+    <string name="rename_no_permission">নাম বদলাতে NexPlayer-এর স্টোরেজ অ্যাক্সেস দরকার। অনুমতি দিয়ে আবার নাম বদলানোর চেষ্টা করুন।</string>
+    <string name="rename_gone">এটি আর এখানে নেই — হয়তো সরানো হয়েছে বা মুছে ফেলা হয়েছে।</string>
+    <string name="rename_exists">“%1$s” নামে কিছু ইতিমধ্যে এই ফোল্ডারে আছে।</string>
+    <string name="rename_not_allowed_local">Android নাম বদলাতে দেয়নি। স্টোরেজটি হয়তো শুধু পড়ার জন্য (রিড-অনলি)।</string>
+    <string name="rename_not_allowed_server">সার্ভার নাম বদলাতে দেয়নি (এই ফোল্ডার বদলানোর অনুমতি নেই)।</string>
+    <string name="rename_in_use">ফাইলটি সার্ভারে ব্যবহার হচ্ছে। সেখানে বন্ধ করে আবার চেষ্টা করুন।</string>
+    <string name="rename_signin_rejected">সাইন-ইন গ্রহণ করা হয়নি — NexPlayer নাম বদলাতে পারেনি।</string>
+    <string name="rename_failed">নাম বদলানো যায়নি: %1$s</string>
+    <string name="rename_signin_cancelled">সাইন-ইন বাতিল করা হয়েছে — নাম বদলানো হয়নি।</string>
+
+    <string name="signin_title">%1$s-এ সাইন ইন করুন</string>
+    <string name="signin_message">এই সার্ভারের জন্য ইউজারনেম ও পাসওয়ার্ড দরকার।</string>
+    <string name="signin_username">ইউজারনেম</string>
+    <string name="signin_password">পাসওয়ার্ড</string>
+    <string name="signin_connect">সংযোগ করুন</string>
+    <string name="signin_guest">গেস্ট</string>
+
+    <string name="sel_deleted_one">%1$s মুছে ফেলা হয়েছে</string>
+    <string name="sel_skipped_list">বাদ দেওয়া হয়েছে: %1$s</string>
+    <string name="sel_skipped_one">বাদ দেওয়া হয়েছে: %1$s</string>
+    <string name="sel_signin_needed_source">সোর্স সার্ভারে সাইন ইন করা দরকার।</string>
+    <string name="move_original_changed">সরানোর সময় “%1$s” বদলে গেছে, তাই মূল ফাইলটি রেখে দেওয়া হয়েছে।</string>
+    <string name="move_original_kept_state">%1$s-এ কপি করা হয়েছে, কিন্তু কিছু মূল ফাইল সরানো যায়নি, তাই সেগুলোর রিজিউম অবস্থান ও ট্র্যাক পছন্দ রয়ে গেছে:</string>
+
+    <string name="details_open_folder">ফোল্ডার খুলুন</string>
+    <string name="details_play_named">%1$s চালান</string>
+    <string name="details_watched">দেখা হয়েছে</string>
+    <string name="details_stopped_of">%2$s-এর মধ্যে %1$s-এ থামানো হয়েছে · %3$s বাকি</string>
+    <string name="details_stopped">%1$s-এ থামানো হয়েছে</string>
+    <string name="details_not_played">এখনো চালানো হয়নি</string>
+    <string name="details_unknown_value">অজানা</string>
+    <string name="details_video_count">%1$dটি ভিডিও</string>
+    <string name="details_videos_count">%1$dটি ভিডিও</string>
+    <string name="details_other_files">, %1$dটি অন্য ফাইল</string>
+    <string name="details_in_folders"> %1$dটি ফোল্ডারে</string>
+    <string name="details_contents_partial"> (গণনা মাঝপথে থামানো হয়েছে — আরও আছে)</string>
+    <string name="details_type_file">%1$s ফাইল</string>
+    <string name="details_type_plain">ফাইল</string>
+    <string name="details_duration_hm">%1$d ঘণ্টা %2$d মিনিট</string>
+    <string name="details_duration_ms">%1$d মিনিট %2$s সেকেন্ড</string>
+    <string name="details_remembered_audio">অডিও: %1$s</string>
+    <string name="details_remembered_subs">সাবটাইটেল: %1$s</string>
+    <string name="details_remembered_off">বন্ধ</string>
+    <string name="details_remembered_folder">%1$s (ফোল্ডার)</string>
+</resources>

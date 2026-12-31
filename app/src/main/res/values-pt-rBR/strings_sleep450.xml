@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_sleep">Dormir</string>
+    <string name="audio_sleep_timer">Temporizador para dormir</string>
+    <string name="audio_sleep_message">Parar a reprodução depois de quantos minutos?</string>
+    <string name="audio_sleep_message_active">Para em cerca de %1$d min. Digite novos minutos para alterar.</string>
+    <string name="audio_sleep_hint">Minutos (1–1440)</string>
+    <string name="audio_sleep_turn_off">Desativar</string>
+    <string name="audio_sleep_invalid">Digite um número inteiro de 1 a 1440</string>
+    <string name="audio_sleep_not_active">A reprodução não está ativa</string>
+    <string name="audio_sleep_desc_off">Temporizador para dormir</string>
+    <string name="audio_sleep_desc_on">Temporizador para dormir, cerca de %1$d minutos restantes. Toque para alterar ou desativar</string>
+</resources>

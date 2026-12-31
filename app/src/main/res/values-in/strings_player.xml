@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_back">Kembali</string>
+    <string name="player_audio_subtitles">Audio dan subtitel</string>
+    <string name="player_more_options">Opsi lainnya</string>
+    <string name="player_back_seconds">Mundur %1$d detik</string>
+    <string name="player_forward_seconds">Maju %1$d detik</string>
+    <string name="player_play_pause">Putar atau jeda</string>
+    <string name="player_unlock_controls">Buka kunci kontrol</string>
+    <string name="player_lock_controls">Kunci kontrol</string>
+    <string name="player_aspect_ratio">Rasio aspek</string>
+    <string name="player_aspect_fit">Pas</string>
+    <string name="player_aspect_fill">Penuhi</string>
+    <string name="player_aspect_chip">Aspek: %1$s</string>
+    <string name="player_playback_speed">Kecepatan putar</string>
+    <string name="player_sleep_timer">Pengatur waktu tidur</string>
+    <string name="player_rotate_screen">Putar layar</string>
+    <string name="player_next_episode">Episode berikutnya</string>
+    <string name="player_next_episode_desc">Episode berikutnya: %1$s</string>
+    <string name="player_seek_keys_hint">Geser: Kiri / Kanan = ±3 mnt</string>
+    <string name="player_portrait">Potret</string>
+    <string name="player_landscape">Lanskap</string>
+    <string name="player_jump_to_time">Lompat ke waktu</string>
+    <string name="player_jump_to_time_title">Lompat ke Waktu</string>
+    <string name="player_jump_to_time_message">Masukkan waktu (mm:ss)</string>
+    <string name="player_go">Lompat</string>
+    <string name="player_cancel">Batal</string>
+    <string name="player_ok">OK</string>
+    <string name="player_video_information">Info video</string>
+    <string name="player_repeat_mode">Mode ulangi: %1$s</string>
+    <string name="player_repeat_one">Ulangi satu</string>
+    <string name="player_repeat_off">Ulangi mati</string>
+    <string name="player_off">Mati</string>
+    <string name="player_close">Tutup pemutar</string>
+    <string name="player_minutes">%1$d menit</string>
+    <string name="player_minutes_short">%1$d mnt</string>
+    <string name="player_sleep_timer_chip">Pengatur waktu tidur: %1$d mnt</string>
+    <string name="player_info_file">File: %1$s</string>
+    <string name="player_info_duration">Durasi: %1$s</string>
+    <string name="player_info_current_time">Waktu saat ini: %1$s</string>
+    <string name="player_info_audio_track">Trek audio: %1$s</string>
+    <string name="player_info_subtitle_track">Trek subtitel: %1$s</string>
+    <string name="player_track_disabled">Dinonaktifkan</string>
+    <string name="player_no_audio_tracks">Tidak ada trek audio</string>
+    <string name="player_no_subtitles">Tidak ada subtitel di video ini</string>
+    <string name="player_disable_track">Nonaktifkan trek</string>
+    <string name="player_track_selected_desc">%1$s, dipilih</string>
+    <string name="player_error_engine">Tidak bisa memulai mesin VLC: %1$s</string>
+    <string name="player_error_unknown">kesalahan tidak diketahui</string>
+    <string name="player_error_playback">Kesalahan pemutaran — file ini mungkin memerlukan dekoder lain</string>
+    <string name="player_error_no_video">Tidak ada video untuk diputar</string>
+    <string name="player_error_list_tracks">Tidak bisa menampilkan daftar trek</string>
+    <string name="player_tracks_audio">AUDIO</string>
+    <string name="player_tracks_subtitles">SUBTITEL</string>
+    <string name="player_tracks_audio_note">Pilihan ini berlanjut ke episode berikutnya di folder ini.</string>
+    <string name="player_tracks_subtitles_note">Diingat untuk tiap file dan tiap folder.</string>
+</resources>

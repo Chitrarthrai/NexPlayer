@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- সার্ভার ভুলে যাওয়া: ওই সার্ভারের সবকিছুই মুছে যাবে। -->
+    <string name="v450_forget_title">%1$s ভুলে যাবেন?</string>
+    <string name="v450_forget_msg">NexPlayer %1$s-এর জন্য যা যা সংরক্ষণ করেছে সব মুছে যাবে: সংরক্ষিত লগইন, দেখার ইতিহাস ও রিজিউম পয়েন্ট, মনে রাখা অডিও/সাবটাইটেল ট্র্যাক, ফেভারিট, থাম্বনেইল ও ক্যাশে থাকা তালিকা। অন্য সার্ভার ও লোকাল ফাইলে হাত দেওয়া হবে না। পরের বার আবার সাইন ইন করতে বলা হবে।</string>
+    <string name="v450_forget_confirm">সব ভুলে যান</string>
+    <string name="v450_forgotten_toast">%1$s ভুলে যাওয়া হয়েছে — লগইন, ইতিহাস, ফেভারিট ও ক্যাশ মুছে গেছে।</string>
+    <string name="v450_forgotten_status">%1$s ভুলে যাওয়া হয়েছে — এর জন্য সংরক্ষিত সবকিছু মুছে গেছে।</string>
+
+    <!-- সেটিংস › লাইব্রেরি: ক্যাশ পরিষ্কার / ইতিহাস মোছা। -->
+    <string name="v450_clear_cache">ক্যাশ পরিষ্কার করুন</string>
+    <string name="v450_clear_cache_note">থাম্বনেইল, আইকন, ডায়াগনস্টিকস, লগ ও অস্থায়ী ফাইল</string>
+    <string name="v450_clear_cache_msg">ক্যাশে থাকা থাম্বনেইল, APK আইকন, ডায়াগনস্টিকস, ডিবাগ লগ ও অস্থায়ী ফাইল মোট %1$s মুছবেন? দরকার হলে এগুলো আবার তৈরি হবে। লগইন, ফেভারিট, ইতিহাস ও সেটিংস থেকে যাবে।</string>
+    <string name="v450_clear_cache_confirm">ক্যাশ পরিষ্কার করুন</string>
+    <string name="v450_cache_cleared_toast">ক্যাশ পরিষ্কার হয়েছে — %1$s খালি হয়েছে।</string>
+    <string name="v450_cache_already_empty">ক্যাশ ইতিমধ্যে খালি।</string>
+    <string name="v450_clear_history">ইতিহাস মুছুন</string>
+    <string name="v450_clear_history_note">রিজিউম পয়েন্ট, দেখা হয়েছে এমন চিহ্ন, দেখা চালিয়ে যান</string>
+    <string name="v450_clear_history_msg">সব দেখার ইতিহাস মুছবেন (%1$dটি এন্ট্রি)? রিজিউম পয়েন্ট, দেখা হয়েছে এমন চিহ্ন ও দেখা চালিয়ে যান আর থাকবে না। লগইন, ফেভারিট, মনে রাখা ট্র্যাক ও সেটিংস থেকে যাবে।</string>
+    <string name="v450_clear_history_confirm">ইতিহাস মুছুন</string>
+    <string name="v450_history_cleared_toast">ইতিহাস মোছা হয়েছে — %1$dটি এন্ট্রি মুছে গেছে।</string>
+    <string name="v450_history_already_empty">ইতিহাস ইতিমধ্যে খালি।</string>
+    <string name="v450_history_entries">%1$dটি এন্ট্রি</string>
+</resources>
