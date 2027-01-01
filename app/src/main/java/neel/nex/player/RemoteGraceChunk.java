@@ -434,7 +434,7 @@ final class RemoteGraceChunk {
         if (padForeground()
                 && !c.isConnectingOrConnected()
                 && stillValid(app)) {
-            c.connect(wanted);
+            c.connectQuiet(wanted);
         }
     }
 

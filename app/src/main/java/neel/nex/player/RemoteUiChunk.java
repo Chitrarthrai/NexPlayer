@@ -118,9 +118,14 @@ final class RemoteUiChunk {
         void submitPairingCode(String code);
         void cancelPairing();
         void connect(RemoteStoreChunk.Tv tv);
-        /** BN: connect with NO wake stimulus (sleep-timer
-         *  restore after turning the TV off must not wake
-         *  it straight back up). */
+        /** BV: connect with NO wake stimulus. Pad
+         *  open/resume/widget-open and sleep-timer restore
+         *  use this: merely opening Remote must never wake
+         *  a screen-off TV (BN connect-wake did on Android
+         *  11, where the session is dead by open time).
+         *  Wake stimulus fires only on explicit input
+         *  (key/text/launch/wakeHint/Power toggle) or a
+         *  notification one-shot connectDirect. */
         default void connectQuiet(RemoteStoreChunk.Tv tv) {
             connect(tv);
         }
@@ -632,6 +637,7 @@ final class RemoteUiChunk {
         private long powerToggleTransportElapsed;
         private boolean powerToggleAttemptFailed;
         private boolean attemptTransportUp;
+        private boolean wakeRestartArmed; // BV
         private boolean directConnect; // AI one-shot
         private boolean probeOnly; // BL sleep probe
         private String pendingLaunchPkg;
@@ -1291,12 +1297,12 @@ final class RemoteUiChunk {
             currentTv = tv;
             directConnect = direct;
             pendingCandidates.clear();
-            // BN: connecting itself wakes a screen-off TV —
-            // stimulus (burst/WoL/Cast CONNECT, Cast-session
-            // gated) fires on pad open / one-shot, not only
-            // after a first Power tap. wake() starts the
-            // attempt; the guard covers its in-flight gate.
-            // Sleep probe / quiet restore never wake.
+            // BV: only an explicit-input one-shot
+            // (connectDirect, notification tap) wakes on
+            // connect. Pad open/resume connectQuiet and
+            // the sleep probe never send stimulus; the
+            // first explicit press wakes via
+            // wakeAndReconnect instead.
             if (!probeOnly && !quiet) wake(tv);
             if (!attemptInFlight) attempt(tv, false);
             // Hosts discovery already knows may be this TV at a
@@ -2350,6 +2356,29 @@ final class RemoteUiChunk {
                 return;
             }
             kickReconnect();
+            // BV: the press may land <1.5s into a quiet
+            // pad-open attempt SYN-hanging against the
+            // sleeping TV (no restart above). If still no
+            // transport 1.5s after the press, restart once
+            // against the now-waking TV — same guard
+            // sendPowerToggle already had, now for every
+            // explicit input. Transport-up attempts are
+            // never restarted.
+            if (!wakeRestartArmed) {
+                wakeRestartArmed = true;
+                main.postDelayed(() -> {
+                    wakeRestartArmed = false;
+                    if (!shutdown && wantConnected && !ready
+                            && attemptInFlight
+                            && !attemptTransportUp
+                            && currentTv != null) {
+                        if (powerTogglePending) {
+                            powerToggleAttemptFailed = true;
+                        }
+                        attempt(currentTv, false);
+                    }
+                }, 1_500L);
+            }
         }
 
         @Override public void wakeHint() {

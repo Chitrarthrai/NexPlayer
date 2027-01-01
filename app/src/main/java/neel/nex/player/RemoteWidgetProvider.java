@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -116,6 +117,18 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
      *  probe connection, so the verified Power sends at
      *  the deadline itself, not seconds after it. */
     static final long FINAL_SWAP_MS = 2_500L;
+    /** BU: View.setAlpha(float)/setTranslationX(float)
+     *  became @RemotableViewMethod in Android 12
+     *  (API 31, widget revamp). On Android <=11 the
+     *  launcher throws ActionException applying those
+     *  reflection actions and replaces the whole widget
+     *  with "Problem loading widget" — even idle, since
+     *  updateOne sent them unconditionally. Gate ONLY
+     *  <=11: pill shows/hides by visibility, countdown
+     *  stays live; Android 12+ animation untouched. */
+    static boolean pillAnimSupported(int sdk) {
+        return sdk >= 31;
+    }
     private static float pillAlpha = 1f;
     private static float pillShiftDp = 0f;
     private static long fadeTextMs = -1L;
@@ -387,6 +400,16 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
         // stream and the pill jumped in mid-animation).
         // Fading still sends its static-text start frame.
         if (!appearing) refreshTargets(app);
+        if (!pillAnimSupported(Build.VERSION.SDK_INT)) {
+            // BU Android <=11: no alpha/translation
+            // actions (launcher would kill the widget);
+            // snap by visibility only.
+            pillAlpha = 1f;
+            pillShiftDp = 0f;
+            if (!appearing) fadeTextMs = -1L;
+            partialPill(app, appearing ? 1 : 0, !appearing);
+            return;
+        }
         pillAlpha = appearing ? 0f : 1f;
         pillShiftDp = appearing ? PILL_SHIFT_DP : 0f;
         if (!appearing) partialPill(app, 2, false);
@@ -504,10 +527,15 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
                                         fadeTextMs)));
                     }
                 }
-                views.setFloat(R.id.widgetNexRemoteTimer,
-                        "setAlpha", pillAlpha);
-                views.setFloat(R.id.widgetNexRemoteTimer,
-                        "setTranslationX", shiftPx);
+                if (pillAnimSupported(
+                        Build.VERSION.SDK_INT)) {
+                    views.setFloat(
+                            R.id.widgetNexRemoteTimer,
+                            "setAlpha", pillAlpha);
+                    views.setFloat(
+                            R.id.widgetNexRemoteTimer,
+                            "setTranslationX", shiftPx);
+                }
                 mgr.partiallyUpdateAppWidget(
                         cachedIds[i], views);
             }
@@ -605,12 +633,15 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(
                     R.id.widgetNexRemoteTimer, View.GONE);
         }
-        views.setFloat(R.id.widgetNexRemoteTimer,
-                "setAlpha", pillAlpha);
-        views.setFloat(R.id.widgetNexRemoteTimer,
-                "setTranslationX", pillShiftDp
-                        * ctx.getResources()
-                                .getDisplayMetrics().density);
+        if (pillAnimSupported(Build.VERSION.SDK_INT)) {
+            views.setFloat(R.id.widgetNexRemoteTimer,
+                    "setAlpha", pillAlpha);
+            views.setFloat(R.id.widgetNexRemoteTimer,
+                    "setTranslationX", pillShiftDp
+                            * ctx.getResources()
+                                    .getDisplayMetrics()
+                                    .density);
+        }
         Intent open = new Intent(ctx, RemoteWidgetConfigActivity.class);
         open.putExtra(EXTRA_WIDGET_ID, id);
         open.putExtra(EXTRA_OPEN, true);

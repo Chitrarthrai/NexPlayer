@@ -206,7 +206,7 @@ public class RemoteActivity extends ThemedActivity
             // returns that never went through onStop/onStart
             // still revive a dead session. Live attempts are
             // untouched.
-            controller.connect(padChunk.currentTv());
+            controller.connectQuiet(padChunk.currentTv());
         }
     }
 
@@ -281,7 +281,7 @@ public class RemoteActivity extends ThemedActivity
         RemoteGraceChunk.onPadOpened(this, this, controller,
                 padChunk.currentTv());
         if (!controller.isConnectingOrConnected()) {
-            controller.connect(padChunk.currentTv());
+            controller.connectQuiet(padChunk.currentTv());
         }
     }
 
@@ -399,7 +399,7 @@ public class RemoteActivity extends ThemedActivity
         RemoteGraceChunk.onPadOpened(this, this, controller, tv);
         requestNotifPermissionOnce(tv);
         if (!alreadyLive) {
-            controller.connect(tv);
+            controller.connectQuiet(tv);
         } else if (controller.isConnected()) {
             // padChunk.open() seeds "Connecting…" and a live
             // retained session fires no new state event, so
