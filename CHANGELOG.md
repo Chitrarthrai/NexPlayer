@@ -1,6 +1,6 @@
 # NexPlayer changelog (phone)
 
-## 8.1.8 — 1 Jan 2027 (versionCode 198)
+## 8.2.23 — 2 Jan 2027 (versionCode 223)
 
 One update with everything new since 8.0.5. Install it over
 the previous version: settings, history, saved logins, paired
@@ -26,11 +26,81 @@ TVs and modules carry over. No module update needed.
   live, and fades away when the timer ends. Widget icons
   are now perfectly symmetrical.
 - New pages are translated in all nine languages.
+- **Instant Media Control** (Settings, off by
+  default, replaces Keep Remote ready and the Remote
+  Notification toggle): open the remote to arm it —
+  lock-screen Power / Play-Pause / Mute then work
+  instantly, even minimised. Pressing Back or sliding
+  the notification away stops it; Android may show
+  NexPlayer as active and use a little more battery.
+  Fast and double taps each register exactly once, in
+  order. Compact buttons are spread full-width with
+  wide gaps, and it stays on for hours until you stop
+  it — if Android kills it, it revives itself. Android
+  may ask to allow unrestricted battery so it does not
+  kill it. Opening the remote from the widget now keeps
+  NexPlayer in Recents like opening it from the app
+  icon, so minimising it and opening other apps no
+  longer kills Instant Media Control; only you stopping
+  it (Back, slide away, Stop, toggle off, or swiping
+  NexPlayer from Recents) ends it. Tapping the widget
+  now opens the already-loaded remote instantly, like
+  the notification and Recents, with no white redirect
+  page in between.
 
 ### Fixed
+- Remote keyboard fixed: Space now registers in TV
+  search fields, the previous app's text no longer
+  reappears in the next app, and deleting / cursor
+  edits no longer send DPAD walks or excess deletes
+  that could go Back or crash YouTube. Suggestion /
+  autocorrect replacements now resync the TV text
+  exactly, with no extra undeletable letters. The
+  Fast typing and punctuation (including ?) now
+  coalesce into one exact mirror edit.
+- Sleep timer widget pill is back to its original
+  live Chronometer countdown: it fades away at 00:00
+  on the home screen, and the TV still turns off at
+  the deadline. (The stop-at-zero hold experiments
+  could stall the app, so they were removed.)
+- TV Remote pairing/key handling taken fresh from Pocket
+  Remote (xway98, MIT): pairing, identity certificate,
+  TLS connect and command session follow Pocket exactly,
+  with NexPlayer's different identity added freshly —
+  every pairing/re-pair presents a fresh certificate named
+  "NexPlayer <device> <random code>", new random code
+  every time, saved only after the TV accepts the code.
+- The paired-TV list is simpler: tapping a TV row
+  opens the remote; there is no separate list Power
+  button.
+- Removing a USB/OTG drive no longer risks crashing the
+  app — including while switching between Remote Mode and
+  Regular mode, browsing the drive, or playing a file from
+  it. If the drive is pulled mid-playback, your position
+  is saved and a clear error is shown instead of a crash
+  or a replay of the missing file.
+- Pairing and Remote connection behaviour are restored to the stable 8.2.7 logic.
 - Notification Power / Play-Pause / Mute no longer gets
   slower with repeated use, after minimizing the app, or
-  from the lock screen. Taps stay fast and instant.
+  from the lock screen while Instant Media Control is
+  armed. A dedicated control core tracks every command
+  to written, expired or honestly failed, so fast and
+  double taps are not silently missed; a second Power
+  tap that the TV never confirms is reported on the
+  notification instead of vanishing.
+- The Remote notification shows again on Android 13 and
+  newer (an unsupported spacer made the system drop it;
+  Android 11 was unaffected).
+- Keyboard Space now inserts a real space in TV search
+  fields instead of drifting the typed text out of sync;
+  trailing and double spaces keep working.
+- The Remote notification no longer disappears on
+  Android 12 and newer while armed: it stays present
+  like on Android 11, and sliding it away stops
+  Instant Media Control until the remote is opened
+  again. On slower phones its taps also answer sooner
+  — a connection that is already on its way is no
+  longer thrown away and restarted.
 - TV screen off: the first press — Power, swipe, or any
   button — wakes the TV and works. No second tap, and
   swiping no longer wakes the TV and instantly locks it
@@ -49,9 +119,8 @@ TVs and modules carry over. No module update needed.
   loading truly fails.
 - Remote pad polished with cleaner rims — same shapes,
   same layout, same buttons.
-- The widget countdown never counts into negative time,
-  never jumps back up near the end, and its appear/fade
-  animation stays smooth and inside the widget.
+- The widget countdown appear/fade animation stays
+  smooth and inside the widget.
 
 ### Credits
 - Russian localization and the language switcher by

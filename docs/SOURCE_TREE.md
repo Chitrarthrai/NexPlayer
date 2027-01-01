@@ -1,6 +1,6 @@
-# NexPlayer source tree (8.1.8)
+# NexPlayer source tree (8.2.23)
 
-Full source map (1211 files). Binary assets are stored base64-encoded under
+Full source map (1239 files). Binary assets are stored base64-encoded under
 `binary-assets/`; run `./restore-assets.sh` after cloning to
 restore them to their real paths.
 
@@ -13,9 +13,22 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
 Module Library catalog sync lives in `ModuleLibrary.java`;
 NexRemote sleep timer in `RemoteSleepChunk.java` +
 `RemoteSleepReceiver.java`, with the live widget countdown
-pill in `RemoteWidgetProvider.java`. The live sleep timer
-banner GIF lives in `docs/assets/` (base64 copy under
-`binary-assets/docs/assets/`).
+pill in `RemoteWidgetProvider.java` (pre-CR Chronometer form,
+CV). Instant Media Control survival (CC/CD) lives in
+`RemoteGraceChunk.java` + `RemoteInstantService.java` +
+`RemoteInstantWatchdogReceiver.java`; widget task isolation in
+`RemoteWidgetConfigActivity.java`; widget direct-to-pad tap
+(CE) in `RemoteWidgetProvider.java`; OTG removal hardening
+(CF) in `UsbStorageMonitor.java` + `BrowserActivity.java` +
+`SetupWizardActivity.java` + `PlayerStartChunk.java`;
+paired-TV list row opens pad, no list Power (CI/CG);
+pairing is the fresh Pocket Remote transplant with fresh
+random-code identity (CQ) in `RemotePairingChunk.java` +
+`RemoteIdentityChunk.java` + `RemoteUiChunk.java`; Remote
+keyboard text mirror/sequencer (CS-CU) in
+`RemoteTextSequencer.java` + `RemoteKeyboardEditText.java`.
+The live sleep timer banner GIF lives in `docs/assets/`
+(base64 copy under `binary-assets/docs/assets/`).
 
 - app/
   - src/
@@ -114,8 +127,8 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - FileCopierStartChunk.java
               - FileCopierTransferChunk.java
               - FileDeletePromptChunk.java
-              - FileDeleter.java
               - FileDeleteRunChunk.java
+              - FileDeleter.java
               - FileOps.java
               - FolderAudioPrefs.java
               - FolderSubtitlePrefs.java
@@ -158,8 +171,8 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - ModuleLoader.java
               - ModulePermissions.java
               - ModuleRowView.java
-              - ModulesActivity.java
               - ModuleScreenActivity.java
+              - ModulesActivity.java
               - NavSlotMath.java
               - NetworkGuard.java
               - NetworkSourceSlots.java
@@ -207,12 +220,15 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - RemoteActivity.java
               - RemoteAppsChunk.java
               - RemoteBootReceiver.java
+              - RemoteControlCore.java
               - RemoteDiscoveryChunk.java
               - RemoteDpadView.java
               - RemoteGraceChunk.java
               - RemoteHeaderChunk.java
               - RemoteIdentityChunk.java
               - RemoteInputQueueChunk.java
+              - RemoteInstantService.java
+              - RemoteInstantWatchdogReceiver.java
               - RemoteKeyboardEditText.java
               - RemoteListChunk.java
               - RemoteMode.java
@@ -225,6 +241,7 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - RemoteSleepReceiver.java
               - RemoteStoreChunk.java
               - RemoteSwipeStrokeChunk.java
+              - RemoteTextSequencer.java
               - RemoteTileService.java
               - RemoteTouchpadView.java
               - RemoteUiChunk.java
@@ -241,8 +258,8 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - RemoteWidgetWarmDotsProvider.java
               - RemoteWidgetWarmProvider.java
               - SearchFilter.java
-              - SecretStore.java
               - SecUtil.java
+              - SecretStore.java
               - SelectionBatchDeleteChunk.java
               - SelectionDeleteChunk.java
               - SelectionManager.java
@@ -258,7 +275,6 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - SmbClient.java
               - SmbFilesChunk.java
               - SmbHostResolver.java
-              - SmbjCopy.java
               - SmbNamesChunk.java
               - SmbScanChunk.java
               - SmbSetupActivity.java
@@ -270,14 +286,15 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - SmbSigning.java
               - SmbStateChunk.java
               - SmbUriChunk.java
+              - SmbjCopy.java
               - StreamApiChunk.java
               - ThemeBlur.java
-              - ThemedActivity.java
               - ThemeDecor.java
               - ThemeEngine.java
               - ThemeIcons.java
-              - Themes.java
               - ThemeUserAssets.java
+              - ThemedActivity.java
+              - Themes.java
               - ThumbnailLoader.java
               - TrackActionSlots.java
               - TrackPrefs.java
@@ -936,14 +953,15 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - ModuleLibraryGuardTest.java
               - ModuleModeGuardTest.java
               - ModulePermissionsTest.java
-              - ModulesTabGuardTest.java
               - ModuleVaptGuardTest.java
+              - ModulesTabGuardTest.java
               - NaturalCompareTest.java
               - NavSlotMathTest.java
               - NetworkGuardTest.java
               - NetworkRowsGuardTest.java
               - NetworkSourceSlotsTest.java
               - NetworkTabRemovedGuardTest.java
+              - OtgCfGuardTest.java
               - PassKeyTest.java
               - PlaybackAreaGuardTest.java
               - PlayerCastModeTest.java
@@ -976,6 +994,28 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - RemoteBgBhGuardTest.java
               - RemoteBuGuardTest.java
               - RemoteBvGuardTest.java
+              - RemoteBwGuardTest.java
+              - RemoteBxGuardTest.java
+              - RemoteByGuardTest.java
+              - RemoteBzDismissGuardTest.java
+              - RemoteBzGuardTest.java
+              - RemoteCaCbGuardTest.java
+              - RemoteCaGuardTest.java
+              - RemoteCcGuardTest.java
+              - RemoteCdGuardTest.java
+              - RemoteCeGuardTest.java
+              - RemoteCgGuardTest.java
+              - RemoteChGuardTest.java
+              - RemoteCmGuardTest.java
+              - RemoteCnGuardTest.java
+              - RemoteCoGuardTest.java
+              - RemoteControlCoreByGuardTest.java
+              - RemoteControlCoreGuardTest.java
+              - RemoteCpGuardTest.java
+              - RemoteCqGuardTest.java
+              - RemoteCrGuardTest.java
+              - RemoteCuGuardTest.java
+              - RemoteCvGuardTest.java
               - RemoteInputQueueChunkTest.java
               - RemoteMnoGuardTest.java
               - RemoteModeGuardTest.java
@@ -986,6 +1026,7 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - RemoteSeamlessInsetsGuardTest.java
               - RemoteSwipeStrokeTest.java
               - RemoteTabGuardTest.java
+              - RemoteTapSensitivityGuardTest.java
               - RemoteUiGuardTest.java
               - RemoteUniqueIdentityGuardTest.java
               - RemoteVaptGuardTest.java
@@ -1178,7 +1219,6 @@ banner GIF lives in `docs/assets/` (base64 copy under
       - 2026-12-20-media-info-module-design.md
       - 2026-12-22-watch-stats-module-design.md
       - 2026-12-28-privacy-and-backup-design.md
-  - app-icon.png
   - CAST_HARD_PLAN.md
   - CAST_PLAN.md
   - DESIGN_SPEC.md
@@ -1189,6 +1229,7 @@ banner GIF lives in `docs/assets/` (base64 copy under
   - SECURITY_REVIEW_3.4.md
   - SOURCE_TREE.md
   - VAPT.md
+  - app-icon.png
 - gradle/
   - wrapper/
     - gradle-wrapper.jar
@@ -1346,8 +1387,8 @@ banner GIF lives in `docs/assets/` (base64 copy under
                 - SubtitleIndex.java
                 - SubtitleSettings.java
                 - SubtitleSettingsView.java
-                - SubtitlesModule.java
                 - SubtitleText.java
+                - SubtitlesModule.java
     - make_art.py
   - updates/
     - assets/
@@ -1361,10 +1402,10 @@ banner GIF lives in `docs/assets/` (base64 copy under
                 - DailyCheck.java
                 - UpdateCheck.java
                 - UpdateDownloader.java
+                - UpdateState.java
                 - UpdatesModule.java
                 - UpdatesScreen.java
                 - UpdatesSettingsView.java
-                - UpdateState.java
                 - UpdatesUi.java
     - make_art.py
   - vault/
@@ -1393,8 +1434,8 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - watchstats/
                 - BarsView.java
                 - DayLog.java
-                - Days.java
                 - DayStore.java
+                - Days.java
                 - Period.java
                 - Recorder.java
                 - Sessions.java
@@ -1423,13 +1464,13 @@ banner GIF lives in `docs/assets/` (base64 copy under
   - pack-watchstats-nx.sh
 - .gitattributes
 - .gitignore
-- build.gradle
 - CHANGELOG.md
-- gradle.properties
-- gradlew
-- gradlew.bat
 - LICENSE
 - MODULE_BOUNDARY.md
 - README.md
+- build.gradle
+- gradle.properties
+- gradlew
+- gradlew.bat
 - restore-assets.sh
 - settings.gradle

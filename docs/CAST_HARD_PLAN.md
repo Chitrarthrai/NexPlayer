@@ -13,7 +13,7 @@ a second engine, no fallback chain, no silent substitutions.
 ================================================================
 
 Every route tried on Neel's real TV (Haier Matrixx EE S80,
-Chromecast built-in, 192.168.10.123) + phone, 2026-12-23:
+Chromecast built-in) + phone, 2026-12-23:
 
 | # | Route | Device evidence | Verdict |
 |---|-------|-----------------|---------|

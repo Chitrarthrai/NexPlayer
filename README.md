@@ -15,8 +15,8 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **8.1.8** (Jan 2027,
-versionCode 198) · Latest release: [v8.1.8](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.1.8).
+Package: `neel.nex.player` · Current version: **8.2.23** (Jan 2027,
+versionCode 223) · Latest release: [v8.1.8](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.1.8).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
@@ -38,7 +38,7 @@ details that stay quiet until they matter.
 
 ![NexRemote widgets](docs/assets/nexremote-widget-banner-horizontal.png)
 
-## What's new in 8.1.8
+## What's new in 8.2.23
 
 - **Module Library**: Modules now has Installed and Library
   tabs. Browse the official modules, search, install and
@@ -49,12 +49,41 @@ details that stay quiet until they matter.
   and the TV turns off when the time is up, only if it is
   still on and reachable then — even with the phone locked.
   The live countdown shows on the pad and on the widget.
-- Fixed: notification and lock-screen controls stay fast
+- Fixed: Remote keyboard Space registers, stale
+  previous-app text cleared, cursor/delete edits safe
+  (no DPAD walks / excess DEL); suggestion/autocorrect
+  replacements full-resync the TV text exactly (no
+  extra undeletable letters). Sleep widget pill is
+  back to its original live Chronometer countdown,
+  fading at 00:00 on the home screen. Pairing/key handling taken fresh from Pocket Remote (MIT), with a fresh "NexPlayer <device> <random code>" identity every attempt.
+  Notification and lock-screen controls stay fast
   and instant; a screen-off TV wakes and answers the first
   press, with no second tap and no instant re-lock. Merely
   opening the Remote no longer turns the TV on by itself,
   and the widget no longer shows "Problem loading widget"
-  on Android 11 and lower.
+  on Android 11 and lower. The Remote notification now
+  stays present on Android 12 and newer too while armed,
+  shows again on Android 13 and newer, and its taps
+  answer faster; keyboard Space inserts a real space
+  in TV search fields.
+- **Instant Media Control** (Settings, off by default):
+  open the remote to arm it, then lock-screen Power /
+  Play-Pause / Mute work instantly even minimised.
+  Back or sliding the notification away stops it.
+  Fast and double taps each register exactly once.
+  Compact buttons are spread full-width with wide gaps,
+  and it stays on for hours until you stop it — if
+  Android kills it, it revives itself. Opening the
+  remote from the widget keeps NexPlayer in Recents
+  like the app icon, so minimising it and opening
+  other apps no longer kills it, and tapping the
+  widget reopens the loaded remote instantly with no
+  redirect page.
+- The paired-TV list row opens the remote; there is
+  no separate list Power button.
+- Removing a USB/OTG drive no longer risks crashing the
+  app, even during a mode switch or mid-playback; your
+  position is saved with a clear error instead.
 - Existing modules keep working; no module update needed.
   See `CHANGELOG.md`.
 
