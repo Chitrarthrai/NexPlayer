@@ -183,9 +183,15 @@ public class SetupWizardActivity extends ThemedActivity {
 
     /** Refresh every step's state text from the live device state. */
     private void refreshStates() {
-        refreshStorageState();
-        refreshSmbState();
-        refreshUsbState();
+        // CF: delayed USB refresh must not touch a dead wizard.
+        if (isFinishing() || isDestroyed()) return;
+        try {
+            refreshStorageState();
+            refreshSmbState();
+            refreshUsbState();
+        } catch (Throwable t) {
+            NexLog.survived("setup refresh", t);
+        }
     }
 
     private void refreshStorageState() {

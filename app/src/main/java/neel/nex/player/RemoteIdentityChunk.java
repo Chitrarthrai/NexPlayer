@@ -413,65 +413,27 @@ final class RemoteIdentityChunk {
     }
 
     /**
-     * Pairing identity: the identity to present to the TV for
-     * pairing, always unique-named. An already-unique stored
-     * identity is returned as-is (stable across every pairing
-     * and session). With no usable stored identity a fresh
-     * unique one is created and stored at once — there is no
-     * old trust to protect. With a legacy generic identity a
-     * STAGED unique identity is minted (unique name persisted
-     * first, so a retry presents the same name) but the legacy
-     * identity stays the stored/active one until
-     * commitPairedIdentity() runs after pairing + probe
-     * succeed; cancelling or failing the pairing therefore
-     * changes nothing the TVs trust. Generation-checked and
-     * SECRET_LOCK-held like loadOrCreate. Run off UI thread.
+     * Pairing identity (CN): every attempt mints a staged
+     * fresh cert whose CN/client name is
+     * "NexPlayer <device model> <random code>", the code from
+     * SecureRandom (newSuffix) and different every time. It is
+     * never persisted before commitPairedIdentity() after
+     * pairing + probe succeed; failure/cancel leaves the old
+     * identity/TVs/pins untouched. Run off UI thread.
      */
     static RemoteIdentityChunk loadForPairing(Context ctx, long gen)
             throws IOException, GeneralSecurityException {
         synchronized (SECRET_LOCK) {
             checkGeneration(gen);
-            RemoteIdentityChunk active = activeLocked(ctx, gen);
-            if (active == null) {
-                return createAndStoreActiveLocked(ctx, gen);
-            }
-            if (active.isUniqueIdentity()) {
-                // The cert CN is the truth the TV sees; heal a
-                // missing/stale saved name from it. Best effort:
-                // stability already lives in the cert, so a
-                // failed backfill must not block pairing.
-                if (!active.clientName.equals(savedClientNameLocked(ctx))) {
-                    try {
-                        storeClientNameLocked(ctx, active.clientName, gen);
-                    } catch (IOException ignored) {
-                        // Pairing proceeds with the CN name —
-                        // unless a wipe landed meanwhile, which
-                        // must still win over this pairing.
-                        checkGeneration(gen);
-                    }
-                }
-                return active;
-            }
-            // Legacy generic identity: stage its replacement.
-            if (cachedStagedIdentity != null
-                    && cachedStagedGeneration == gen) {
-                return cachedStagedIdentity;
-            }
-            String name = savedClientNameLocked(ctx);
-            if (name == null) {
-                name = uniqueClientName(Build.MODEL, newSuffix());
-                // Persist BEFORE presenting the name: if this
-                // pairing is abandoned, the retry must present
-                // the same unique name, not mint a new suffix
-                // per attempt. Refuse rather than present an
-                // unstable name.
-                storeClientNameLocked(ctx, name, gen);
-            }
+            // CN: EVERY pairing/re-pair attempt stages a brand-new
+            // RSA cert and a brand-new SecureRandom code alongside
+            // the device model. Nothing is cached or persisted
+            // before pairing + probe succeed, so failure/cancel
+            // leaves the old identity, name, TVs and pins untouched.
+            // A poisoned TV trust entry for the old cert/name can
+            // therefore never block this attempt.
+            String name = uniqueClientName(Build.MODEL, newSuffix());
             RemoteIdentityChunk stagedIdentity = create(name, true);
-            // Stability proof before the TV ever sees it: the
-            // sealed form must round-trip to the same key+cert,
-            // so commit can never replace a working identity
-            // with an unstable store value.
             verifySealedRoundTrip(stagedIdentity);
             checkGeneration(gen);
             cachedStagedIdentity = stagedIdentity;
@@ -1095,11 +1057,11 @@ final class RemoteIdentityChunk {
     }
 
     /**
-     * TCP connect + TLS handshake, each under its own overall
-     * deadline (enforced by a watchdog that closes the
-     * socket — a peer trickling one byte per SoTimeout cannot
-     * stretch it, VAPT M1) and cancellable at any point via
-     * {@code handle}. TLS floor is 1.2 (VAPT L3).
+     * CQ: Pocket Identity.connect exact — one timeout for
+     * TCP + handshake, default TLS protocols/ciphers, socket
+     * SoTimeout = timeout. No TLS floor, cipher filter,
+     * deadline watchdog or phase tagging (all removed).
+     * The handle only lets close/cancel abort in flight.
      */
     private SSLSocket connect(String host, int port, byte[] pinSha256,
                               int tcpTimeoutMs, int handshakeTimeoutMs,
@@ -1110,64 +1072,26 @@ final class RemoteIdentityChunk {
         if (handle.isCancelled()) {
             throw new IOException("connection cancelled");
         }
-        Socket raw = new Socket();
-        // Phase tag for diagnostics: which stage a standby
-        // attempt died in (tcp vs handshake) names the fix.
-        final String[] phase = {"tcp"};
-        final long[] phaseDeadlineAt = {System.nanoTime()
-                + TimeUnit.MILLISECONDS.toNanos(tcpTimeoutMs)};
-        ScheduledFuture<?> deadline = closeAtDeadline(handle, tcpTimeoutMs);
+        int timeoutMs = Math.max(tcpTimeoutMs, handshakeTimeoutMs);
         try {
-            handle.attach(raw);
             SSLContext ctx = SSLContext.getInstance("TLS");
-            ctx.init(new javax.net.ssl.KeyManager[]{new FixedKeyManager(key, cert)},
-                    new TrustManager[]{new PinningTrust(pinSha256)}, null);
-            long tcpDeadlineAt = System.nanoTime()
-                    + TimeUnit.MILLISECONDS.toNanos(tcpTimeoutMs);
-            raw.connect(new InetSocketAddress(host, port),
-                    remainingMs(tcpDeadlineAt));
+            ctx.init(new javax.net.ssl.KeyManager[]{
+                            new FixedKeyManager(key, cert)},
+                    new TrustManager[]{new PinningTrust(pinSha256)},
+                    null);
+            Socket raw = new Socket();
+            handle.attach(raw);
+            raw.connect(new InetSocketAddress(host, port), timeoutMs);
             raw.setTcpNoDelay(true);
             SSLSocket s = (SSLSocket) ctx.getSocketFactory()
                     .createSocket(raw, host, port, true);
             handle.attach(s);
-            applyTlsFloor(s);
-            // TCP done: re-arm the watchdog for the handshake
-            // phase alone, so the handshake budget is measured
-            // from here, not eaten by the connect.
-            deadline.cancel(false);
-            deadline = closeAtDeadline(handle, handshakeTimeoutMs);
-            phase[0] = "handshake";
-            long handshakeDeadlineAt = System.nanoTime()
-                    + TimeUnit.MILLISECONDS.toNanos(handshakeTimeoutMs);
-            phaseDeadlineAt[0] = handshakeDeadlineAt;
-            s.setSoTimeout(remainingMs(handshakeDeadlineAt));
+            s.setSoTimeout(timeoutMs);
             s.startHandshake();
-            if (handle.isCancelled()) {
-                throw new IOException("connection cancelled");
-            }
-            handle.disarmDeadline();
             return s;
         } catch (GeneralSecurityException e) {
-            closeQuietly(raw);
             throw new IOException("TLS setup failed: " + e.getMessage(), e);
-        } catch (IOException | RuntimeException e) {
-            // Handshake/connect failure must not leak the socket.
-            closeQuietly(raw);
-            // Deadline watchdog closes the socket, so a stage
-            // timeout surfaces as a plain SocketException;
-            // re-tag it with the phase that ran out.
-            if (e instanceof java.net.SocketException
-                    && !handle.isCancelled()
-                    && System.nanoTime() >= phaseDeadlineAt[0]) {
-                java.net.SocketTimeoutException tagged =
-                        new java.net.SocketTimeoutException(
-                                phase[0] + "-timeout");
-                tagged.initCause(e);
-                throw tagged;
-            }
-            throw e;
         } finally {
-            deadline.cancel(false);
             if (pinSha256 != null) Arrays.fill(pinSha256, (byte) 0);
         }
     }
@@ -1177,34 +1101,6 @@ final class RemoteIdentityChunk {
                 deadlineAtNanos - System.nanoTime());
         if (left <= 0) throw new IOException("connection timed out");
         return (int) Math.min(left, Integer.MAX_VALUE);
-    }
-
-    /** TLS 1.2+ only, and no clearly-weak cipher suites. */
-    private static void applyTlsFloor(SSLSocket s) throws IOException {
-        List<String> protocols = new ArrayList<>();
-        for (String p : s.getSupportedProtocols()) {
-            if ("TLSv1.2".equals(p) || "TLSv1.3".equals(p)) {
-                protocols.add(p);
-            }
-        }
-        if (protocols.isEmpty()) {
-            throw new IOException("TLS 1.2 is not available");
-        }
-        s.setEnabledProtocols(protocols.toArray(new String[0]));
-        List<String> ciphers = new ArrayList<>();
-        for (String c : s.getEnabledCipherSuites()) {
-            String u = c.toUpperCase(Locale.US);
-            if (u.contains("NULL") || u.contains("EXPORT")
-                    || u.contains("RC4") || u.contains("_DES_")
-                    || u.contains("3DES") || u.contains("MD5")
-                    || u.contains("ANON")) {
-                continue;
-            }
-            ciphers.add(c);
-        }
-        if (!ciphers.isEmpty()) {
-            s.setEnabledCipherSuites(ciphers.toArray(new String[0]));
-        }
     }
 
     private static void closeQuietly(Socket s) {
@@ -1432,20 +1328,23 @@ final class RemoteIdentityChunk {
         byte[] sigAlg = seq(oid("1.2.840.113549.1.1.11"), tlv(0x05));
         byte[] subject = seq(set(seq(oid("2.5.4.3"),
                 tlv(0x0C, name.getBytes(StandardCharsets.UTF_8)))));
+        // CQ: Pocket Identity.selfSigned exact — validity
+        // -60s..+3650d, BasicConstraints CA:true pathlen 0,
+        // SAN = the identity name itself, serial 1000. The
+        // old NexPlayer SAN was a constant for every fresh
+        // identity; Pocket keys SAN to the name.
         long now = System.currentTimeMillis();
-        byte[] validity = seq(
-                utcTime(new Date(now - 24L * 3600 * 1000)),
+        byte[] validity = seq(utcTime(new Date(now - 60_000L)),
                 utcTime(new Date(now + 3650L * 24 * 3600 * 1000)));
-        // BasicConstraints CA:false (empty sequence) — this is
-        // an end-entity client certificate, not a CA (VAPT L4).
-        byte[] basic = seq(oid("2.5.29.19"), tlv(0x04, seq()));
+        byte[] basic = seq(oid("2.5.29.19"), tlv(0x04,
+                seq(tlv(0x01, new byte[]{(byte) 0xFF}),
+                        integer(BigInteger.ZERO))));
         byte[] san = seq(oid("2.5.29.17"),
-                tlv(0x04, seq(tlv(0x82, "nexplayer.local"
+                tlv(0x04, seq(tlv(0x82, name
                         .getBytes(StandardCharsets.US_ASCII)))));
-        BigInteger serial = new BigInteger(63, new SecureRandom()).add(BigInteger.ONE);
         byte[] tbs = seq(
                 tlv(0xA0, integer(BigInteger.valueOf(2))),
-                integer(serial),
+                integer(BigInteger.valueOf(1000)),
                 sigAlg, subject, validity, subject,
                 kp.getPublic().getEncoded(),
                 tlv(0xA3, seq(basic, san)));

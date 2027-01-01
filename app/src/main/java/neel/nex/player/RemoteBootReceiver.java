@@ -44,6 +44,12 @@ public class RemoteBootReceiver extends BroadcastReceiver {
         boolean prepared = BottomNav.remoteTabShown(context)
                 && !RemoteStoreChunk.list(context).isEmpty();
         RemoteGraceChunk.markPrepared(context, prepared);
+        // CC: armed before reboot/update revives (quiet,
+        // never wakes TV). Not armed = nothing starts.
+        // Force-stopped apps receive no boot broadcast.
+        if (RemoteGraceChunk.persistedArmed(context)) {
+            RemoteGraceChunk.reviveIfArmed(context);
+        }
         // BH: alarms die on reboot/update — re-arm a
         // still-future sleep timer, drop a passed one.
         // Still no TV wake: this only re-registers the alarm.

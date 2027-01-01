@@ -209,6 +209,8 @@ final class ProfileLock {
         stopPlayback();
         active = r;
         stopRemote(a);
+        // CE: profile blocks Remote; widget tap -> config gate.
+        RemoteWidgetProvider.updateAll(a);
         goHome(a);
         return null;
     }
@@ -220,6 +222,8 @@ final class ProfileLock {
         stopPlayback();
         sp(a).edit().remove(K_ACTIVE).commit();
         active = null;
+        // CE: Remote unblocked; widget tap -> direct pad again.
+        RemoteWidgetProvider.updateAll(a);
         goHome(a);
     }
 

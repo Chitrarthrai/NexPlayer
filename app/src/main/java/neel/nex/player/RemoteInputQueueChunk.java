@@ -20,14 +20,14 @@ import java.util.List;
  * coalesce into one entry carrying a count, capped so a
  * held rocker/swipe while down cannot blast the TV on
  * ready; an adjacent opposite arrow/volume press cancels
- * one from the run (net movement is what the user meant),
- * and an adjacent second mute parity-cancels. A different
- * input breaks the run, so coalescing never reorders.
- * Adjacent text diffs stay in press order (AF); only a
- * contiguous append coalesces into the tail diff, a
- * launch replaces any older queued launch
- * (latest wins, at its own position), and Power coalesces
- * to one entry wherever it sits.
+ * one from the run (net movement is what the user meant).
+ * CA/CB: Power/Play-Pause/Mute never coalesce or
+ * parity-cancel — every intentional tap is its own
+ * FIFO entry, exactly once. A different input breaks
+ * the run, so coalescing never reorders. Adjacent text
+ * diffs stay in press order (AF); only a contiguous
+ * append coalesces into the tail diff, a launch
+ * replaces any older queued launch (latest wins).
  *
  * A full queue rejects new entries (the caller reports that
  * honestly and still wakes/reconnects) instead of evicting
@@ -73,6 +73,8 @@ final class RemoteInputQueueChunk {
         /** TYPE_TEXT insertion range in the old field (AF). */
         int selStart;
         int selEnd;
+        /** Notification tap sequence, 0 = ordinary. */
+        long seq;
 
         private Entry(int type, int keyCode, String payload,
                       int count, long expiresAt) {
@@ -113,8 +115,10 @@ final class RemoteInputQueueChunk {
         }
 
         Entry copy() {
-            return new Entry(type, keyCode, payload,
+            Entry e = new Entry(type, keyCode, payload,
                     count, expiresAt, selStart, selEnd);
+            e.seq = seq;
+            return e;
         }
 
         boolean fresh(long nowMs) {
@@ -170,22 +174,24 @@ final class RemoteInputQueueChunk {
      *  to short and never queues END_LONG).
      *  @return false if the queue is full, the volume run is
      *          at its cap, or the press is already expired. */
+    /** Exact notification tap: no parity, no coalesce,
+     *  no Power merge. Every fast/double tap is its own
+     *  FIFO entry with its sequence, exactly once. */
+    synchronized boolean offerKeyExact(int keyCode,
+            long nowMs, long ttlMs, long seq) {
+        if (keyCode <= 0 || ttlMs <= 0L) return false;
+        pruneExpired(nowMs);
+        if (entries.size() >= MAX_ENTRIES) return false;
+        Entry e = Entry.key(keyCode, 1, nowMs + ttlMs);
+        e.seq = seq;
+        entries.addLast(e);
+        return true;
+    }
+
     synchronized boolean offerKey(int keyCode, long nowMs,
                                   long ttlMs) {
         if (keyCode <= 0 || ttlMs <= 0L) return false;
         pruneExpired(nowMs);
-        // Power coalesces wherever it sits: one WAKEUP on
-        // ready, expiry refreshed by the latest press.
-        if (keyCode == RemoteSessionChunk.KEY_POWER) {
-            for (Entry e : entries) {
-                if (e.type == TYPE_KEY
-                        && e.keyCode == keyCode) {
-                    e.expiresAt = Math.max(e.expiresAt,
-                            nowMs + ttlMs);
-                    return true;
-                }
-            }
-        }
         Entry tail = entries.peekLast();
         if (tail != null && tail.type == TYPE_KEY) {
             int cap = coalesceCap(keyCode);
@@ -201,21 +207,6 @@ final class RemoteInputQueueChunk {
             if (oppositeKey(keyCode) != 0
                     && tail.keyCode == oppositeKey(keyCode)) {
                 if (--tail.count <= 0) entries.pollLast();
-                return true;
-            }
-            // Adjacent second mute parity-cancels.
-            if (keyCode == RemoteSessionChunk.KEY_VOLUME_MUTE
-                    && tail.keyCode == keyCode) {
-                entries.pollLast();
-                return true;
-            }
-            // BG: adjacent second Play/Pause parity-cancels
-            // too — queued toggles must not stack up and
-            // replay as a burst on ready; two held toggles
-            // are net nothing.
-            if (keyCode == RemoteSessionChunk.KEY_PLAY_PAUSE
-                    && tail.keyCode == keyCode) {
-                entries.pollLast();
                 return true;
             }
         }

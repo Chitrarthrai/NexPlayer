@@ -98,7 +98,7 @@ public class MediaItem {
 
     /** The name as it really is — dots, dashes and underscores intact
      *  (4.1 bug 9). The old displayName() humanized every name, so a
-     *  server "TR3000 (192.168.10.1)" read "192 168 10 1" and folder
+     *  server "Router (192.168.1.1)" read "192 168 1 1" and folder
      *  names lost their dots. Every list/header now shows the true
      *  name; the humanized form survives only for search matching
      *  (humanizedName) and inside shortName(). */

@@ -97,7 +97,7 @@ abstract class PrefsKeysChunk {
     public static final String KEY_VIDEOS_TAB = "show_videos_tab"; // 4.1.4: Videos (All videos) bottom-nav tab + Home search, default false (fresh installs; stored wins)
     public static final String KEY_MODULES_TAB = "show_modules_tab"; // test: Modules bottom-nav tab, default false
     public static final String KEY_REMOTE_TAB = "show_remote_tab"; // test: TV Remote bottom-nav tab, default false
-    public static final String KEY_REMOTE_NOTIF = "remote_notification_enabled"; // Q: default true, both modes
+    public static final String KEY_REMOTE_KEEP_READY = "remote_keep_ready"; // CA/CB Instant Media Control (key kept), default false
     public static final String KEY_REMEMBER_STREAM_LINK = "remember_stream_link"; // BA: default false
     public static final String KEY_CAST_KEEP_LIT = "cast_keep_screen_lit"; // BB: default false
     static final String KEY_LAST_STREAM_LINK = "last_stream_link"; // BA: secure file, only when toggle on

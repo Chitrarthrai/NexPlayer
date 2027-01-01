@@ -224,8 +224,14 @@ public class RemoteActivity extends ThemedActivity
         // whose session a newer instance adopted must not
         // disconnect the shared controller.
         boolean grace = padOpen && padChunk.currentTv() != null
-                && BottomNav.remoteTabShown(this)
                 && RemoteGraceChunk.armGrace(this, this);
+        // CC minimize/Facebook: armed retains on any
+        // onStop gate flicker; explicit Back/X disarms
+        // before finish, never this path.
+        if (!grace && RemoteGraceChunk.armed()
+                && RemoteNotifyChunk.instantPrefOn(this)) {
+            grace = true;
+        }
         if (!grace
                 && !RemoteGraceChunk.ownedByOther(this, controller)) {
             controller.disconnect();
@@ -367,19 +373,6 @@ public class RemoteActivity extends ThemedActivity
         return controller;
     }
 
-    @Override public boolean powerTv(RemoteStoreChunk.Tv tv) {
-        // L/BR: exactly inside Power logic — the same
-        // evidence-based sendPowerToggle as pad/notification
-        // (fast first tap screen-off). Else one-shot
-        // two-phase probe/wake (RemoteNotifyChunk).
-        if (padOpen && tv.host.equals(padHost)
-                && controller.isConnected()) {
-            return controller.sendPowerToggle();
-        }
-        return RemoteNotifyChunk.sendOneShot(
-                this, tv, RemoteUiChunk.KEY_POWER, null);
-    }
-
     @Override public void openRemote(RemoteStoreChunk.Tv tv) {
         padOpen = true;
         padHost = tv.host;
@@ -493,10 +486,14 @@ public class RemoteActivity extends ThemedActivity
         padOpen = false;
         padHost = null;
         controller.releaseAllKeys();
+        // CA/CB: Back/X/re-pair from the pad page is the
+        // deliberate exit — session disconnects even with
+        // keep-ready on. (Minimize/lock is onStop/armGrace
+        // and keeps notification + FGS + session instant.)
         controller.disconnect();
-        // User closed the pad: grace ends immediately, FGS
-        // stops, holder clears. Controller stays alive for
-        // the list page.
+        // Notification + FGS gone too, holder clears,
+        // pairing kept. Controller stays alive (disconnected)
+        // for the list page.
         RemoteGraceChunk.onPadClosed(this);
         padChunk.closeAll();
         // The saved-TV list rebuild runs while header/list/

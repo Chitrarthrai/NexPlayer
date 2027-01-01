@@ -122,6 +122,53 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
      *  makes sense for a start-up (auth) failure, never for an
      *  error after playback was already running. */
     private boolean reachedPlaying;
+    /** CF: vanished-source (OTG pulled mid-play) end/error is
+     *  handled once — save position, honest error, never a
+     *  repeat-one replay of a file that no longer exists. */
+    private boolean vanishedHandled;
+
+    /** True when playUri is a plain local file that is gone.
+     *  Network/content sources cannot be judged this way and
+     *  keep their existing retry/error paths. Pure-ish. */
+    static boolean localSourceVanished(String uri) {
+        if (uri == null || uri.isEmpty()) return false;
+        String path = null;
+        if (uri.startsWith("file://")) {
+            // Pure string strip (no Android Uri) so the guard
+            // tests can prove this on the JVM.
+            path = uri.substring("file://".length());
+            if (!path.startsWith("/")) {
+                int slash = path.indexOf('/');
+                path = slash >= 0 ? path.substring(slash) : null;
+            }
+            if (path != null) {
+                try {
+                    path = java.net.URLDecoder.decode(
+                            path, "UTF-8");
+                } catch (Throwable ignored) {}
+            }
+        } else if (uri.startsWith("/")) {
+            path = uri;
+        }
+        if (path == null || path.isEmpty()) return false;
+        try { return !new java.io.File(path).exists(); }
+        catch (Throwable ignored) { return false; }
+    }
+
+    private boolean handleVanishedSource() {
+        if (!localSourceVanished(playUri)) return false;
+        if (vanishedHandled) return true;
+        vanishedHandled = true;
+        NexLog.note("player source vanished");
+        try { moduleEventsStop(false); } catch (Throwable ignored) {}
+        try { savePosition(); } catch (Throwable ignored) {}
+        abandonVideoAudioFocus();
+        setPlayIcon(false);
+        if (!isFinishing() && !isDestroyed()) {
+            showErrorDialog(getString(R.string.player_error_playback));
+        }
+        return true;
+    }
     /** Initial-buffering watchdog: a start that never reaches
      *  Playing (half-open SMB, sleeping disk, dead DLNA) used
      *  to sit on a black screen forever with no error. Safe
@@ -286,6 +333,7 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
         // here with smbLegacyUriRetry set; reachedPlaying is
         // already false on that path by construction.)
         if (!smbLegacyUriRetry) reachedPlaying = false;
+        vanishedHandled = false;
         returnPositionMs = -1;
         clearReturnFrame();
         handler.removeCallbacks(trackSwitchResume);
@@ -414,6 +462,9 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
 
         player.setEventListener(new MediaPlayer.EventListener() {
             @Override public void onEvent(MediaPlayer.Event event) {
+              // CF: no libVLC event (OTG pulled mid-play included)
+              // may crash the app through Java dispatch.
+              try {
                 switch (event.type) {
                     case MediaPlayer.Event.Playing:
                         reachedPlaying = true;
@@ -539,6 +590,10 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                             setPlayIcon(false);
                             break;
                         }
+                        // CF: fake end from a pulled OTG drive —
+                        // save once + honest error, never finish
+                        // as watched, advance, or repeat-one replay.
+                        if (handleVanishedSource()) break;
                         moduleEventsStop(true);
                         // Ended while backgrounded / background-paused
                         // / finishing: never finish, repeat or advance
@@ -614,6 +669,7 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                         // with the safe construction (full set, then
                         // minimal set), so this retry reuses it.
                         if (isFinishing() || isDestroyed()) break;
+                        if (handleVanishedSource()) break;
                         clearReturnFrame();
                         if (!smbLegacyUriRetry && !reachedPlaying
                                 && playUri != null
@@ -665,6 +721,9 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
                         if (event.type == MediaPlayer.Event.TimeChanged) moduleEventsPosition();
                         break;
                 }
+              } catch (Throwable t) {
+                NexLog.survived("player event dispatch", t);
+              }
             }
         });
 

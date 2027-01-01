@@ -169,8 +169,9 @@ public class SettingsActivity extends SettingsRemoteChunk {
                         .show();
             }
         });
-        // Q: Remote notification toggle (same pref as Remote Mode).
-        wireRemoteNotifToggle(R.id.rowRemoteNotifRegular);
+        // CA/CB: Instant Media Control (same pref as Remote Mode);
+        // the standalone Remote notification toggle is removed.
+        wireInstantToggle(R.id.rowRemoteKeepReadyRegular);
         // Playback.
         valueRow(R.id.rowHw, R.string.settings_hw, 0, new Runnable() {
             @Override public void run() {

@@ -72,8 +72,6 @@ final class RemoteListChunk {
     interface Host {
         RemoteUiChunk.Controller controller();
         void openRemote(RemoteStoreChunk.Tv tv);
-        /** I: list-row Power, same action as pad Power. */
-        default boolean powerTv(RemoteStoreChunk.Tv tv) { return false; }
         void onTvRemoved(String host);
     }
 
@@ -161,7 +159,7 @@ final class RemoteListChunk {
         empty.setVisibility(tvs.isEmpty() ? View.VISIBLE : View.GONE);
         for (final RemoteStoreChunk.Tv tv : tvs) {
             String name = displayName(tv.name, tv.host);
-            View row = tvRow(name, tv);
+            View row = tvRow(name);
             row.setContentDescription(
                     a.getString(R.string.remote_tv_row_desc, name));
             row.setOnClickListener(new View.OnClickListener() {
@@ -179,26 +177,10 @@ final class RemoteListChunk {
         }
     }
 
-    private View tvRow(String name, RemoteStoreChunk.Tv powerTv) {
+    private View tvRow(String name) {
         View row = LayoutInflater.from(a)
                 .inflate(R.layout.item_remote_tv, list, false);
         ((TextView) row.findViewById(R.id.remoteTvName)).setText(name);
-        if (powerTv != null) {
-            row.findViewById(R.id.remoteTvChevron)
-                    .setVisibility(View.GONE);
-            View power = row.findViewById(R.id.remoteTvPower);
-            power.setVisibility(View.VISIBLE);
-            power.setOnClickListener(v -> {
-                // Fade feedback, fixed icon (A/I).
-                v.animate().cancel();
-                v.setAlpha(0.3f);
-                v.animate().alpha(1f).setDuration(260L).start();
-                if (host.powerTv(powerTv)) {
-                    v.performHapticFeedback(android.view
-                            .HapticFeedbackConstants.VIRTUAL_KEY);
-                }
-            });
-        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -406,7 +388,7 @@ final class RemoteListChunk {
             nameSeen.put(name, ordinal);
             String rowName = nameCounts.get(name) > 1
                     ? name + " (" + ordinal + ")" : name;
-            View row = tvRow(rowName, null);
+            View row = tvRow(rowName);
             row.setContentDescription(rowName);
             row.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {

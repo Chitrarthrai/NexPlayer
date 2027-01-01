@@ -118,6 +118,11 @@ final class RemoteMode {
      * not durably chosen.
      */
     static void switchAndRestart(Activity a, boolean toRemote) {
+        // CF breadcrumb: distinguishes the intentional mode-switch
+        // process restart from a crash in a bug report. Mode name
+        // only — no paths, labels or identifiers.
+        NexLog.note("mode switch start to="
+                + (toRemote ? REMOTE : REGULAR));
         boolean hasTv = !RemoteStoreChunk.list(a).isEmpty();
         boolean remoteTab = toRemote || regularRemoteToggle(hasTv);
         boolean saved = new Prefs(a).setAppModeAndRemoteTab(
@@ -136,6 +141,7 @@ final class RemoteMode {
         // (Remote -> coral NexRemote, Regular -> picked/stock
         // NexPlayer); reconcile on next start heals drift.
         AppIcons.setAlias(a, AppIcons.current(a));
+        NexLog.note("mode switch saved, restarting");
         restart(a);
     }
 

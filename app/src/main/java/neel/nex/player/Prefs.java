@@ -68,10 +68,15 @@ public class Prefs  extends PrefsMigrationChunk {
      *  is exactly as before until switched on in Settings. */
     public boolean remoteTabShown() { return safeBoolean(sp, KEY_REMOTE_TAB, false); }
     public void setRemoteTabShown(boolean v) { sp.edit().putBoolean(KEY_REMOTE_TAB, v).apply(); }
-    /** Q: Remote notification on/off, same pref in Regular
-     *  and Remote Mode. Default true (existing behaviour). */
-    public boolean remoteNotifEnabled() { return safeBoolean(sp, KEY_REMOTE_NOTIF, true); }
-    public void setRemoteNotifEnabled(boolean v) { sp.edit().putBoolean(KEY_REMOTE_NOTIF, v).apply(); }
+    /** CA/CB: Instant Media Control — opt-in
+     *  connectedDevice FGS owns the notification +
+     *  session while the pad is open / app minimised.
+     *  Same stored key as the old Keep-ready toggle
+     *  (on stays on); the old Remote Notification
+     *  toggle is gone, so notification-only users are
+     *  off. Default OFF (G no-chip behaviour). */
+    public boolean instantMediaControl() { return safeBoolean(sp, KEY_REMOTE_KEEP_READY, false); }
+    public void setInstantMediaControl(boolean v) { sp.edit().putBoolean(KEY_REMOTE_KEEP_READY, v).apply(); }
     /** BA: remember last Network Stream link. Default OFF;
      *  turning off clears the stored link immediately. Link
      *  lives in the backup-excluded secure file (may carry

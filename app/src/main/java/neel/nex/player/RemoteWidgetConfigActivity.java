@@ -88,8 +88,17 @@ public class RemoteWidgetConfigActivity extends ThemedActivity {
                     .setPositiveButton(R.string.widget_nexremote_open_remote,
                             (d, w) -> {
                                 returningFromRemote = true;
+                                // CD: NEW_TASK so the pad lands
+                                // in the normal app task, never
+                                // this excluded trampoline task.
                                 startActivity(new Intent(
-                                        this, RemoteActivity.class));
+                                        this, RemoteActivity.class)
+                                        .addFlags(Intent
+                                                .FLAG_ACTIVITY_NEW_TASK
+                                                | Intent
+                                                .FLAG_ACTIVITY_SINGLE_TOP
+                                                | Intent
+                                                .FLAG_ACTIVITY_REORDER_TO_FRONT));
                             })
                     .setOnCancelListener(d -> finish())
                     .show();
@@ -129,8 +138,8 @@ public class RemoteWidgetConfigActivity extends ThemedActivity {
         pad.putExtra(RemoteActivity.EXTRA_WIDGET_TV_TAG,
                 RemoteIdentityChunk.hostTag(tv.host));
         pad.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         startActivity(pad);
         finish();
     }

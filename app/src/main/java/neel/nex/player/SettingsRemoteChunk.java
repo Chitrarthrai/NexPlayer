@@ -58,7 +58,7 @@ abstract class SettingsRemoteChunk extends SettingsAdvancedChunk {
             @Override public void run() { openRemotePage(); }
         });
         setValue(R.id.rowRemoteWake, "");
-        wireRemoteNotifToggle(R.id.rowRemoteNotif);
+        wireInstantToggle(R.id.rowRemoteKeepReady);
         valueRow(R.id.rowRemoteTile, R.string.remote_mode_tile,
                 R.string.remote_mode_tile_note, new Runnable() {
             @Override public void run() { onRemoteTileTap(); }
@@ -86,27 +86,10 @@ abstract class SettingsRemoteChunk extends SettingsAdvancedChunk {
         BottomNav.go(this, BottomNav.SETTINGS, BottomNav.REMOTE);
     }
 
-    /** Q: same Remote notification toggle, same Prefs key,
-     *  in Regular and Remote Mode Settings. On = permission/
-     *  channel route + show for last TV; off = cancel now and
-     *  RemoteNotifyChunk never posts. */
-    protected void wireRemoteNotifToggle(int rowId) {
-        switchRow(rowId, R.string.remote_mode_notif,
-                R.string.remote_mode_notif_note,
-                prefs.remoteNotifEnabled(),
-                new SettingsActivity.Toggle() {
-            @Override public void set(boolean on) {
-                prefs.setRemoteNotifEnabled(on);
-                if (!on) {
-                    RemoteNotifyChunk.cancel(
-                            SettingsRemoteChunk.this);
-                    return;
-                }
-                onRemoteNotifEnabled();
-            }
-        });
-    }
-
+    /** CA/CB: Instant Media Control switched on — channel +
+     *  notification permission only. Toggle-on alone arms
+     *  nothing and posts nothing: opening the pad arms,
+     *  minimising keeps it, Back/slide stops it. */
     private void onRemoteNotifEnabled() {
         android.app.NotificationManager nm =
                 (android.app.NotificationManager)
@@ -119,8 +102,51 @@ abstract class SettingsRemoteChunk extends SettingsAdvancedChunk {
             return;
         }
         if (!remoteNotifAllowed()) { onRemoteNotifTap(); return; }
-        RemoteStoreChunk.Tv tv = RemoteNotifyChunk.lastTv(this);
-        if (tv != null) RemoteNotifyChunk.show(this, tv, true);
+        RemoteGraceChunk.noteInstantEnabled();
+        requestBatteryUnrestricted();
+    }
+
+    /** CC: armed means armed for hours. Ask Android once,
+     *  on enable, to exempt Instant from battery
+     *  optimisation so OEM killers cannot decide for the
+     *  user. Declining keeps the toggle on; sticky +
+     *  watchdog still revive, OEM may still kill. */
+    private void requestBatteryUnrestricted() {
+        try {
+            android.os.PowerManager pm =
+                    (android.os.PowerManager)
+                    getSystemService(POWER_SERVICE);
+            if (pm == null || pm.isIgnoringBatteryOptimizations(
+                    getPackageName())) return;
+            Intent i = new Intent(android.provider.Settings
+                    .ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            i.setData(android.net.Uri.parse(
+                    "package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
+    /** CA/CB: Instant Media Control opt-in, same stored
+     *  key both modes, no separate notification toggle.
+     *  On: permission/channel + clear stopped latch; the
+     *  pad arms on entry. Off: disarm — FGS, notification
+     *  and session go, pairing kept, nothing remains. */
+    protected void wireInstantToggle(int rowId) {
+        switchRow(rowId, R.string.remote_keep_ready,
+                R.string.remote_keep_ready_note,
+                prefs.instantMediaControl(),
+                new SettingsActivity.Toggle() {
+            @Override public void set(boolean on) {
+                prefs.setInstantMediaControl(on);
+                if (!on) {
+                    RemoteGraceChunk.onInstantOff(
+                            SettingsRemoteChunk.this);
+                    return;
+                }
+                RemoteGraceChunk.noteInstantEnabled();
+                onRemoteNotifEnabled();
+            }
+        });
     }
 
     private boolean remoteNotifAllowed() {
@@ -157,11 +183,11 @@ abstract class SettingsRemoteChunk extends SettingsAdvancedChunk {
             @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_REMOTE_NOTIF && prefs != null
-                && prefs.remoteNotifEnabled()
+                && prefs.instantMediaControl()
                 && grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            RemoteStoreChunk.Tv tv = RemoteNotifyChunk.lastTv(this);
-            if (tv != null) RemoteNotifyChunk.show(this, tv, true);
+            RemoteGraceChunk.noteInstantEnabled();
+            requestBatteryUnrestricted();
         }
         if (requestCode == REQ_REMOTE_NOTIF && prefs != null
                 && prefs.remoteMode()) refreshRemote();

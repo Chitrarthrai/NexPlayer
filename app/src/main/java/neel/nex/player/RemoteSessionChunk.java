@@ -123,6 +123,7 @@ final class RemoteSessionChunk implements Closeable {
     static final int KEY_UP = 19, KEY_DOWN = 20, KEY_LEFT = 21,
             KEY_RIGHT = 22, KEY_CENTER = 23;
     static final int KEY_VOLUME_UP = 24, KEY_VOLUME_DOWN = 25, KEY_POWER = 26;
+    static final int KEY_SPACE = 62;
     static final int KEY_ENTER = 66, KEY_DEL = 67, KEY_MENU = 82, KEY_SEARCH = 84;
     static final int KEY_PLAY_PAUSE = 85, KEY_STOP = 86, KEY_NEXT = 87,
             KEY_PREVIOUS = 88, KEY_REWIND = 89, KEY_FAST_FORWARD = 90;
@@ -230,6 +231,8 @@ final class RemoteSessionChunk implements Closeable {
     private static final class DelSlot {
         int count;
         boolean started;
+        final java.util.List<ReceiptTag> tags =
+                new java.util.ArrayList<>();
     }
     private DelSlot delSlot;        // guarded by sendLock
     private Object lastQueued;      // guarded by sendLock
@@ -255,10 +258,90 @@ final class RemoteSessionChunk implements Closeable {
     private static final class ArrowSlot {
         final int keyCode;
         volatile boolean cancelled;
+        ReceiptTag tag;
         ArrowSlot(int keyCode) { this.keyCode = keyCode; }
     }
     private final java.util.ArrayDeque<ArrowSlot> pendingArrows =
             new java.util.ArrayDeque<>();
+
+    /** ControlCore receipt tag: one per user command frame.
+     *  Reported exactly once: WRITTEN after writeFrame
+     *  flush, UNWRITTEN when drained/cancelled/stale-epoch
+     *  before writing, UNCERTAIN when a write fails after
+     *  some DEL frames landed. Protocol frames carry no
+     *  tag and are never receipted. */
+    interface ReceiptSink {
+        void onWritten(long commandId, long epoch);
+        void onUnwritten(long commandId, long epoch);
+        void onUncertain(long commandId, long epoch);
+    }
+
+    private static final class ReceiptTag {
+        final long commandId;
+        final long epoch;
+        final ReceiptSink sink;
+        final AtomicBoolean done = new AtomicBoolean(false);
+        ReceiptTag(long commandId, long epoch,
+                   ReceiptSink sink) {
+            this.commandId = commandId;
+            this.epoch = epoch;
+            this.sink = sink;
+        }
+        void written() {
+            if (sink != null && done.compareAndSet(false, true)) {
+                sink.onWritten(commandId, epoch);
+            }
+        }
+        void unwritten() {
+            if (sink != null && done.compareAndSet(false, true)) {
+                sink.onUnwritten(commandId, epoch);
+            }
+        }
+        void uncertain() {
+            if (sink != null && done.compareAndSet(false, true)) {
+                sink.onUncertain(commandId, epoch);
+            }
+        }
+    }
+
+    private volatile long coreEpoch;
+    private final java.util.Set<ReceiptTag> pendingTags =
+            new java.util.HashSet<>(); // guarded by sendLock
+
+    void setCoreEpoch(long epoch) { coreEpoch = epoch; }
+    long coreEpoch() { return coreEpoch; }
+
+    /** Inbound silence age; Long.MAX_VALUE when no frame
+     *  has ever arrived on this session. */
+    long inboundAgeMs() {
+        long t = lastInboundNanos;
+        if (t <= 0L) return Long.MAX_VALUE;
+        return Math.max(0L,
+                (System.nanoTime() - t) / 1_000_000L);
+    }
+
+    /** Suspect for ControlCore: configured, ping
+     *  negotiated, and silent past the suspect gate.
+     *  A TV that never negotiated ping is never suspect
+     *  on silence alone (no liveness evidence either way;
+     *  the lease/receipt path owns that case). */
+    boolean suspectBeyond(long ms) {
+        return isOpen() && configured
+                && (active & FEATURE_PING) != 0
+                && silentBeyond(ms);
+    }
+
+    private void drainPendingTags(boolean uncertain) {
+        java.util.List<ReceiptTag> drained;
+        synchronized (sendLock) {
+            drained = new java.util.ArrayList<>(pendingTags);
+            pendingTags.clear();
+        }
+        for (ReceiptTag tag : drained) {
+            if (uncertain) tag.uncertain();
+            else tag.unwritten();
+        }
+    }
     private static final int MAX_PENDING_ARROWS = 2;
     /** Last inbound frame time (TV pings ~5s): half-open
      *  detection for a TV that vanished into standby without
@@ -364,9 +447,9 @@ final class RemoteSessionChunk implements Closeable {
         // its own patient budget. Then 20s
         // read silence = dead (the TV pings every ~5s).
         if (closed) throw new IOException("session closed");
+        // CQ: Pocket RemoteSession.connect exact — 20s.
         SSLSocket s = identity.connectPinned(host, PORT, pin,
-                tcpTimeoutMs, handshakeTimeoutMs, connectHandle);
-        s.setSoTimeout(20_000);
+                20_000, 20_000, connectHandle);
         lastInboundAt = System.currentTimeMillis();
         lastInboundNanos = System.nanoTime();
         socket = s;
@@ -490,17 +573,30 @@ final class RemoteSessionChunk implements Closeable {
      *         caller decides whether to reconnect).
      */
     boolean sendKey(int keyCode, int direction) {
+        return sendKey(keyCode, direction, 0L, null);
+    }
+
+    /** Receipt variant: commandId/sink from ControlCore.
+     *  @return true means QUEUED on the writer, never
+     *  written; the sink reports the real outcome. */
+    boolean sendKey(int keyCode, int direction,
+                    long commandId, ReceiptSink sink) {
         if (keyCode <= 0) throw new IllegalArgumentException("bad key code");
         if (direction != KEY_SHORT && direction != KEY_START_LONG
                 && direction != KEY_END_LONG) {
             throw new IllegalArgumentException("bad key direction " + direction);
         }
         synchronized (sendLock) {
+            ReceiptTag tag = sink == null ? null
+                    : new ReceiptTag(commandId, coreEpoch, sink);
             if (direction == KEY_START_LONG && heldKeys.contains(keyCode)) {
+                // Already-held: no frame written for this
+                // command; receipt must not claim WRITTEN.
+                if (tag != null) tag.unwritten();
                 return isOpen();
             }
             if (keyCode == KEY_DEL && direction == KEY_SHORT) {
-                return sendDelLocked();
+                return sendDelLocked(tag);
             }
             ArrowSlot slot = null;
             if (direction == KEY_SHORT && isArrow(keyCode)) {
@@ -511,18 +607,24 @@ final class RemoteSessionChunk implements Closeable {
                     ArrowSlot q = it.next();
                     if (isOppositeArrow(q.keyCode, keyCode)) {
                         q.cancelled = true;
+                        if (q.tag != null) q.tag.unwritten();
                         it.remove();
                     }
                 }
                 while (pendingArrows.size() >= MAX_PENDING_ARROWS) {
                     // Newest wins: evict the oldest queued arrow.
-                    pendingArrows.pollFirst().cancelled = true;
+                    ArrowSlot evicted = pendingArrows.pollFirst();
+                    evicted.cancelled = true;
+                    if (evicted.tag != null) {
+                        evicted.tag.unwritten();
+                    }
                 }
                 slot = new ArrowSlot(keyCode);
+                slot.tag = tag;
                 pendingArrows.addLast(slot);
             }
             boolean sent = sendLocked(keyMessage(keyCode, direction), slot,
-                    direction == KEY_END_LONG, COALESCE_NONE);
+                    direction == KEY_END_LONG, COALESCE_NONE, tag);
             if (!sent && slot != null) pendingArrows.remove(slot);
             if (sent && direction == KEY_START_LONG) heldKeys.add(keyCode);
             if (direction == KEY_END_LONG) heldKeys.remove(keyCode);
@@ -559,7 +661,7 @@ final class RemoteSessionChunk implements Closeable {
         synchronized (sendLock) {
             for (Integer keyCode : new HashSet<>(heldKeys)) {
                 sendLocked(keyMessage(keyCode, KEY_END_LONG), null,
-                        true, COALESCE_NONE);
+                        true, COALESCE_NONE, null);
             }
             heldKeys.clear();
         }
@@ -585,14 +687,30 @@ final class RemoteSessionChunk implements Closeable {
      *  a 1-char diff at offset fieldLength — so they clamp
      *  to the field cap, never to the diff length. */
     boolean sendText(String text, int selStart, int selEnd) {
+        return sendText(text, selStart, selEnd, 0L, null);
+    }
+
+    boolean sendText(String text, int selStart, int selEnd,
+                     long commandId, ReceiptSink sink) {
         // Hard cap (VAPT M2): a huge paste is truncated here as
         // a backstop; the typing page caps its field at the
         // same length so mirroring stays in sync.
         String capped = RemotePbChunk.capText(text);
-        if (capped.isEmpty()) return false;
+        if (capped.isEmpty()) {
+            if (sink != null) {
+                new ReceiptTag(commandId, coreEpoch, sink)
+                        .unwritten();
+            }
+            return false;
+        }
         synchronized (sendLock) {
+            // Counters read here, at queue-for-write time,
+            // never stamped earlier by the caller.
             return sendLocked(textMessage(capped, selStart, selEnd,
-                    imeCounter, fieldCounter));
+                    imeCounter, fieldCounter), null, false,
+                    COALESCE_NONE, sink == null ? null
+                            : new ReceiptTag(commandId,
+                                    coreEpoch, sink));
         }
     }
 
@@ -602,13 +720,20 @@ final class RemoteSessionChunk implements Closeable {
      * @return false if not connected.
      */
     boolean launchApp(String link) {
+        return launchApp(link, 0L, null);
+    }
+
+    boolean launchApp(String link, long commandId,
+                      ReceiptSink sink) {
         if (!isValidLaunchLink(link)) {
             throw new IllegalArgumentException("unsupported app link");
         }
         synchronized (sendLock) {
             return sendLocked(new RemotePbChunk.Writer()
                     .message(90, new RemotePbChunk.Writer().string(1, link))
-                    .toBytes());
+                    .toBytes(), null, false, COALESCE_NONE,
+                    sink == null ? null : new ReceiptTag(
+                            commandId, coreEpoch, sink));
         }
     }
 
@@ -682,6 +807,11 @@ final class RemoteSessionChunk implements Closeable {
             queueSocketClose();
         }
         writer.shutdown();
+        // No tag drain here: queued writer tasks still run
+        // in order ahead of socket close and report their
+        // own WRITTEN/UNWRITTEN. Draining now would requeue
+        // a frame that then writes — duplicate toggle.
+        // Wedged writer: force-close path drains instead.
     }
 
     /** Synchronous close for a background thread only
@@ -703,6 +833,7 @@ final class RemoteSessionChunk implements Closeable {
             try { s.close(); } catch (Exception ignored) {}
         }
         writer.shutdownNow();
+        drainPendingTags(false);
         socketClosed.countDown();
         synchronized (sendLock) {
             heldKeys.clear();
@@ -916,6 +1047,10 @@ final class RemoteSessionChunk implements Closeable {
         forceCloseFuture = RemoteIdentityChunk.schedule(
                 new Runnable() {
             @Override public void run() {
+                // Wedged writer bound reached: queued user
+                // frames will not write in time; report
+                // UNWRITTEN for core requeue exactly once.
+                drainPendingTags(false);
                 SSLSocket s = socket;
                 if (s != null && !s.isClosed()) {
                     queueSocketClose();
@@ -939,24 +1074,33 @@ final class RemoteSessionChunk implements Closeable {
     }
 
     private boolean sendLocked(final byte[] msg) {
-        return sendLocked(msg, null, false, COALESCE_NONE);
+        return sendLocked(msg, null, false, COALESCE_NONE, null);
     }
 
     /** Caller holds sendLock. DEL repeats coalesce into the
      *  last queued slot when nothing else queued after it. */
-    private boolean sendDelLocked() {
-        if (out == null || closed) return false;
+    private boolean sendDelLocked(ReceiptTag tag) {
+        if (out == null || closed) {
+            if (tag != null) tag.unwritten();
+            return false;
+        }
         if (delSlot != null && !delSlot.started
                 && lastQueued == delSlot) {
             if (delSlot.count < RemotePbChunk.MAX_TEXT_CHARS) {
                 delSlot.count++;
             }
+            if (tag != null) {
+                delSlot.tags.add(tag);
+                pendingTags.add(tag);
+            }
             return true;
         }
         final DelSlot slot = new DelSlot();
         slot.count = 1;
+        if (tag != null) slot.tags.add(tag);
         final byte[] delMsg = keyMessage(KEY_DEL, KEY_SHORT);
-        if (!queueFrame(delMsg, null, slot, false, COALESCE_NONE)) {
+        if (!queueFrame(delMsg, null, slot, false,
+                COALESCE_NONE, tag)) {
             return false;
         }
         delSlot = slot;
@@ -969,17 +1113,23 @@ final class RemoteSessionChunk implements Closeable {
      *  @param priority END_LONG: never dropped for a full queue.
      *  @param coalesceId reply kind that keeps one queued copy. */
     private boolean sendLocked(final byte[] msg, final ArrowSlot slot,
-                               boolean priority, int coalesceId) {
-        return queueFrame(msg, slot, null, priority, coalesceId);
+                               boolean priority, int coalesceId,
+                               ReceiptTag tag) {
+        return queueFrame(msg, slot, null, priority,
+                coalesceId, tag);
     }
 
     /** Caller holds sendLock. Bounded queue accounting lives
      *  here and nowhere else. */
     private boolean queueFrame(final byte[] msg, final ArrowSlot slot,
                                final DelSlot del, boolean priority,
-                               int coalesceId) {
+                               int coalesceId,
+                               final ReceiptTag tag) {
         final OutputStream o = out;
-        if (o == null || closed) return false;
+        if (o == null || closed) {
+            if (tag != null) tag.unwritten();
+            return false;
+        }
         if (coalesceId == COALESCE_PONG && pongQueued) return true;
         if (coalesceId == COALESCE_CONFIGURE && configureQueued) return true;
         if (coalesceId == COALESCE_ACTIVE && activeQueued) return true;
@@ -987,8 +1137,10 @@ final class RemoteSessionChunk implements Closeable {
                 || pendingBytes + msg.length > MAX_PENDING_BYTES)) {
             // Queue full (TV not reading): drop normal frames,
             // the write watchdog fails the session shortly.
+            if (tag != null) tag.unwritten();
             return false;
         }
+        if (tag != null) pendingTags.add(tag);
         pendingFrames++;
         pendingBytes += msg.length;
         if (coalesceId == COALESCE_PONG) pongQueued = true;
@@ -1009,8 +1161,13 @@ final class RemoteSessionChunk implements Closeable {
                             activeQueued = false;
                         }
                     }
+                    boolean wroteAny = false;
                     try {
-                        if (del != null) {
+                        if (tag != null
+                                && tag.epoch != coreEpoch) {
+                            // Stale epoch: never write.
+                            tag.unwritten();
+                        } else if (del != null) {
                             int count;
                             synchronized (sendLock) {
                                 del.started = true;
@@ -1018,23 +1175,78 @@ final class RemoteSessionChunk implements Closeable {
                                 if (delSlot == del) delSlot = null;
                             }
                             final byte[] delFrame = msg;
+                            int delWritten = 0;
+                            // Chunked: a long DEL blast must
+                            // not starve control frames or
+                            // hide from the write watchdog.
                             for (int i = 0; i < count; i++) {
+                                if (closed
+                                        || (tag != null
+                                                && tag.epoch
+                                                        != coreEpoch)) {
+                                    break;
+                                }
                                 writeStartedAt =
                                         System.currentTimeMillis();
                                 RemotePbChunk.writeFrame(o, delFrame);
+                                wroteAny = true;
+                                delWritten++;
+                                if ((i + 1)
+                                        % RemoteControlCore
+                                                .DEL_CHUNK == 0) {
+                                    writeStartedAt = 0L;
+                                    Thread.yield();
+                                }
                             }
-                        } else if (slot == null || !slot.cancelled) {
+                            if (delWritten >= count) {
+                                for (ReceiptTag t : del.tags) {
+                                    t.written();
+                                }
+                            } else if (wroteAny) {
+                                // Partial DEL blast: some
+                                // deletes landed, rest did
+                                // not — uncertain, not written.
+                                for (ReceiptTag t : del.tags) {
+                                    t.uncertain();
+                                }
+                            } else {
+                                for (ReceiptTag t : del.tags) {
+                                    t.unwritten();
+                                }
+                            }
+                        } else if (slot != null
+                                && slot.cancelled) {
+                            if (tag != null) tag.unwritten();
+                        } else {
                             writeStartedAt = System.currentTimeMillis();
                             RemotePbChunk.writeFrame(o, msg);
+                            wroteAny = true;
+                            if (tag != null) tag.written();
                         }
                     } catch (IOException | RuntimeException e) {
+                        if (tag != null) {
+                            if (wroteAny) tag.uncertain();
+                            else tag.unwritten();
+                        }
+                        if (del != null) {
+                            for (ReceiptTag t : del.tags) {
+                                if (wroteAny) t.uncertain();
+                                else t.unwritten();
+                            }
+                        }
                         fail(e instanceof IOException
                                 ? (IOException) e
                                 : new IOException(e));
                     } finally {
                         writeStartedAt = 0L;
-                        if (slot != null) {
-                            synchronized (sendLock) {
+                        synchronized (sendLock) {
+                            if (tag != null) {
+                                pendingTags.remove(tag);
+                            }
+                            if (del != null) {
+                                pendingTags.removeAll(del.tags);
+                            }
+                            if (slot != null) {
                                 pendingArrows.remove(slot);
                             }
                         }
@@ -1045,6 +1257,10 @@ final class RemoteSessionChunk implements Closeable {
         } catch (RejectedExecutionException e) {
             pendingFrames--;
             pendingBytes -= msg.length;
+            if (tag != null) {
+                pendingTags.remove(tag);
+                tag.unwritten();
+            }
             if (coalesceId == COALESCE_PONG) pongQueued = false;
             if (coalesceId == COALESCE_CONFIGURE) configureQueued = false;
             if (coalesceId == COALESCE_ACTIVE) activeQueued = false;
@@ -1061,7 +1277,7 @@ final class RemoteSessionChunk implements Closeable {
 
     private boolean send(RemotePbChunk.Writer msg, int coalesceId) {
         synchronized (sendLock) {
-            return sendLocked(msg.toBytes(), null, false, coalesceId);
+            return sendLocked(msg.toBytes(), null, false, coalesceId, null);
         }
     }
 
@@ -1139,7 +1355,7 @@ final class RemoteSessionChunk implements Closeable {
             try {
                 synchronized (sendLock) {
                     sendLocked(setActiveMessage(active), null,
-                            false, COALESCE_ACTIVE);
+                            false, COALESCE_ACTIVE, null);
                 }
             } catch (RuntimeException e) { logMalformed(2, e); }
         }
@@ -1239,15 +1455,7 @@ final class RemoteSessionChunk implements Closeable {
         }
         synchronized (sendLock) {
             sendLocked(configureMessage(active), null, false,
-                    COALESCE_CONFIGURE);
-        }
-        // Proactive set_active: some standby TVs wait for the
-        // client's active bits before sending remote_start.
-        // Identical to the field-2 reply, coalesced to one
-        // queued copy.
-        synchronized (sendLock) {
-            sendLocked(setActiveMessage(active), null, false,
-                    COALESCE_ACTIVE);
+                    COALESCE_CONFIGURE, null);
         }
     }
 
@@ -1338,6 +1546,11 @@ final class RemoteSessionChunk implements Closeable {
         // threads: no path may close the TLS socket on whatever
         // thread happens to report the failure.
         connectHandle.cancelAsync();
+        // Fail-drain: queued-but-unwritten user commands
+        // are reported, never silently discarded with the
+        // writer queue. The in-flight write (if any) has
+        // already reported UNCERTAIN/UNWRITTEN itself.
+        drainPendingTags(false);
         writer.shutdownNow();
         synchronized (sendLock) {
             heldKeys.clear(); // socket is dead; nothing to release to

@@ -84,6 +84,10 @@ final class RemotePadChunk {
     // page was closed) seeds a manual keyboard open; edits
     // the controller refused are owed, never forgotten.
     private String lastTvText = "";
+    // CS: only a fresh TV field report may seed an open;
+    // consumed on close, so a previous app's text can
+    // never reappear in the next app's field.
+    private boolean lastTvTextFresh;
     private boolean lastTvPassword;
     private int lastTvSelStart;
     private int lastTvSelEnd;
@@ -93,6 +97,15 @@ final class RemotePadChunk {
     private int lastPhoneSelEnd;
     private int tvCursor;
     private boolean typingDirty;
+    // TextSequencer: Space-as-key transactions, composing
+    // exclusion, provisional-space echo reconciliation.
+    private final RemoteTextSequencer textSequencer =
+            new RemoteTextSequencer();
+    // CU: fast typing coalesces into ONE mirror
+    // transaction (latest text only, 90ms idle) so
+    // punctuation/fast edits never race stale IME
+    // counters or interleave DEL/batch frames.
+    private Runnable pendingMirror;
     // A16: pad bottom clearance saved on typing open.
     private int savedPadClearance = -1;
     // A17: device-menu dialog, dismissed by closeAll().
@@ -165,11 +178,14 @@ final class RemotePadChunk {
                 if (applyingRemoteText || !typingOpen) return;
                 String now = s.toString();
                 lastLocalEditAt = System.currentTimeMillis();
-                String reached = mirrorEdit(keyboardText, now,
-                        keyboardInput.getSelectionStart(),
-                        keyboardInput.getSelectionEnd());
-                keyboardText = reached;
-                typingDirty = !reached.equals(now);
+                int compStart = android.view.inputmethod
+                        .BaseInputConnection
+                        .getComposingSpanStart(s);
+                int compEnd = android.view.inputmethod
+                        .BaseInputConnection
+                        .getComposingSpanEnd(s);
+                scheduleMirror();
+                typingDirty = !keyboardText.equals(now);
                 lastPhoneSelStart =
                         keyboardInput.getSelectionStart();
                 lastPhoneSelEnd =
@@ -317,6 +333,7 @@ final class RemotePadChunk {
         stopPadRepeats();
         clearTypedText();
         lastTvText = "";
+        lastTvTextFresh = false;
         lastTvPassword = false;
         lastTvSelStart = lastTvSelEnd = 0;
         typingDirty = false;
@@ -777,7 +794,8 @@ final class RemotePadChunk {
         // instead of assuming an empty field and appending
         // to unseen text. No report = empty, as before.
         clearTypedText();
-        if (!lastTvText.isEmpty()) {
+        lastLocalEditAt = 0L;
+        if (lastTvTextFresh && !lastTvText.isEmpty()) {
             applyingRemoteText = true;
             keyboardText = lastTvText;
             keyboardInput.setText(lastTvText);
@@ -788,10 +806,15 @@ final class RemotePadChunk {
             lastPhoneSelStart = sel[0];
             lastPhoneSelEnd = sel[1];
             tvCursor = sel[1];
+            textSequencer.reset(lastTvText);
             setPasswordMasked(lastTvPassword);
             applyingRemoteText = false;
         }
         typingDirty = false;
+        if (!lastTvTextFresh || lastTvText.isEmpty()) {
+            textSequencer.reset("");
+            keyboardText = "";
+        }
         setTypingVisibility(true);
         // Insets may already be settled (keyboard pre-open):
         // request a fresh pass so Done lands correctly (A16).
@@ -804,6 +827,7 @@ final class RemotePadChunk {
      *  the protocol has no explicit hide field to parse. */
     void onKeyboardHidden() {
         lastTvText = "";
+        lastTvTextFresh = false;
         lastTvPassword = false;
         lastTvSelStart = lastTvSelEnd = 0;
         typingDirty = false;
@@ -819,6 +843,7 @@ final class RemotePadChunk {
      */
     private void clearTypedText() {
         applyingRemoteText = true;
+        textSequencer.reset("");
         keyboardText = "";
         lastPhoneSelStart = lastPhoneSelEnd = 0;
         tvCursor = 0;
@@ -852,6 +877,7 @@ final class RemotePadChunk {
      *  silently dropped (A15). */
     private void confirmKeyboard() {
         if (!typingOpen) return;
+        flushMirror();
         boolean accepted = host.controller().sendKey(
                 RemoteUiChunk.KEY_ENTER, RemoteUiChunk.DIR_SHORT);
         if (accepted) {
@@ -860,6 +886,7 @@ final class RemotePadChunk {
                             HapticFeedbackConstants.VIRTUAL_KEY);
         }
         lastTvText = "";
+        lastTvTextFresh = false;
         lastTvPassword = false;
         lastTvSelStart = lastTvSelEnd = 0;
         typingDirty = false;
@@ -872,6 +899,12 @@ final class RemotePadChunk {
     /** Back / close: back to the pad, keyboard down, no Enter.
      *  Typed text is cleared either way (VAPT M5). */
     void closeKeyboard() {
+        if (pendingMirror != null) {
+            mainHandler.removeCallbacks(pendingMirror);
+            pendingMirror = null;
+        }
+        lastTvText = "";
+        lastTvTextFresh = false;
         clearTypedText();
         if (!typingOpen) return;
         typingOpen = false;
@@ -1016,51 +1049,138 @@ final class RemotePadChunk {
      *         insert; refused deletes owe the un-deleted
      *         tail plus the insert.
      */
+    private void scheduleMirror() {
+        if (pendingMirror != null) {
+            mainHandler.removeCallbacks(pendingMirror);
+        }
+        pendingMirror = () -> {
+            pendingMirror = null;
+            flushMirror();
+        };
+        mainHandler.postDelayed(pendingMirror, 90L);
+    }
+
+    private void flushMirror() {
+        if (pendingMirror != null) {
+            mainHandler.removeCallbacks(pendingMirror);
+            pendingMirror = null;
+        }
+        if (!typingOpen || applyingRemoteText) return;
+        String now = keyboardInput.getText().toString();
+        int compStart = android.view.inputmethod
+                .BaseInputConnection
+                .getComposingSpanStart(
+                        keyboardInput.getText());
+        int compEnd = android.view.inputmethod
+                .BaseInputConnection
+                .getComposingSpanEnd(
+                        keyboardInput.getText());
+        String reached = mirrorEdit(keyboardText, now,
+                keyboardInput.getSelectionStart(),
+                keyboardInput.getSelectionEnd(),
+                compStart, compEnd);
+        keyboardText = reached;
+        typingDirty = !reached.equals(now);
+    }
+
     private String mirrorEdit(String oldText, String newText,
                               int selStart, int selEnd) {
+        return mirrorEdit(oldText, newText, selStart,
+                selEnd, -1, -1);
+    }
+
+    /**
+     * Sequencer route: committed text only (composing
+     * span excluded), one transaction in flight, added suffix (spaces inside)
+     * as one batch edit, Pocket exact. Returns mirror text actually
+     * accepted; refused ops owe the remainder (caller
+     * typingDirty resync replays on ready).
+     */
+    private String mirrorEdit(String oldText, String newText,
+                              int selStart, int selEnd,
+                              int composingStart,
+                              int composingEnd) {
         newText = RemotePbChunk.capText(newText);
-        if (newText.equals(oldText)) return newText;
-        int[] bounds = diffBounds(oldText, newText);
-        int prefix = bounds[0];
-        String removed = oldText.substring(prefix, bounds[1]);
-        String inserted = newText.substring(prefix, bounds[2]);
+        String committed = RemoteTextSequencer
+                .committedText(newText, composingStart,
+                        composingEnd);
+        if (committed.equals(oldText)) return oldText;
+        // Keep sequencer base in sync with the pad mirror
+        // when they diverge outside transactions (echo
+        // adoption, seed, resync).
+        if (!textSequencer.busy()
+                && !textSequencer.ackedBase()
+                        .equals(oldText)
+                && !textSequencer.provisional()
+                        .equals(oldText)) {
+            textSequencer.reset(oldText);
+        }
+        RemoteTextSequencer.Transaction tx =
+                textSequencer.submit(newText, composingStart,
+                        composingEnd);
+        if (tx == null) {
+            // In flight (held as pending target) or
+            // composing-only change: mirror unchanged,
+            // completion/echo replans against acked base.
+            return oldText;
+        }
+        String reached = executeTextTransaction(tx, oldText);
+        if (reached.equals(tx.targetText)) {
+            RemoteTextSequencer.Transaction next =
+                    textSequencer.completeWritten(tx.id);
+            if (next != null) {
+                String nextReached =
+                        executeTextTransaction(next, reached);
+                if (nextReached.equals(next.targetText)) {
+                    textSequencer.completeWritten(next.id);
+                    return nextReached;
+                }
+                textSequencer.failWritten(next.id);
+                return nextReached;
+            }
+            return reached;
+        }
+        textSequencer.failWritten(tx.id);
+        return reached;
+    }
+
+    private String executeTextTransaction(
+            RemoteTextSequencer.Transaction tx,
+            String oldText) {
         String reached = oldText;
-        if (!removed.isEmpty()) {
-            if (!moveTvCursor(oldText, bounds[1])) {
-                return oldText;
-            }
-            java.util.List<String> gone = graphemes(removed);
-            int deleted = 0;
-            for (int i = 0; i < gone.size(); i++) {
-                if (!host.controller().sendKey(
-                        RemoteUiChunk.KEY_DEL,
-                        RemoteUiChunk.DIR_SHORT)) {
+        for (RemoteTextSequencer.Op op : tx.ops) {
+            switch (op.kind) {
+                case DEL:
+                    // CS: never DEL past the known mirror
+                    // (empty-field DEL goes Back in TV apps).
+                    int dels = Math.min(op.count,
+                            deleteCount(reached.substring(
+                                    Math.min(op.cursorTarget,
+                                            reached.length()))));
+                    for (int i = 0; i < dels; i++) {
+                        if (!host.controller().sendKey(
+                                RemoteUiChunk.KEY_DEL,
+                                RemoteUiChunk.DIR_SHORT)) {
+                            return reached;
+                        }
+                        tvCursor = Math.max(0, tvCursor - 1);
+                    }
+                    reached = op.resultingText;
+                    tvCursor = op.cursorTarget;
                     break;
-                }
-                deleted++;
-                tvCursor -= gone.get(i).length();
+                case TEXT:
+                default:
+                    if (!host.controller().sendText(
+                            op.text, op.selStart,
+                            op.selStart)) {
+                        return reached;
+                    }
+                    reached = op.resultingText;
+                    tvCursor = op.cursorTarget;
+                    break;
             }
-            if (deleted < gone.size()) {
-                StringBuilder tail = new StringBuilder(
-                        oldText.substring(0, prefix));
-                for (int i = deleted; i < gone.size(); i++) {
-                    tail.append(gone.get(i));
-                }
-                tail.append(oldText.substring(bounds[1]));
-                return tail.toString();
-            }
-            reached = newText.substring(0, prefix)
-                    + oldText.substring(bounds[1]);
-            tvCursor = prefix;
         }
-        if (!inserted.isEmpty()) {
-            if (!host.controller().sendText(
-                    inserted, prefix, prefix)) {
-                return reached;
-            }
-            tvCursor = prefix + inserted.length();
-        }
-        return newText;
+        return reached;
     }
 
     /** Diff bounds {prefix, oldEnd, newEnd}: common prefix
@@ -1110,36 +1230,10 @@ final class RemotePadChunk {
                 < 300L) {
             return;
         }
-        String text = keyboardInput.getText().toString();
-        if (!text.equals(keyboardText)) return;
-        moveTvCursor(text, selStart);
-    }
-
-    /** Walk the TV cursor to {@code target} (UTF-16 offset
-     *  into {@code text}) with DPAD left/right, one press
-     *  per grapheme. @return false if a press was refused
-     *  (tvCursor then holds the partial position). */
-    private boolean moveTvCursor(String text, int target) {
-        int from = Math.max(0,
-                Math.min(tvCursor, text.length()));
-        int to = Math.max(0, Math.min(target, text.length()));
-        tvCursor = from;
-        if (from == to) return true;
-        int key = to > from ? RemoteUiChunk.KEY_RIGHT
-                : RemoteUiChunk.KEY_LEFT;
-        java.util.List<String> steps = graphemes(
-                text.substring(Math.min(from, to),
-                        Math.max(from, to)));
-        for (String step : steps) {
-            if (!host.controller().sendKey(key,
-                    RemoteUiChunk.DIR_SHORT)) {
-                return false;
-            }
-            tvCursor += to > from
-                    ? step.length() : -step.length();
-        }
-        tvCursor = to;
-        return true;
+        // CS: cursor moves send nothing (Pocket). The
+        // next edit's prefix diff deletes/re-adds the
+        // suffix; DPAD walks moved TV focus / went Back.
+        tvCursor = selStart;
     }
 
     /** Common prefix length, backed off to a grapheme
@@ -1208,6 +1302,7 @@ final class RemotePadChunk {
                    int selStart, int selEnd) {
         text = RemotePbChunk.capText(text);
         lastTvText = text;
+        lastTvTextFresh = true;
         lastTvPassword = passwordLikely;
         int[] tvSel = RemotePbChunk.clampSelection(
                 text.length(), selStart, selEnd);
@@ -1225,7 +1320,9 @@ final class RemotePadChunk {
             }
             return;
         }
-        if (System.currentTimeMillis() - lastLocalEditAt < 800L) return;
+        if (lastLocalEditAt != 0L
+                && System.currentTimeMillis()
+                        - lastLocalEditAt < 800L) return;
         if (text.equals(keyboardText)) {
             tvCursor = tvSel[1];
             return;
@@ -1253,6 +1350,7 @@ final class RemotePadChunk {
         closeKeyboard();
         clearTypedText();
         lastTvText = "";
+        lastTvTextFresh = false;
         lastTvPassword = false;
         typingDirty = false;
         resetMute();

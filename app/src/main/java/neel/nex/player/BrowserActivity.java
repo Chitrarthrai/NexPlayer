@@ -526,8 +526,13 @@ public class BrowserActivity extends BrowserSignInChunk {
      *  unplugged, go back Home safely — no crash, no stuck screen.
      *  Internal storage (the primary shared storage dir) never
      *  triggers this, and SMB folders are untouched (mode check). */
+    private boolean usbRemovedHandled;
+
     protected void onUsbVolumesChanged() {
-        if (mode != MODE_INTERNAL || currentUri == null || isFinishing()) return;
+        // CF: a delayed USB callback must never Toast/finish a
+        // dead screen, and handling removal is idempotent.
+        if (usbRemovedHandled || mode != MODE_INTERNAL
+                || currentUri == null || isFinishing() || isDestroyed()) return;
         File cur = new File(currentUri);
         if (!cur.getAbsolutePath().startsWith("/storage/")) return;
         try {
@@ -535,8 +540,12 @@ public class BrowserActivity extends BrowserSignInChunk {
             if (cur.getCanonicalPath().startsWith(primary.getCanonicalPath())) return;
         } catch (Exception ignored) {}
         if (!cur.exists()) {
-            Toast.makeText(this, R.string.browser_usb_removed, Toast.LENGTH_SHORT).show();
-            finish();
+            usbRemovedHandled = true;
+            try {
+                Toast.makeText(this, R.string.browser_usb_removed,
+                        Toast.LENGTH_SHORT).show();
+            } catch (Throwable ignored) {}
+            if (!isFinishing() && !isDestroyed()) finish();
         }
     }
 

@@ -74,7 +74,8 @@ public class RemoteTileService extends TileService {
     private void openRemote() {
         Intent intent = new Intent(this, RemoteActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         if (Build.VERSION.SDK_INT >= 34) {
             // Android 14+: the Intent overload is deprecated
             // and throws for targetSdk 34; PendingIntent is

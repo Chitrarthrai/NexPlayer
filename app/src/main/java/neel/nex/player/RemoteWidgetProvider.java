@@ -280,20 +280,13 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
         animatePill(app, false);
     }
 
-    /** BQ: deadline reached (sleep fire starting) — fade
-     *  immediately with 0:00, never hold while the
-     *  verified power-off resolves, never count minus.
-     *  If final-seconds ticking is already running it
-     *  fades within its next tick. */
+    /** CV: pre-CR deadline behaviour restored —
+     *  fade immediately at 00:00 on the home screen.
+     *  Elsewhere the Chronometer may count negative;
+     *  Neel accepted that over CR-CU ANR machinery. */
     static void timerDeadline(Context ctx, long triggerAt) {
-        if (fadedForTrigger == triggerAt && triggerAt != 0L) {
-            return;
-        }
-        if (finalForTrigger == triggerAt
-                && triggerAt != 0L) {
-            return; // final tick fades at zero itself
-        }
-        fadedForTrigger = triggerAt;
+        if (fadedForTrigger == triggerAt
+                && triggerAt != 0L) return;
         pillGeneration++;
         stopFinalTick();
         if (appearDelay != null) {
@@ -302,6 +295,7 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
         }
         pendingAppear = false;
         pendingFadeMs = -1L;
+        fadedForTrigger = triggerAt;
         fadeTextMs = 0L;
         animatePill(ctx.getApplicationContext(), false);
     }
@@ -316,10 +310,6 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
     static void timerFinalSeconds(Context ctx,
             long triggerAt, Runnable done) {
         final Context app = ctx.getApplicationContext();
-        if (fadedForTrigger == triggerAt && triggerAt != 0L) {
-            if (done != null) done.run();
-            return;
-        }
         stopFinalTick();
         finalForTrigger = triggerAt;
         refreshTargets(app);
@@ -328,19 +318,17 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
                 long remain = triggerAt
                         - System.currentTimeMillis();
                 if (remain > 0L) {
-                    fadeTextMs = remain;
-                    partialPill(app, 2, false);
-                    main.postDelayed(this, 200L);
+                    if (fadeTextMs / 1000L
+                            != remain / 1000L) {
+                        fadeTextMs = remain;
+                        partialPill(app, 2, false);
+                    }
+                    main.postDelayed(this, 250L);
                 } else {
                     finalTick = null;
                     finalForTrigger = 0L;
-                    fadedForTrigger = triggerAt;
-                    fadeTextMs = 0L;
-                    animatePill(app, false);
-                    if (done != null) {
-                        main.postDelayed(done,
-                                PILL_ANIM_MS + 80L);
-                    }
+                    timerDeadline(app, triggerAt);
+                    if (done != null) done.run();
                 }
             }
         };
@@ -496,8 +484,7 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
                                         "setCountDown", true);
                                 views.setChronometer(
                                         R.id.widgetNexRemoteTimerText,
-                                        SystemClock
-                                                .elapsedRealtime()
+                                        SystemClock.elapsedRealtime()
                                                 + remain,
                                         null, true);
                                 scheduleExpiryHold(ctx,
@@ -505,8 +492,8 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
                             } else {
                                 views.setChronometer(
                                         R.id.widgetNexRemoteTimerText,
-                                        SystemClock
-                                                .elapsedRealtime(),
+                                        SystemClock.elapsedRealtime()
+                                                + remain,
                                         null, false);
                                 views.setTextViewText(
                                         R.id.widgetNexRemoteTimerText,
@@ -519,8 +506,7 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
                     } else if (content == 2) {
                         views.setChronometer(
                                 R.id.widgetNexRemoteTimerText,
-                                SystemClock.elapsedRealtime(),
-                                null, false);
+                                0L, null, false);
                         views.setTextViewText(
                                 R.id.widgetNexRemoteTimerText,
                                 timerText(Math.max(0L,
@@ -601,19 +587,17 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(
                     R.id.widgetNexRemoteTimer, View.VISIBLE);
             if (remain > FINAL_SWAP_MS) {
-                views.setBoolean(R.id.widgetNexRemoteTimerText,
+                views.setBoolean(
+                        R.id.widgetNexRemoteTimerText,
                         "setCountDown", true);
                 views.setChronometer(
                         R.id.widgetNexRemoteTimerText,
                         SystemClock.elapsedRealtime() + remain,
                         null, true);
             } else {
-                // BQ: never let the Chronometer reach zero
-                // (it counts into -00:01); static text for
-                // the final seconds, fade at the deadline.
                 views.setChronometer(
                         R.id.widgetNexRemoteTimerText,
-                        SystemClock.elapsedRealtime(),
+                        SystemClock.elapsedRealtime() + remain,
                         null, false);
                 views.setTextViewText(
                         R.id.widgetNexRemoteTimerText,
@@ -625,7 +609,7 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
                     R.id.widgetNexRemoteTimer, View.VISIBLE);
             views.setChronometer(
                     R.id.widgetNexRemoteTimerText,
-                    SystemClock.elapsedRealtime(), null, false);
+                    0L, null, false);
             views.setTextViewText(
                     R.id.widgetNexRemoteTimerText,
                     timerText(fadeTextMs));
@@ -642,12 +626,31 @@ public abstract class RemoteWidgetProvider extends AppWidgetProvider {
                                     .getDisplayMetrics()
                                     .density);
         }
-        Intent open = new Intent(ctx, RemoteWidgetConfigActivity.class);
-        open.putExtra(EXTRA_WIDGET_ID, id);
-        open.putExtra(EXTRA_OPEN, true);
+        // CE: valid selection + Remote shown -> direct to the
+        // existing pad/task like the notification tap (instant,
+        // preloaded page brought forward, no white trampoline
+        // redirect, no CLEAR_TOP recreation). Config activity
+        // only for placement/selection/enable fallback. The
+        // PendingIntent is refreshed by updateAll on toggle /
+        // profile / selection changes; a stale direct tap after
+        // toggle-off lands on RemoteActivity's own gate, which
+        // finishes without opening a dead pad.
+        Intent open;
+        if (tv != null && BottomNav.remoteTabShown(ctx)) {
+            open = new Intent(ctx, RemoteActivity.class);
+            open.putExtra(RemoteActivity.EXTRA_WIDGET_TV_TAG,
+                    RemoteIdentityChunk.hostTag(tv.host));
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        } else {
+            open = new Intent(ctx, RemoteWidgetConfigActivity.class);
+            open.putExtra(EXTRA_WIDGET_ID, id);
+            open.putExtra(EXTRA_OPEN, true);
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        }
         open.setData(Uri.parse("nexremote://widget/" + id));
-        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(ctx, id, open,
                 PendingIntent.FLAG_UPDATE_CURRENT
                         | PendingIntent.FLAG_IMMUTABLE);

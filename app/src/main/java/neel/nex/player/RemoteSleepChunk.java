@@ -374,8 +374,8 @@ final class RemoteSleepChunk {
         if (am == null) return false;
         Intent show = new Intent(app, RemoteActivity.class);
         show.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         PendingIntent showPi = PendingIntent.getActivity(
                 app, 0x534c50, show,
                 PendingIntent.FLAG_UPDATE_CURRENT
@@ -414,15 +414,17 @@ final class RemoteSleepChunk {
         long preAt = triggerAt
                 - RemoteWidgetProvider.FINAL_SWAP_MS;
         if (preAt <= System.currentTimeMillis()) return;
-        Intent show = new Intent(app, RemoteActivity.class);
-        show.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent showPi = PendingIntent.getActivity(
-                app, 0x534c50, show,
-                PendingIntent.FLAG_UPDATE_CURRENT
-                        | PendingIntent.FLAG_IMMUTABLE);
         try {
+            // Pre-CR: setAlarmClock, like the fire alarm.
+            Intent show = new Intent(app,
+                    RemoteActivity.class);
+            show.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            PendingIntent showPi = PendingIntent.getActivity(
+                    app, 0x534c53, show,
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                            | PendingIntent.FLAG_IMMUTABLE);
             am.setAlarmClock(new AlarmManager.AlarmClockInfo(
                     preAt, showPi),
                     preIntent(app, token, triggerAt));
@@ -723,7 +725,7 @@ final class RemoteSleepChunk {
         if (retained != null && !retained.isShutdown()
                 && RemoteGraceChunk.sessionWantedFor(
                         retained, probeTv.host)
-                && !RemoteNotifyChunk.oneShotActive()) {
+                && !RemoteNotifyChunk.commandActive()) {
             retained.releaseAllKeys();
             retained.disconnect();
         }
@@ -774,7 +776,7 @@ final class RemoteSleepChunk {
             // A notification tap the user just made keeps
             // its controller; sleep waits (bounded) rather
             // than disconnecting under it.
-            if (RemoteNotifyChunk.oneShotActive()
+            if (RemoteNotifyChunk.commandActive()
                     && now < probeWaitUntilElapsed
                     && overallLeft > 3_000L) {
                 main.postDelayed(probePoll, 250L);
@@ -957,8 +959,6 @@ final class RemoteSleepChunk {
             }
             if (!retryArmed) {
                 clearState(app);
-                // BQ: pill already faded at the deadline;
-                // this only covers a missed deadline fade.
                 RemoteWidgetProvider.timerEnded(app, 0L);
             } else {
                 RemoteWidgetProvider.updateAll(app);

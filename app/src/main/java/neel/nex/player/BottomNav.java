@@ -270,6 +270,7 @@ public final class BottomNav {
      *  unpaired. The Settings note says so before it happens. */
     public static void setRemoteTabShown(Activity a, boolean shown) {
         if (!shown) {
+            RemoteGraceChunk.onInstantOff(a);
             RemoteUiChunk.shutdownActive();
             RemoteStoreChunk.wipeAll(a);
         } else {
@@ -277,6 +278,8 @@ public final class BottomNav {
             RemoteStoreChunk.noteEnabled();
         }
         new Prefs(a).setRemoteTabShown(shown);
+        // CE: widget tap target flips direct-pad <-> config.
+        RemoteWidgetProvider.updateAll(a);
         animateTabToggle(a, REMOTE, shown);
     }
 

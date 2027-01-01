@@ -19,6 +19,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * v2.0: USB / OTG storage detection, ported from the original VLC
@@ -104,7 +107,7 @@ public final class UsbStorageMonitor {
         try {
             primaryPath = new File(BottomNav.primaryStorageRoot(ctx))
                     .getCanonicalPath();
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
         // 1. StorageManager volumes — the authoritative list.
         // getDirectory()/getState() are API 30+ (calling them on
         // API 24-29 throws NoSuchMethodError, which catch(Exception)
@@ -135,7 +138,7 @@ public final class UsbStorageMonitor {
                                 label, dir.getAbsolutePath(), v.getUuid()));
                     }
                 }
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
                 // Fall through to the other sources below.
             }
         }
@@ -157,7 +160,7 @@ public final class UsbStorageMonitor {
                     }
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
         // 3. Fallback: scan /storage for mounted non-emulated volumes.
         try {
             File[] kids = new File("/storage").listFiles();
@@ -175,7 +178,7 @@ public final class UsbStorageMonitor {
                     }
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
         return new ArrayList<>(out.values());
     }
 
@@ -183,7 +186,7 @@ public final class UsbStorageMonitor {
         try {
             return dir != null && dir.isDirectory() && dir.canRead()
                     && dir.list() != null;
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             return false;
         }
     }
@@ -197,7 +200,7 @@ public final class UsbStorageMonitor {
         if (primaryPath == null) return false;
         try {
             return dir.getCanonicalPath().equals(primaryPath);
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             return dir.getAbsolutePath().equals(primaryPath);
         }
     }
@@ -225,9 +228,35 @@ public final class UsbStorageMonitor {
                 if (name == null || name.isEmpty()) name = "Unknown USB device";
                 out.add(name);
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
         return out;
     }
+
+    /** CF: one registration's lifetime gate. Unregister flips it
+     *  off FIRST, so delayed Handler re-enumerations, in-flight
+     *  StorageVolume callbacks and already-posted listener calls
+     *  from a dead screen are dropped instead of landing on a
+     *  destroyed Activity (the once-only OTG-remove crash during
+     *  a Remote->Regular mode-switch restart). Pure, for tests. */
+    static final class Gate {
+        private static final AtomicLong NEXT = new AtomicLong();
+        final long generation = NEXT.incrementAndGet();
+        private final AtomicBoolean active = new AtomicBoolean(true);
+        boolean isActive() { return active.get(); }
+        /** True only for the first close; later closes are no-ops. */
+        boolean close() { return active.compareAndSet(true, false); }
+    }
+
+    private static final class Registration {
+        final Gate gate = new Gate();
+        final Object token = new Object();
+        Handler main;
+        ExecutorService executor;
+        StorageManager.StorageVolumeCallback callback;
+    }
+
+    private static final Map<BroadcastReceiver, Registration>
+            registrations = new java.util.WeakHashMap<>();
 
     /** Register the mount/unmount + USB attach/detach receiver —
      *  exactly VLC's ExternalMonitor filters: a storage filter for
@@ -239,22 +268,26 @@ public final class UsbStorageMonitor {
      *  pass it to unregister(). */
     public static BroadcastReceiver register(Context ctx, final Listener listener) {
         final Context app = ctx.getApplicationContext();
-        final Handler main = new Handler(Looper.getMainLooper());
+        final Registration reg = new Registration();
+        reg.main = new Handler(Looper.getMainLooper());
         BroadcastReceiver r = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent intent) {
-                notifyListener(app, main, listener);
+                if (!reg.gate.isActive()) return;
+                notifyListener(app, reg, listener);
                 // Mounting lags USB attach by seconds on many OEMs:
                 // re-enumerate a few times so the card activates
-                // without leaving/re-entering the screen.
+                // without leaving/re-entering the screen. CF: the
+                // token lets unregister cancel every pending one.
                 for (long delay : new long[]{1000L, 3000L, 6000L}) {
-                    main.postDelayed(new Runnable() {
+                    reg.main.postDelayed(new Runnable() {
                         @Override public void run() {
-                            notifyListener(app, main, listener);
+                            notifyListener(app, reg, listener);
                         }
-                    }, delay);
+                    }, reg.token, delay);
                 }
             }
         };
+        synchronized (registrations) { registrations.put(r, reg); }
         IntentFilter storageFilter = new IntentFilter(Intent.ACTION_MEDIA_MOUNTED);
         storageFilter.addAction(Intent.ACTION_MEDIA_UNMOUNTED);
         storageFilter.addAction(Intent.ACTION_MEDIA_EJECT);
@@ -274,14 +307,19 @@ public final class UsbStorageMonitor {
                             new StorageManager.StorageVolumeCallback() {
                         @Override public void onStateChanged(
                                 StorageVolume volume) {
-                            notifyListener(app, main, listener);
+                            notifyListener(app, reg, listener);
                         }
                     };
-                    sm.registerStorageVolumeCallback(
-                            Executors.newSingleThreadExecutor(), cb);
-                    volumeCallbacks.put(r, cb);
+                    reg.callback = cb;
+                    reg.executor = Executors.newSingleThreadExecutor();
+                    sm.registerStorageVolumeCallback(reg.executor, cb);
                 }
-            } catch (Exception ignored) {}
+            } catch (Throwable t) {
+                NexLog.survived("usb volume callback register", t);
+                if (reg.executor != null) reg.executor.shutdownNow();
+                reg.executor = null;
+                reg.callback = null;
+            }
         }
         return r;
     }
@@ -300,32 +338,56 @@ public final class UsbStorageMonitor {
         }
     }
 
-    private static final Map<BroadcastReceiver,
-            StorageManager.StorageVolumeCallback> volumeCallbacks =
-            new java.util.WeakHashMap<>();
-
-    private static void notifyListener(final Context app, Handler main,
+    private static void notifyListener(final Context app,
+                                       final Registration reg,
                                        final Listener listener) {
-        final List<UsbVolume> vols = listVolumes(app);
-        main.post(new Runnable() {
-            @Override public void run() { listener.onVolumesChanged(vols); }
+        if (!reg.gate.isActive()) return;
+        final List<UsbVolume> vols;
+        try {
+            vols = listVolumes(app);
+        } catch (Throwable t) {
+            // Enumeration itself must never take the app down
+            // mid-unmount; the next event/tick re-enumerates.
+            NexLog.survived("usb enumerate", t);
+            return;
+        }
+        reg.main.post(new Runnable() {
+            @Override public void run() {
+                if (!reg.gate.isActive()) return;
+                try {
+                    listener.onVolumesChanged(vols);
+                } catch (Throwable t) {
+                    NexLog.survived("usb listener", t);
+                }
+            }
         });
     }
 
     public static void unregister(Context ctx, BroadcastReceiver r) {
         if (r == null) return;
         Context app = ctx.getApplicationContext();
-        try { app.unregisterReceiver(r); } catch (Exception ignored) {}
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Registration reg;
+        synchronized (registrations) { reg = registrations.remove(r); }
+        if (reg != null) {
+            // CF: close the gate and cancel pending delayed
+            // re-enumerations before anything else, so nothing
+            // can land on the screen that is going away.
+            reg.gate.close();
+            try { reg.main.removeCallbacksAndMessages(reg.token); }
+            catch (Throwable ignored) {}
+        }
+        try { app.unregisterReceiver(r); } catch (Throwable ignored) {}
+        if (reg != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
-                StorageManager.StorageVolumeCallback cb =
-                        volumeCallbacks.remove(r);
                 StorageManager sm = (StorageManager)
                         app.getSystemService(Context.STORAGE_SERVICE);
-                if (cb != null && sm != null) {
-                    sm.unregisterStorageVolumeCallback(cb);
+                if (reg.callback != null && sm != null) {
+                    sm.unregisterStorageVolumeCallback(reg.callback);
                 }
-            } catch (Exception ignored) {}
+            } catch (Throwable ignored) {}
+        }
+        if (reg != null && reg.executor != null) {
+            try { reg.executor.shutdownNow(); } catch (Throwable ignored) {}
         }
     }
 }

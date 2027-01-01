@@ -393,7 +393,7 @@ public class SmbClient  extends SmbUriChunk {
         return nl < 0 ? s : s.substring(0, nl);
     }
 
-    /** v1.7: this device's own LAN IPv4 address (e.g. 192.168.10.x),
+    /** v1.7: this device's own LAN IPv4 address (e.g. 192.168.1.x),
      *  or null when none can be found. Enumerates NetworkInterface
      *  locally — no DNS lookup, no network I/O — so it is safe to
      *  call anywhere, including the UI thread. Used only to pin
