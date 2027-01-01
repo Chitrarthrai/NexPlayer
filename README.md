@@ -15,16 +15,45 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **8.0.5** (Dec 2026,
-versionCode 184) · Latest release: [v8.0.4](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.0.4).
+Package: `neel.nex.player` · Current version: **8.1.6** (Jan 2027,
+versionCode 196) · Latest release: [v8.1.6](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.1.6).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
 [Join Our Community](https://t.me/NexPlayer_App)
 
-## Introducing NexRemote and Widgets
+## Introducing the Live Sleep Timer
+
+![NexRemote live sleep timer widgets](docs/assets/nexremote-sleep-timer-widgets-horizontal.gif)
+
+Set a sleep timer in NexRemote and watch it count down
+live on your home screen. The timer pill appears smoothly
+on the widget in a colour matched to its design, counts
+down in real time, and fades away when the TV turns off.
+All eight frosted widget designs — Warm Arcs, Warm Dots,
+Warm Blob, Coral, Sage, Ocean, Lavender and Charcoal —
+share the same design language: soft frosted surfaces,
+rounded forms, calm matched accents, and small live
+details that stay quiet until they matter.
 
 ![NexRemote widgets](docs/assets/nexremote-widget-banner-horizontal.png)
+
+## What's new in 8.1.6
+
+- **Module Library**: Modules now has Installed and Library
+  tabs. Browse the official modules, search, install and
+  update them in the app — the list syncs from the official
+  module repo, so new modules appear without an app update.
+  Installs still show the usual consent screen first.
+- **TV sleep timer** in NexRemote: slide to 1–480 minutes
+  and the TV turns off when the time is up, only if it is
+  still on and reachable then — even with the phone locked.
+  The live countdown shows on the pad and on the widget.
+- Fixed: notification and lock-screen controls stay fast
+  and instant; a screen-off TV wakes and answers the first
+  press, with no second tap and no instant re-lock.
+- Existing modules keep working; no module update needed.
+  See `CHANGELOG.md`.
 
 ## What's new in 8.0.5
 
@@ -139,6 +168,17 @@ The Google TV version lives in the separate [NexPlayerTV](https://github.com/Ove
 Settings > Icons (Stock, Simple Light/Dark, Aurora Light/Dark).
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
+
+## Design language
+
+NexPlayer is built around a calm, commercial design
+language: soft frosted surfaces, generous rounded corners,
+clean hairline rims, and matched accent colours that blend
+with each theme and widget design instead of shouting.
+Motion is smooth and purposeful — live details such as the
+sleep-timer pill appear, count down and fade in place,
+never jumping or flashing. Every page follows the active
+White, Dark, Dimm or System theme, in nine languages.
 
 ## Features
 

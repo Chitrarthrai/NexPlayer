@@ -1,5 +1,70 @@
 # NexPlayer changelog (phone)
 
+## 8.1.6 — 1 Jan 2027 (versionCode 196)
+
+One update with everything new since 8.0.5. Install it over
+the previous version: settings, history, saved logins, paired
+TVs and modules carry over. No module update needed.
+
+### Added
+- **Module Library**: Modules now has Installed and Library
+  tabs. Browse and search the official modules, and install
+  or update them in the app. The list syncs from the
+  official module repo, so a new or updated module appears
+  without an app update. Offline, the last synced list is
+  shown. Installing still shows the usual consent screen.
+- **TV sleep timer** in NexRemote: tap the moon, slide to
+  1–480 minutes (it ticks for every minute and remembers
+  your last time), and the TV turns off when the time is
+  up — only if it is still on and reachable then, never a
+  blind power toggle. It works with the phone locked, after
+  a long lock, and is re-armed after a reboot. The pad
+  shows the live countdown; tap again to change or cancel.
+- **Live sleep timer on the widget**: when a timer is set,
+  a small countdown pill smoothly appears on the NexRemote
+  widget in a colour that matches its design, counts down
+  live, and fades away when the timer ends. Widget icons
+  are now perfectly symmetrical.
+- New pages are translated in all nine languages.
+
+### Fixed
+- Notification Power / Play-Pause / Mute no longer gets
+  slower with repeated use, after minimizing the app, or
+  from the lock screen. Taps stay fast and instant.
+- TV screen off: opening the Remote connects and wakes the
+  TV by itself, and the first press — Power, swipe, or any
+  button — works. No second tap, and swiping no longer
+  wakes the TV and instantly locks it again.
+- Lock-screen Power now turns an already-on TV off
+  reliably, and the compact lock notification shows just
+  the controls, without the TV name.
+- Module Library no longer shows an empty list when
+  GitHub is rate-limited or unreachable; it falls back to
+  the module repo's own list and shows the real error if
+  loading truly fails.
+- Remote pad polished with cleaner rims — same shapes,
+  same layout, same buttons.
+- The widget countdown never counts into negative time,
+  never jumps back up near the end, and its appear/fade
+  animation stays smooth and inside the widget.
+
+### Credits
+- Russian localization and the language switcher by
+  [NotDev (EikeiDev)](https://github.com/EikeiDev) — full
+  credit, including the natural-phrasing polish.
+- Indonesian, Bangla, Hindi, Spanish, Portuguese (Brazil),
+  Turkish and Arabic localizations by Ricca.
+- External stream handling adapted from
+  [Next Player](https://github.com/anilbeesetti/nextplayer)
+  by [Anil Beesetti](https://github.com/anilbeesetti), GPL-3.0.
+- NexRemote protocol adapted from
+  [Pocket Remote](https://github.com/xway98/Ad-free-TV-remote)
+  by [xway98 (Shivu)](https://github.com/xway98), MIT License.
+- [Chitrarthrai](https://github.com/chitrarthrai): Profiles/Privacy,
+  Backup, Watch Stats, and VAPT security audit and hardening.
+- Playback engine: libVLC 3.7.8 by
+  [VideoLAN](https://github.com/videolan), LGPL 2.1 or later.
+
 ## 8.0.5 — 31 Dec 2026 (versionCode 184)
 
 ### Added

@@ -1,6 +1,6 @@
-# NexPlayer source tree (8.0.5)
+# NexPlayer source tree (8.1.6)
 
-Full source map (1177 files). Binary assets are stored base64-encoded under
+Full source map (1209 files). Binary assets are stored base64-encoded under
 `binary-assets/`; run `./restore-assets.sh` after cloning to
 restore them to their real paths.
 
@@ -10,6 +10,12 @@ in `HomeLiveChunk.java`; Cast Keep Screen Lit in
 `CastKeepLitChunk.java`. Languages: `AppLanguage.java` +
 `res/xml/locales_config.xml`; Russian localization by
 NotDev (EikeiDev), other localizations under `res/values-*`.
+Module Library catalog sync lives in `ModuleLibrary.java`;
+NexRemote sleep timer in `RemoteSleepChunk.java` +
+`RemoteSleepReceiver.java`, with the live widget countdown
+pill in `RemoteWidgetProvider.java`. The live sleep timer
+banner GIF lives in `docs/assets/` (base64 copy under
+`binary-assets/docs/assets/`).
 
 - app/
   - src/
@@ -108,8 +114,8 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
               - FileCopierStartChunk.java
               - FileCopierTransferChunk.java
               - FileDeletePromptChunk.java
-              - FileDeleteRunChunk.java
               - FileDeleter.java
+              - FileDeleteRunChunk.java
               - FileOps.java
               - FolderAudioPrefs.java
               - FolderSubtitlePrefs.java
@@ -148,11 +154,12 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
               - ModuleDetailView.java
               - ModuleFeatureStore.java
               - ModuleForegroundService.java
+              - ModuleLibrary.java
               - ModuleLoader.java
               - ModulePermissions.java
               - ModuleRowView.java
-              - ModuleScreenActivity.java
               - ModulesActivity.java
+              - ModuleScreenActivity.java
               - NavSlotMath.java
               - NetworkGuard.java
               - NetworkSourceSlots.java
@@ -214,6 +221,8 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
               - RemotePairingChunk.java
               - RemotePbChunk.java
               - RemoteSessionChunk.java
+              - RemoteSleepChunk.java
+              - RemoteSleepReceiver.java
               - RemoteStoreChunk.java
               - RemoteSwipeStrokeChunk.java
               - RemoteTileService.java
@@ -232,8 +241,8 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
               - RemoteWidgetWarmDotsProvider.java
               - RemoteWidgetWarmProvider.java
               - SearchFilter.java
-              - SecUtil.java
               - SecretStore.java
+              - SecUtil.java
               - SelectionBatchDeleteChunk.java
               - SelectionDeleteChunk.java
               - SelectionManager.java
@@ -249,6 +258,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
               - SmbClient.java
               - SmbFilesChunk.java
               - SmbHostResolver.java
+              - SmbjCopy.java
               - SmbNamesChunk.java
               - SmbScanChunk.java
               - SmbSetupActivity.java
@@ -260,15 +270,14 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
               - SmbSigning.java
               - SmbStateChunk.java
               - SmbUriChunk.java
-              - SmbjCopy.java
               - StreamApiChunk.java
               - ThemeBlur.java
+              - ThemedActivity.java
               - ThemeDecor.java
               - ThemeEngine.java
               - ThemeIcons.java
-              - ThemeUserAssets.java
-              - ThemedActivity.java
               - Themes.java
+              - ThemeUserAssets.java
               - ThumbnailLoader.java
               - TrackActionSlots.java
               - TrackPrefs.java
@@ -383,6 +392,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - ic_remote_notif_power.xml
           - ic_remote_plus.xml
           - ic_remote_power.xml
+          - ic_remote_sleep.xml
           - ic_remote_tv.xml
           - ic_remote_vol_down.xml
           - ic_remote_vol_up.xml
@@ -450,6 +460,11 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - remote_pill_accent.xml
           - remote_pill_accent_end.xml
           - remote_pill_outline.xml
+          - remote_polish_circle.xml
+          - remote_polish_pad.xml
+          - remote_polish_pill.xml
+          - remote_polish_stadium57.xml
+          - remote_polish_stadium80.xml
           - remote_touchpad_bg.xml
           - res_badge_bg.xml
           - ripple_oval.xml
@@ -470,6 +485,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - row_bg_selectable.xml
           - search_bg.xml
           - seek_thumb.xml
+          - seek_track.xml
           - seg_on.xml
           - seg_on_pick.xml
           - seg_track.xml
@@ -490,6 +506,14 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - thumb_clip_tile.xml
           - update_dot.xml
           - usb_live_dot.xml
+          - widget_timer_pill_charcoal.xml
+          - widget_timer_pill_coral.xml
+          - widget_timer_pill_lavender.xml
+          - widget_timer_pill_ocean.xml
+          - widget_timer_pill_sage.xml
+          - widget_timer_pill_warm_arcs.xml
+          - widget_timer_pill_warm_blob.xml
+          - widget_timer_pill_warm_dots.xml
         - drawable-nodpi/
           - ic_cast_connected.png
           - ic_cast_normal.png
@@ -574,6 +598,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - dialog_new_folder.xml
           - dialog_remote_manual_ip.xml
           - dialog_remote_pair.xml
+          - dialog_remote_sleep.xml
           - dialog_rename.xml
           - dialog_tracks.xml
           - item_details_row.xml
@@ -657,6 +682,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - strings_browser.xml
           - strings_extra.xml
           - strings_fileops.xml
+          - strings_library.xml
           - strings_modules.xml
           - strings_nav414.xml
           - strings_player.xml
@@ -673,6 +699,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - strings_browser.xml
           - strings_extra.xml
           - strings_fileops.xml
+          - strings_library.xml
           - strings_modules.xml
           - strings_nav414.xml
           - strings_player.xml
@@ -687,6 +714,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - strings_browser.xml
           - strings_extra.xml
           - strings_fileops.xml
+          - strings_library.xml
           - strings_modules.xml
           - strings_nav414.xml
           - strings_player.xml
@@ -701,6 +729,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - strings_browser.xml
           - strings_extra.xml
           - strings_fileops.xml
+          - strings_library.xml
           - strings_modules.xml
           - strings_nav414.xml
           - strings_player.xml
@@ -715,6 +744,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - strings_browser.xml
           - strings_extra.xml
           - strings_fileops.xml
+          - strings_library.xml
           - strings_modules.xml
           - strings_nav414.xml
           - strings_player.xml
@@ -729,6 +759,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - strings_browser.xml
           - strings_extra.xml
           - strings_fileops.xml
+          - strings_library.xml
           - strings_modules.xml
           - strings_nav414.xml
           - strings_player.xml
@@ -746,6 +777,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - strings_browser.xml
           - strings_extra.xml
           - strings_fileops.xml
+          - strings_library.xml
           - strings_modules.xml
           - strings_nav414.xml
           - strings_player.xml
@@ -760,6 +792,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - strings_browser.xml
           - strings_extra.xml
           - strings_fileops.xml
+          - strings_library.xml
           - strings_modules.xml
           - strings_nav414.xml
           - strings_player.xml
@@ -774,6 +807,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
           - strings_browser.xml
           - strings_extra.xml
           - strings_fileops.xml
+          - strings_library.xml
           - strings_modules.xml
           - strings_nav414.xml
           - strings_player.xml
@@ -899,10 +933,11 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
               - MediaInfoSlotsTest.java
               - ModuleAppEventsTest.java
               - ModuleAttentionTest.java
+              - ModuleLibraryGuardTest.java
               - ModuleModeGuardTest.java
               - ModulePermissionsTest.java
-              - ModuleVaptGuardTest.java
               - ModulesTabGuardTest.java
+              - ModuleVaptGuardTest.java
               - NaturalCompareTest.java
               - NavSlotMathTest.java
               - NetworkGuardTest.java
@@ -938,6 +973,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
               - RemoteAuGuardTest.java
               - RemoteAvGuardTest.java
               - RemoteAwGuardTest.java
+              - RemoteBgBhGuardTest.java
               - RemoteInputQueueChunkTest.java
               - RemoteMnoGuardTest.java
               - RemoteModeGuardTest.java
@@ -1072,6 +1108,8 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
             - ic_launcher_simple_dark.png.b64
             - ic_launcher_simple_light.png.b64
   - docs/
+    - assets/
+      - nexremote-sleep-timer-widgets-horizontal.gif.b64
     - app-icon.png.b64
   - modules-src/
     - abrepeat/
@@ -1113,6 +1151,8 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
   - ic_launcher_background.png.b64
   - ic_launcher_foreground.png.b64
 - docs/
+  - assets/
+    - nexremote-sleep-timer-widgets-horizontal.gif
   - superpowers/
     - plans/
       - 2026-12-17-player-controls.md
@@ -1136,6 +1176,7 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
       - 2026-12-20-media-info-module-design.md
       - 2026-12-22-watch-stats-module-design.md
       - 2026-12-28-privacy-and-backup-design.md
+  - app-icon.png
   - CAST_HARD_PLAN.md
   - CAST_PLAN.md
   - DESIGN_SPEC.md
@@ -1146,7 +1187,6 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
   - SECURITY_REVIEW_3.4.md
   - SOURCE_TREE.md
   - VAPT.md
-  - app-icon.png
 - gradle/
   - wrapper/
     - gradle-wrapper.jar
@@ -1304,8 +1344,8 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
                 - SubtitleIndex.java
                 - SubtitleSettings.java
                 - SubtitleSettingsView.java
-                - SubtitleText.java
                 - SubtitlesModule.java
+                - SubtitleText.java
     - make_art.py
   - updates/
     - assets/
@@ -1319,10 +1359,10 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
                 - DailyCheck.java
                 - UpdateCheck.java
                 - UpdateDownloader.java
-                - UpdateState.java
                 - UpdatesModule.java
                 - UpdatesScreen.java
                 - UpdatesSettingsView.java
+                - UpdateState.java
                 - UpdatesUi.java
     - make_art.py
   - vault/
@@ -1351,8 +1391,8 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
               - watchstats/
                 - BarsView.java
                 - DayLog.java
-                - DayStore.java
                 - Days.java
+                - DayStore.java
                 - Period.java
                 - Recorder.java
                 - Sessions.java
@@ -1381,13 +1421,13 @@ NotDev (EikeiDev), other localizations under `res/values-*`.
   - pack-watchstats-nx.sh
 - .gitattributes
 - .gitignore
-- CHANGELOG.md
-- LICENSE
-- MODULE_BOUNDARY.md
-- README.md
 - build.gradle
+- CHANGELOG.md
 - gradle.properties
 - gradlew
 - gradlew.bat
+- LICENSE
+- MODULE_BOUNDARY.md
+- README.md
 - restore-assets.sh
 - settings.gradle
