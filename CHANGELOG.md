@@ -2,26 +2,6 @@
 
 ## 8.1.8 — 1 Jan 2027 (versionCode 198)
 
-### Fixed
-- Opening the Remote (widget, app navigation, or
-  returning to the pad) no longer wakes a screen-off
-  TV by itself — seen on Android 11, where the session
-  is gone by open time. The pad now connects quietly;
-  the TV wakes on your first explicit press (Power,
-  swipe, any button, keyboard/Apps, or a notification
-  tap), still fast with no second tap.
-
-## 8.1.7 — 1 Jan 2027 (versionCode 197)
-
-### Fixed
-- NexRemote widget no longer shows "Problem loading
-  widget" on Android 11: the sleep-timer pill there
-  shows and hides plainly (its slide/fade animation
-  needs Android 12+), and the live countdown still
-  works. Android 12 and newer are unchanged.
-
-## 8.1.6 — 1 Jan 2027 (versionCode 196)
-
 One update with everything new since 8.0.5. Install it over
 the previous version: settings, history, saved logins, paired
 TVs and modules carry over. No module update needed.
@@ -51,13 +31,18 @@ TVs and modules carry over. No module update needed.
 - Notification Power / Play-Pause / Mute no longer gets
   slower with repeated use, after minimizing the app, or
   from the lock screen. Taps stay fast and instant.
-- TV screen off: opening the Remote connects and wakes the
-  TV by itself, and the first press — Power, swipe, or any
-  button — works. No second tap, and swiping no longer
-  wakes the TV and instantly locks it again.
+- TV screen off: the first press — Power, swipe, or any
+  button — wakes the TV and works. No second tap, and
+  swiping no longer wakes the TV and instantly locks it
+  again. Merely opening the Remote no longer turns the
+  TV on by itself.
 - Lock-screen Power now turns an already-on TV off
   reliably, and the compact lock notification shows just
   the controls, without the TV name.
+- Android 11 and lower: the NexRemote widget no longer
+  shows "Problem loading widget". The timer pill shows
+  and hides there with a live countdown; Android 12 and
+  newer keep the smooth slide and fade.
 - Module Library no longer shows an empty list when
   GitHub is rate-limited or unreachable; it falls back to
   the module repo's own list and shows the real error if

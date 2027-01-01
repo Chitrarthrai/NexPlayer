@@ -38,7 +38,7 @@ details that stay quiet until they matter.
 
 ![NexRemote widgets](docs/assets/nexremote-widget-banner-horizontal.png)
 
-## What's new in 8.1.6
+## What's new in 8.1.8
 
 - **Module Library**: Modules now has Installed and Library
   tabs. Browse the official modules, search, install and
@@ -51,7 +51,10 @@ details that stay quiet until they matter.
   The live countdown shows on the pad and on the widget.
 - Fixed: notification and lock-screen controls stay fast
   and instant; a screen-off TV wakes and answers the first
-  press, with no second tap and no instant re-lock.
+  press, with no second tap and no instant re-lock. Merely
+  opening the Remote no longer turns the TV on by itself,
+  and the widget no longer shows "Problem loading widget"
+  on Android 11 and lower.
 - Existing modules keep working; no module update needed.
   See `CHANGELOG.md`.
 
@@ -62,7 +65,7 @@ details that stay quiet until they matter.
   العربية, with a language switcher in Settings (System
   default follows your phone). New 8.0.4 features are
   translated too.
-- Russian localization only, and the language switcher, by
+- Russian localization and the language switcher by
   **[NotDev (EikeiDev)](https://github.com/EikeiDev)** —
   full credit for the Russian translation, including its
   natural-phrasing polish.
