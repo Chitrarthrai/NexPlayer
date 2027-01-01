@@ -334,8 +334,7 @@ NexPlayer stands on other people's open-source work. Thank you:
   modules, and more VAPT hardening. Later fixes and polish build
   on that base.
 - **[NotDev (EikeiDev)](https://github.com/EikeiDev)** — Russian
-  localization only, and the in-app language switcher.
-  The other languages are not his work.
+  localization and the in-app language switcher.
 - **Ricca** — Indonesian (Bahasa Indonesia), Bangla
   (বাংলা), Hindi (हिन्दी), Spanish (Español), Portuguese
   (Brasil), Turkish (Türkçe) and Arabic (العربية)
