@@ -308,9 +308,11 @@ public class RemoteVaptGuardTest {
                 .length - 1);
         assertTrue(session.substring(sync, sync + 1200)
                 .contains("s.close()"));
-        // fail() also closes async.
+        // fail() also closes async (BG: one deduped funnel,
+        // queueSocketClose -> closeAsync on the close thread).
+        assertTrue(session.contains("queueSocketClose()"));
         assertTrue(session.contains(
-                "RemoteIdentityChunk.closeAsync(socket)"));
+                "RemoteIdentityChunk.closeAsync(socket,"));
         String pairing = chunk("RemotePairingChunk.java");
         int pSync = pairing.indexOf("void closeSync()");
         int pClose = pairing.indexOf("public void close()");

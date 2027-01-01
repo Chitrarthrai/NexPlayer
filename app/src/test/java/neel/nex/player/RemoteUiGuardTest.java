@@ -207,7 +207,7 @@ public class RemoteUiGuardTest {
     @Test public void remotePageShapeAndAppsPanel()
             throws Exception {
         String layout = read("src/main/res/layout/activity_remote.xml");
-        for (String id : new String[]{"remoteClose", "remoteDevicePill",
+        for (String id : new String[]{"remoteSleepBtn", "remoteDevicePill",
                 "remotePower", "remoteKeyboardBtn", "remoteDpad",
                 "remoteTouchpad", "remoteBack", "remoteHome",
                 "remoteApps", "remoteAppsOverlay", "remoteAppsPanel",
@@ -218,6 +218,8 @@ public class RemoteUiGuardTest {
         }
         // No voice/assistant control ships; the old empty slot
         // now holds the Apps button (Neel's grid icon).
+        // BL: pad X removed (Back closes); Apps cross stays.
+        assertFalse(layout.contains("@+id/remoteClose"));
         assertFalse(layout.contains("remoteVoice"));
         assertFalse(layout.contains("ic_mic"));
         assertTrue(layout.contains("@drawable/ic_remote_apps"));

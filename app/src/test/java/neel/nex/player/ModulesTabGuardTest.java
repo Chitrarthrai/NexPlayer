@@ -188,7 +188,7 @@ public class ModulesTabGuardTest {
     @Test public void modulesPagePlainRowsHonestInstall() throws Exception {
         // 5.3.3: plain rows on nexBg + hairlines (no card surface,
         // accent-soft only on the tile), short one-liners that
-        // finish, honest Install-from-file label, Visit repo kept.
+        // finish, honest Install-from-file label, Library (BI) beside it.
         String row = read("src/main/java/neel/nex/player/ModuleRowView.java");
         assertFalse(row.contains("R.drawable.row_bg"));
         assertFalse(row.contains("R.attr.nexCard"));
@@ -208,17 +208,23 @@ public class ModulesTabGuardTest {
         }
         String layout = read("src/main/res/layout/activity_modules.xml");
         assertTrue(layout.contains("@+id/moduleAdd"));
-        assertTrue(layout.contains("@+id/moduleVisitRepo"));
-        assertFalse(layout.contains("Browse"));
+        assertTrue(layout.contains("@+id/tabBrowse"));
+        assertTrue(layout.contains("@+id/moduleSearch"));
+        assertFalse(layout.contains("moduleVisitRepo"));
         String strings = read("src/main/res/values/strings_modules.xml");
         assertTrue(strings.contains(">Install module<"));
         assertTrue(strings.contains("Install module from a .nx file"));
-        assertTrue(strings.contains(">Visit repo<"));
+        String libraryStrings = read(
+                "src/main/res/values/strings_library.xml");
+        assertTrue(libraryStrings.contains(
+                "name=\"library_tab_browse\">Library<"));
         String modules = read("src/main/java/neel/nex/player/ModulesActivity.java");
         assertTrue(modules.contains("hairline()"));
         assertTrue(modules.contains("R.attr.nexDivider"));
-        assertTrue(modules.contains("https://github.com/OverhaulxNeel/NexPlayerModules"));
+        assertTrue(modules.contains("maybeSync(false)"));
         assertTrue(modules.contains("pickModule()"));
+        String library = read("src/main/java/neel/nex/player/ModuleLibrary.java");
+        assertTrue(library.contains("NexPlayerModules/releases/latest"));
     }
 
     @Test public void smbLoginSlotGatedByPermission() throws Exception {
@@ -292,10 +298,9 @@ public class ModulesTabGuardTest {
         String extraStrings = read("src/main/res/values/strings_extra.xml");
         assertTrue(settings.contains("showModulesRepoPopup()"));
         assertTrue(settings.contains("R.string.settings_modules_repo_msg"));
-        assertTrue(extraStrings.contains("Official modules can be found in the official"));
-        assertTrue(settings.contains("R.string.module_visit_repo"));
-        assertTrue(settings.contains("Intent.ACTION_VIEW"));
-        assertTrue(settings.contains("https://github.com/OverhaulxNeel/NexPlayerModules"));
+        assertTrue(extraStrings.contains("Official modules are in the Library"));
+        assertTrue(settings.contains("R.string.library_tab_browse"));
+        assertTrue(settings.contains("ModulesActivity.EXTRA_LIBRARY"));
     }
 
     @Test public void nxOpenWithInstallerAndDisabledGate() throws Exception {

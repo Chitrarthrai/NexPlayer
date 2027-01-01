@@ -111,8 +111,11 @@ public class RemotePqGuardTest {
                     "app_icon_nexremote_rounded"));
             assertFalse(layout.contains(
                     "android:text=\"NexRemote\""));
-            assertTrue(layout.contains("remoteNotifTitle"));
         }
+        // BQ: compact/lock form has no TV name text;
+        // expanded view keeps the title.
+        assertFalse(compact.contains("remoteNotifTitle"));
+        assertTrue(big.contains("remoteNotifTitle"));
     }
 
     @Test public void qToggleBothModesSamePref() throws Exception {

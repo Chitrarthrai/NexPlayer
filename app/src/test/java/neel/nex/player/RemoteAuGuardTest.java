@@ -8,7 +8,7 @@ public class RemoteAuGuardTest{
  private static boolean exists(String rel){for(String c:new String[]{rel,"app/"+rel,"../app/"+rel})if(new File(c).isFile())return true;return false;}
  @Test public void eightFrostedCleanPicker()throws Exception{
   String g=read("build.gradle");
-  assertTrue(g.contains("versionCode 184"));assertTrue(g.contains("'8.0.5'"));
+  assertTrue(g.contains("versionCode 196"));assertTrue(g.contains("'8.1.6'"));
   String s=read("src/main/res/values/strings.xml");
   assertFalse(s.contains("Classic"));assertTrue(s.contains(">Warm Arcs<"));
   assertTrue(s.contains(">Saved TV<"));assertFalse(s.contains("Open NexRemote for a saved TV"));
@@ -25,7 +25,7 @@ public class RemoteAuGuardTest{
    assertTrue(i.contains("initialLayout=\"@layout/widget_nexremote"+k+"_compact\""));
    assertTrue(i.contains("description=\"@string/widget_nexremote_desc\""));
    String l=read("src/main/res/layout/widget_nexremote"+k+"_compact.xml");
-   assertTrue(l.contains("layout_marginStart=\"10dp\""));
+   assertTrue(l.contains("layout_marginStart=\"8dp\""));
    assertTrue(l.contains("paddingBottom=\"10dp\""));
    assertFalse(exists("src/main/res/layout/widget_nexremote"+k+"_large.xml"));
   }
