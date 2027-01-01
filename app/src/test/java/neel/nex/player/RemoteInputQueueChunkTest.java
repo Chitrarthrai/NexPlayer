@@ -322,18 +322,18 @@ public class RemoteInputQueueChunkTest {
         assertEquals(1, q.size());
     }
 
-    @Test public void muteParityAndPowerCoalesce() {
+    @Test public void muteAndPowerNeverParityOrMerge() {
+        // CA/CB: every intentional toggle tap kept FIFO.
         RemoteInputQueueChunk q = new RemoteInputQueueChunk();
         assertTrue(q.offerKey(RemoteUiChunk.KEY_MUTE, T0, TTL));
         assertTrue(q.offerKey(RemoteUiChunk.KEY_MUTE, T0, TTL));
-        assertEquals(0, q.size());
+        assertEquals(2, q.size());
         assertTrue(q.offerKey(RemoteUiChunk.KEY_POWER, T0,
                 POWER_TTL));
         assertTrue(q.offerKey(RemoteUiChunk.KEY_HOME, T0, TTL));
-        // Second Power coalesces into the first, not a toggle.
         assertTrue(q.offerKey(RemoteUiChunk.KEY_POWER, T0,
                 POWER_TTL));
-        assertEquals(2, q.size());
+        assertEquals(5, q.size());
     }
 
     @Test public void textDiffsSequentialAndLatestLaunchWins() {

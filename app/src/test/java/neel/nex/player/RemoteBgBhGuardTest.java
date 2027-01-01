@@ -34,67 +34,36 @@ public class RemoteBgBhGuardTest {
 
     // ---- BG pure: idle settle from last tap, bounded ----
 
-    @Test public void bgSettleRunsFromLastTapBounded() {
-        // Tap at 10s, key sent 10.2s, checked at 10.2s:
-        // idle window is 4s from the tap.
-        assertEquals(3_800L, RemoteNotifyChunk.settleDelayMs(
-                10_200L, 10_000L, 10_200L));
-        // Joining tap at 13s extends: checked then, full
-        // idle window again (old code paused at 11.1s).
-        assertEquals(4_000L, RemoteNotifyChunk.settleDelayMs(
-                13_000L, 13_000L, 10_200L));
-        // No tap for a while: at least the 900ms landing
-        // settle, never negative.
-        assertEquals(900L, RemoteNotifyChunk.settleDelayMs(
-                30_000L, 10_000L, 29_500L));
-        // Hold cap: first sent 10.2s + 20s cap wins over a
-        // fresh tap at 29.9s (bounded, not keep-connected).
-        assertEquals(300L, RemoteNotifyChunk.settleDelayMs(
-                29_900L, 29_900L, 10_200L));
-        assertEquals(0L, RemoteNotifyChunk.settleDelayMs(
-                31_000L, 31_000L, 10_200L));
+    @Test public void caCbNoSettleOneShotOrPendingDelay()
+            throws Exception {
+        // CA/CB removed parked90/one-shot/probe/settle/
+        // fade/plain: armed session only, exact taps.
+        String n = chunk("RemoteNotifyChunk.java");
+        assertFalse(n.contains("settleDelayMs"));
+        assertFalse(n.contains("oneShotDeadlineMs"));
+        assertFalse(n.contains("offerPending"));
+        assertFalse(n.contains("fadeTap"));
+        assertFalse(n.contains("sendOneShot"));
+        assertTrue(n.contains("sendKeyCommand"));
+        assertTrue(n.contains("tapSeq"));
     }
 
-    @Test public void bgOneShotDeadlineCapped() {
-        assertEquals(45_000L,
-                RemoteNotifyChunk.oneShotDeadlineMs(0L, 0L));
-        // Joining tap at 60s cannot push past first+75s.
-        assertEquals(75_000L,
-                RemoteNotifyChunk.oneShotDeadlineMs(
-                        60_000L, 0L));
-    }
-
-    @Test public void bgPendingPlayPauseParityAndCap() {
-        List<Integer> p = new ArrayList<>();
-        int play = RemoteUiChunk.KEY_PLAY_PAUSE;
-        int mute = RemoteUiChunk.KEY_MUTE;
-        assertTrue(RemoteNotifyChunk.offerPending(p, play));
-        // Second held toggle parity-cancels: net nothing.
-        assertTrue(RemoteNotifyChunk.offerPending(p, play));
-        assertTrue(p.isEmpty());
-        assertTrue(RemoteNotifyChunk.offerPending(p, play));
-        assertTrue(RemoteNotifyChunk.offerPending(p, mute));
-        assertTrue(RemoteNotifyChunk.offerPending(p, play));
-        assertTrue(RemoteNotifyChunk.offerPending(p, mute));
-        assertEquals(RemoteNotifyChunk.MAX_PENDING_KEYS,
-                p.size());
-        // Cap: further held keys dropped, never stacked.
-        assertFalse(RemoteNotifyChunk.offerPending(p, play));
-        assertEquals(RemoteNotifyChunk.MAX_PENDING_KEYS,
-                p.size());
-    }
-
-    @Test public void bgQueuedPlayPauseParity() {
+    @Test public void bgQueuedDoubleTapKept() {
+        // Tap sensitivity end-to-end queue rule: two queued
+        // Play/Pause presses are two entries, never net
+        // nothing. (InputQueue companion fix.)
         RemoteInputQueueChunk q = new RemoteInputQueueChunk();
         long now = 1_000_000L;
         assertTrue(q.offerKey(RemoteUiChunk.KEY_PLAY_PAUSE,
                 now, 60_000L));
         assertTrue(q.offerKey(RemoteUiChunk.KEY_PLAY_PAUSE,
                 now, 60_000L));
-        assertEquals(0, q.size());
-        assertTrue(q.offerKey(RemoteUiChunk.KEY_PLAY_PAUSE,
+        assertEquals(2, q.size());
+        assertTrue(q.offerKey(RemoteUiChunk.KEY_MUTE,
                 now, 60_000L));
-        assertEquals(1, q.size());
+        assertTrue(q.offerKey(RemoteUiChunk.KEY_MUTE,
+                now, 60_000L));
+        assertEquals(4, q.size());
     }
 
     // ---- BG source: closes off DEADLINES, serialized ----
@@ -125,11 +94,8 @@ public class RemoteBgBhGuardTest {
         assertFalse(ui.contains("awaitCloses("));
         assertTrue(ui.contains("lastClosedSession"));
         String n = chunk("RemoteNotifyChunk.java");
-        assertTrue(n.contains("scheduleSettle"));
-        assertTrue(n.contains(
-                "main.removeCallbacks(oneShotSettle)"));
-        assertTrue(n.contains("IDLE_SETTLE_MS = 4_000L"));
-        assertTrue(n.contains("MAX_HOLD_MS = 20_000L"));
+        assertFalse(n.contains("scheduleSettle"));
+        assertFalse(n.contains("oneShotSettle"));
     }
 
     // ---- BH pure ----
@@ -392,7 +358,7 @@ public class RemoteBgBhGuardTest {
                 "RemoteUiChunk.create(probeApp)"));
         assertTrue(sleep.contains("PARTIAL_WAKE_LOCK"));
         assertTrue(sleep.contains("createWifiLock"));
-        assertTrue(sleep.contains("oneShotActive()"));
+        assertTrue(sleep.contains("commandActive()"));
         assertTrue(sleep.contains(
                 "boolean sent = c.sendKeyLiveOnly("));
         assertTrue(sleep.contains("retryAttempt()"));
@@ -410,7 +376,7 @@ public class RemoteBgBhGuardTest {
         assertTrue(manifest.contains(
                 "android.permission.WAKE_LOCK"));
         String notify = chunk("RemoteNotifyChunk.java");
-        assertTrue(notify.contains("oneShotActive()"));
+        assertTrue(notify.contains("commandActive()"));
     }
 
     @Test public void blRetryAlarmBounded() {
@@ -444,8 +410,8 @@ public class RemoteBgBhGuardTest {
         // Restart stuck attempt at probe expiry, fast retry.
         assertTrue(ui.contains("> 1_500L"));
         String notify = chunk("RemoteNotifyChunk.java");
-        assertTrue(notify.contains("acquireOneShotLocks"));
-        assertTrue(notify.contains("releaseOneShotLocks"));
+        assertTrue(notify.contains("acquireBurstLocks"));
+        assertTrue(notify.contains("releaseBurstLocks"));
         assertTrue(notify.contains("PARTIAL_WAKE_LOCK"));
         String wake = chunk("RemoteWakeChunk.java");
         assertTrue(wake.contains("sender-nexwake"));
@@ -483,8 +449,7 @@ public class RemoteBgBhGuardTest {
                 RemoteUiChunk.powerToggleKey(
                         null, 9_000L, 4_000L, true));
         String n = chunk("RemoteNotifyChunk.java");
-        assertTrue(n.contains("c.sendPowerToggle();"));
-        assertTrue(n.contains("oneShot.sendPowerToggle();"));
+        assertTrue(n.contains("sendPowerToggleExact(seq)"));
         String ui = chunk("RemoteUiChunk.java");
         assertTrue(ui.contains("powerTogglePending"));
         assertTrue(ui.contains("powerToggleAttemptFailed"));
@@ -500,7 +465,8 @@ public class RemoteBgBhGuardTest {
         assertEquals("1:00:00",
                 RemoteWidgetProvider.timerText(3600_000L));
         String w = chunk("RemoteWidgetProvider.java");
-        assertTrue(w.contains("setCountDown"));
+        assertTrue(w.contains("setCountDown")); // CV pre-CR Chronometer restored
+        assertFalse(w.contains("schedulePillTick"));
         assertTrue(w.contains("timerAppeared"));
         assertTrue(w.contains("timerEnded"));
         String sleep = chunk("RemoteSleepChunk.java");
@@ -587,7 +553,11 @@ public class RemoteBgBhGuardTest {
         String compact = read("src/main/res/layout/"
                 + "remote_notification_compact.xml");
         assertFalse(compact.contains("remoteNotifTitle"));
-        assertFalse(compact.contains("TextView"));
+        // BX: weighted TextView spacer only; <Space> is
+        // not RemoteViews-supported and dropped the
+        // whole Android 13+ notification.
+        assertFalse(compact.contains("<Space"));
+        assertTrue(compact.contains("layout_weight")); // CC weighted cells, no spacer
         String notify = chunk("RemoteNotifyChunk.java");
         assertFalse(notify.contains(
                 ".setContentTitle(name)"));
@@ -632,13 +602,12 @@ public class RemoteBgBhGuardTest {
         String ui = chunk("RemoteUiChunk.java");
         assertTrue(ui.contains("powerReportSeq"));
         assertTrue(ui.contains("wakeVerifyShouldPower"));
-        // Pad + list Power: same toggle as notification.
+        // Pad Power: same toggle as notification. CI: no list Power.
         String pad = chunk("RemotePadChunk.java");
         assertTrue(pad.contains(
                 "host.controller().sendPowerToggle()"));
         String act = chunk("RemoteActivity.java");
-        assertTrue(act.contains(
-                "return controller.sendPowerToggle();"));
+        assertFalse(act.contains("powerTv"));
         // Widget pill: one floor rounding, permanent
         // MM:SS width, shift inside end margin.
         assertEquals("00:01",

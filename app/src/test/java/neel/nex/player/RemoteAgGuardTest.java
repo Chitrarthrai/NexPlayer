@@ -11,8 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /** Guard AG: Android <=11 notification permanent + silent
- *  + lock-screen public, no foreground service; 12+
- *  unchanged (MediaStyle 12, custom 13+). */
+ *  + lock-screen public, no foreground service. BW: same
+ *  form on 12+ too (MediaStyle 12, custom 13+ icons). */
 public class RemoteAgGuardTest {
 
     private static String read(String rel) throws Exception {
@@ -30,9 +30,10 @@ public class RemoteAgGuardTest {
     @Test public void agSplitAtAndroid11() {
         assertTrue(RemoteNotifyChunk.permanentSilent(24));
         assertTrue(RemoteNotifyChunk.permanentSilent(30));
-        assertFalse(RemoteNotifyChunk.permanentSilent(31));
-        assertFalse(RemoteNotifyChunk.permanentSilent(32));
-        assertFalse(RemoteNotifyChunk.permanentSilent(33));
+        // BW: 12+ gets the AG form too, not buried.
+        assertTrue(RemoteNotifyChunk.permanentSilent(31));
+        assertTrue(RemoteNotifyChunk.permanentSilent(32));
+        assertTrue(RemoteNotifyChunk.permanentSilent(33));
         // AA split untouched: 12 MediaStyle, 13+ custom.
         assertTrue(RemoteNotifyChunk.useMediaStyle(32));
         assertFalse(RemoteNotifyChunk.useMediaStyle(33));
@@ -52,7 +53,7 @@ public class RemoteAgGuardTest {
         assertTrue(n.contains(".setSilent(!ag)"));
         assertTrue(n.contains("VISIBILITY_PUBLIC"));
         assertTrue(n.contains("STATE_PLAYING"));
-        // 12+ keeps the paused, dismissible, silent form.
+        // Paused/status only as the non-AG fallback shape.
         assertTrue(n.contains("STATE_PAUSED"));
         assertTrue(n.contains("CATEGORY_STATUS"));
         // No foreground service / app-active chip, ever.

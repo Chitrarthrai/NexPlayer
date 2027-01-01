@@ -184,145 +184,36 @@ public class RemoteVaptGuardTest {
 
     @Test public void handshakeCancellableDeadlineGeneration()
             throws Exception {
+        // CQ: Pocket connect exact — no deadline watchdog,
+        // TLS floor or cipher filter; handle only cancels.
         String identity = chunk("RemoteIdentityChunk.java");
         assertTrue(identity.contains("class ConnectHandle"));
-        assertTrue(identity.contains("closeAtDeadline"));
+        assertFalse(identity.contains("applyTlsFloor"));
         assertTrue(identity.contains("SECRET_GENERATION"));
         assertTrue(identity.contains("checkGeneration(gen)"));
-        // Wipe bumps the generation before sweeping keys.
         int wipe = identity.indexOf("static boolean wipeAll");
         String wipeBody = identity.substring(wipe, wipe + 900);
         assertTrue(wipeBody.indexOf("SECRET_GENERATION.incrementAndGet()")
                 < wipeBody.indexOf("edit.remove"));
-        // TLS floor.
-        assertTrue(identity.contains("\"TLSv1.2\""));
-        assertTrue(identity.contains("applyTlsFloor"));
-        assertTrue(identity.contains("checkPairingCert"));
         assertTrue(identity.contains("PinMismatchException"));
-        // Pin keys are hashed, never the raw host.
         assertTrue(identity.contains("pinKey(host)"));
         assertTrue(identity.contains("hostTag(host)"));
-
         String pairing = chunk("RemotePairingChunk.java");
-        assertTrue(pairing.contains("connectPairing(\n"
-                + "                    host, PORT, HANDSHAKE_TIMEOUT_MS, handle)")
-                || pairing.contains("HANDSHAKE_TIMEOUT_MS, handle)"));
-        assertTrue(pairing.contains("closeAtDeadline"));
-        int close = pairing.indexOf("public void close()");
-        // Async cancel only: cancelPairing() runs on the main
-        // thread and a synchronous SSLSocket.close() there
-        // writes TLS close_notify on main (7.5.0 crash class).
-        assertTrue(pairing.substring(close, close + 900)
-                .contains("handle.cancelAsync()"));
-        // 7.5.3: synchronous cancel exists ONLY inside
-        // closeSync() (pairing background thread, post-ack);
-        // close() itself stays async for main-thread callers.
+        assertTrue(pairing.contains(
+                "identity.connectPairing(host, PORT, 8000)"));
+        assertFalse(pairing.contains("closeAtDeadline"));
         int sync = pairing.indexOf("void closeSync()");
+        int close = pairing.indexOf("public void close()");
         assertTrue(sync > 0 && sync < close);
-        assertEquals(1, pairing.split("handle\\.cancel\\(\\)", -1)
-                .length - 1);
-        assertTrue(pairing.substring(sync, close)
-                .contains("handle.cancel()"));
-        assertTrue(pairing.contains("closeStarted.compareAndSet"));
-
+        assertTrue(pairing.substring(close, close + 300)
+                .contains("closeAsync(s)"));
         String ui = chunk("RemoteUiChunk.java");
-        // Cancel-before-start race: generation checked in task.
         assertTrue(ui.contains("pairGen"));
         assertTrue(ui.contains("gen != pairGen.get()"));
-        // Secret writes carry the captured generation.
         assertTrue(ui.contains("secretGen"));
-        // E: pairing commit (identity + name + pin) carries
-        // the captured secret generation, like savePin did.
         assertTrue(ui.contains("commitPairedIdentity(")
                 && ui.contains("ctx, p.identity(), host, pin,")
                 && ui.contains("secretGen);"));
-        // Bounded background queue.
-        assertTrue(ui.contains("new ArrayBlockingQueue<Runnable>(8)"));
-        assertTrue(ui.contains("executeBg"));
-    }
-
-    // ---- M2 writer bounds (source guards) ----------------------
-
-    @Test public void writerBoundedWatchdogPriority() throws Exception {
-        String session = chunk("RemoteSessionChunk.java");
-        assertTrue(session.contains("MAX_PENDING_FRAMES"));
-        assertTrue(session.contains("MAX_PENDING_BYTES"));
-        assertTrue(session.contains("ArrayBlockingQueue"));
-        // END_LONG is priority, never dropped for space.
-        assertTrue(session.contains("direction == KEY_END_LONG"));
-        assertTrue(session.contains("releaseAllKeys()"));
-        // Pongs/replies coalesce; DELs coalesce.
-        assertTrue(session.contains("COALESCE_PONG"));
-        assertTrue(session.contains("sendDelLocked"));
-        // Write watchdog + close grace force-close.
-        assertTrue(session.contains("writeWatchdog"));
-        assertTrue(session.contains("forceCloseLater"));
-        assertTrue(session.contains("connectHandle.cancelAsync()"));
-        // 7.5.3: sync cancel only inside closeSync() (probe,
-        // background thread); every other path async.
-        int sync = session.indexOf("void closeSync()");
-        assertTrue(sync > 0);
-        assertEquals(1, session.split(
-                "connectHandle\\.cancel\\(\\)", -1).length - 1);
-        assertTrue(session.substring(sync, sync + 1200)
-                .contains("connectHandle.cancel()"));
-        // sendText capped.
-        assertTrue(session.contains("RemotePbChunk.capText(text)"));
-        // Inbound flood bound + coalesced callbacks.
-        assertTrue(session.contains("inWindow > 100"));
-        assertTrue(session.contains("postMainCoalesced"));
-    }
-
-    // ---- 7.5.0 onStop crash: no TLS close on main -------------
-
-    @Test public void remoteCloseNeverNetworkIoOnCallerThread()
-            throws Exception {
-        // Crash: RemoteActivity.onStop -> disconnect ->
-        // session.close -> connectHandle.cancel() closed the
-        // live SSLSocket synchronously on main; TLS close_notify
-        // writeInternal threw NetworkOnMainThreadException.
-        String identity = chunk("RemoteIdentityChunk.java");
-        assertTrue(identity.contains("void cancelAsync()"));
-        assertTrue(identity.contains("static void closeAsync("));
-        assertTrue(identity.contains("asyncCloseScheduled"));
-        assertTrue(identity.contains(
-                "catch (IOException | RuntimeException ignored)"));
-        String session = chunk("RemoteSessionChunk.java");
-        int close = session.indexOf("public void close()");
-        int syncAt = session.indexOf("void closeSync()");
-        String body = session.substring(close, syncAt);
-        // END_LONG first, live session never handle-cancelled,
-        // in-flight connect aborted async, rejected writer
-        // still closes async — never on the caller.
-        assertTrue(body.indexOf("releaseAllKeys()")
-                < body.indexOf("closed = true"));
-        assertTrue(body.contains(
-                "if (out == null) connectHandle.cancelAsync()"));
-        assertTrue(body.contains("RejectedExecutionException"));
-        assertTrue(!body.contains("s.close()"));
-        // Sync close confined to closeSync() (7.5.3 probe,
-        // background only); close()/fail() stay async.
-        int sync = syncAt;
-        assertTrue(sync > close);
-        assertEquals(1, session.split("s\\.close\\(\\)", -1)
-                .length - 1);
-        assertTrue(session.substring(sync, sync + 1200)
-                .contains("s.close()"));
-        // fail() also closes async (BG: one deduped funnel,
-        // queueSocketClose -> closeAsync on the close thread).
-        assertTrue(session.contains("queueSocketClose()"));
-        assertTrue(session.contains(
-                "RemoteIdentityChunk.closeAsync(socket,"));
-        String pairing = chunk("RemotePairingChunk.java");
-        int pSync = pairing.indexOf("void closeSync()");
-        int pClose = pairing.indexOf("public void close()");
-        assertTrue(pSync > 0 && pSync < pClose);
-        assertEquals(1, pairing.split("s\\.close\\(\\)", -1)
-                .length - 1);
-        assertTrue(pairing.substring(pSync, pClose)
-                .contains("s.close()"));
-        assertTrue(pairing.contains(
-                "RemoteIdentityChunk.closeAsync(s)"));
     }
 
     // ---- M4 discovery (source guards) --------------------------

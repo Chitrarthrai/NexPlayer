@@ -48,7 +48,7 @@ public class RemotePqGuardTest {
         String compact = read(
                 "src/main/res/layout/remote_notification_compact.xml");
         // Chevron reserve: Mute never clipped (7.7.2 bug).
-        assertTrue(compact.contains("paddingEnd=\"56dp\""));
+        assertFalse(compact.contains("paddingEnd=\"56dp\"")); // CC full-width weighted cells
         String big = read(
                 "src/main/res/layout/remote_notification_big.xml");
         assertTrue(big.indexOf("remoteNotifPower")
@@ -119,19 +119,23 @@ public class RemotePqGuardTest {
     }
 
     @Test public void qToggleBothModesSamePref() throws Exception {
+        // CA/CB: Remote Notification toggle removed;
+        // Instant Media Control one toggle both modes.
         String chunk = read("src/main/java/neel/nex/player/SettingsRemoteChunk.java");
-        assertTrue(chunk.contains("wireRemoteNotifToggle(R.id.rowRemoteNotif)"));
-        assertTrue(chunk.contains("prefs.setRemoteNotifEnabled(on)"));
-        assertTrue(chunk.contains("RemoteNotifyChunk.cancel("));
+        assertTrue(chunk.contains("wireInstantToggle(R.id.rowRemoteKeepReady)"));
+        assertTrue(chunk.contains("setInstantMediaControl(on)"));
+        assertFalse(chunk.contains("remoteNotifEnabled"));
         assertTrue(chunk.contains("ensureChannel(this, nm)"));
         String regular = read("src/main/java/neel/nex/player/SettingsActivity.java");
         assertTrue(regular.contains(
-                "wireRemoteNotifToggle(R.id.rowRemoteNotifRegular)"));
+                "wireInstantToggle(R.id.rowRemoteKeepReadyRegular)"));
         String layout = read("src/main/res/layout/activity_settings.xml");
-        assertTrue(layout.contains("rowRemoteNotifRegular"));
+        assertTrue(layout.contains("rowRemoteKeepReadyRegular"));
+        assertFalse(layout.contains("rowRemoteNotifRegular"));
         String notify = read("src/main/java/neel/nex/player/RemoteNotifyChunk.java");
-        assertTrue(notify.contains("remoteNotifEnabled()"));
+        assertTrue(notify.contains("instantMediaControl()"));
         String prefs = read("src/main/java/neel/nex/player/Prefs.java");
-        assertTrue(prefs.contains("KEY_REMOTE_NOTIF, true"));
+        assertTrue(prefs.contains("KEY_REMOTE_KEEP_READY, false"));
+        assertFalse(prefs.contains("remoteNotifEnabled"));
     }
 }

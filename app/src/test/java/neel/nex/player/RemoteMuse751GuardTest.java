@@ -159,14 +159,14 @@ public class RemoteMuse751GuardTest {
                         .getHostAddress());
         // No same-/24 address: unbound, never the VPN address.
         assertNull(RemoteWakeChunk.pickBindAddress(
-                candidates, "192.168.2.50"));
+                candidates, "192.168.2.60"));
         assertEquals("192.168.1.255", RemoteWakeChunk.broadcastFor(
                 "192.168.1.20", 24, "192.168.1.50"));
         assertEquals("192.168.255.255",
                 RemoteWakeChunk.broadcastFor(
                         "192.168.1.20", 16, "192.168.9.50"));
         assertNull(RemoteWakeChunk.broadcastFor(
-                "192.168.1.20", 24, "192.168.2.50"));
+                "192.168.1.20", 24, "192.168.2.60"));
     }
 
     @Test public void a30StoreDecodeDedupes() {
@@ -186,7 +186,7 @@ public class RemoteMuse751GuardTest {
                 + "RemoteUiChunk.java");
         assertTrue(ui.contains("storeBg")); // A25 off-main
         assertTrue(ui.contains("volatile int connectGen"));
-        assertTrue(ui.contains("Pre-ready")); // A24 gate
+        assertFalse(ui.contains("RejectionGate")); // CQ
         assertTrue(ui.contains("isConnectingOrConnected"));
         String pad = read("src/main/java/neel/nex/player/"
                 + "RemotePadChunk.java");
@@ -211,7 +211,7 @@ public class RemoteMuse751GuardTest {
         String pairing = read("src/main/java/neel/nex/player/"
                 + "RemotePairingChunk.java");
         assertTrue(pairing.contains(
-                "instanceof RSAPublicKey")); // A31, no blind cast
+                "(RSAPublicKey) chain[0].getPublicKey()")); // CQ Pocket
     }
 
     @Test public void platformGuards() throws Exception {

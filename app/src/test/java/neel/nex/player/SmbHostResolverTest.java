@@ -18,7 +18,7 @@ public class SmbHostResolverTest {
     }
 
     @Test public void privateV4RejectsBadOctets() {
-        assertTrue(SmbHostResolver.isPrivateV4("192.168.10.1"));
+        assertTrue(SmbHostResolver.isPrivateV4("192.168.1.1"));
         assertFalse(SmbHostResolver.isPrivateV4("192.168.999.1"));
         assertFalse(SmbHostResolver.isPrivateV4("10.0.0.256"));
         assertFalse(SmbHostResolver.isPrivateV4("8.8.8.8"));

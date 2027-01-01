@@ -8,6 +8,7 @@ public class RemoteBvGuardTest{
   String a=read("src/main/java/neel/nex/player/RemoteActivity.java");
   // Pad open / onStart / onResume reconnects are quiet:
   // merely opening Remote never wakes a screen-off TV.
+  // 3 pad/resume quiet sites; CI removed list Power.
   assertEquals(3,a.split("controller\\.connectQuiet\\(", -1).length-1);
   assertFalse(a.contains("controller.connect("));
   String g=read("src/main/java/neel/nex/player/RemoteGraceChunk.java");
@@ -22,9 +23,9 @@ public class RemoteBvGuardTest{
   assertTrue(u.contains("wakeAndReconnect(tv)"));
   assertTrue(u.contains("wakeRestartArmed"));
   String n=read("src/main/java/neel/nex/player/RemoteNotifyChunk.java");
-  assertTrue(n.contains("c.connectDirect(tv)"));
+  assertFalse(n.contains("connectDirect(tv)"));
   String gradle=read("build.gradle");
-  assertTrue(gradle.contains("versionCode 198"));
-  assertTrue(gradle.contains("'8.1.8'"));
+  assertTrue(gradle.contains("versionCode 223"));
+  assertTrue(gradle.contains("'8.2.23'"));
  }
 }

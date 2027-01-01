@@ -41,8 +41,10 @@ public class RemoteAlphabetGuardTest {
 
     @Test public void gNoForegroundService() throws Exception {
         String manifest = read("src/main/AndroidManifest.xml");
+        // BY: G reversed only behind opt-in Keep-ready
+        // (default off, RemoteByGuardTest).
         assertFalse(manifest.contains("RemoteSessionService"));
-        assertFalse(manifest.contains("FOREGROUND_SERVICE_CONNECTED_DEVICE"));
+        assertTrue(manifest.contains("RemoteInstantService"));
         assertTrue(manifest.contains("RemoteActionReceiver"));
         String grace = read("src/main/java/neel/nex/player/RemoteGraceChunk.java");
         assertFalse(grace.contains("startForegroundService"));
@@ -70,12 +72,13 @@ public class RemoteAlphabetGuardTest {
         assertFalse(apps.contains("setSystemBarsHidden"));
     }
 
-    @Test public void iListPowerButton() throws Exception {
+    @Test public void iListPowerRemovedCi() throws Exception {
         String layout = read("src/main/res/layout/item_remote_tv.xml");
-        assertTrue(layout.contains("remoteTvPower"));
+        assertFalse(layout.contains("remoteTvPower"));
         String list = read("src/main/java/neel/nex/player/RemoteListChunk.java");
-        assertTrue(list.contains("host.powerTv(powerTv)"));
+        assertFalse(list.contains("powerTv"));
+        assertTrue(list.contains("host.openRemote(tv)"));
         String act = read("src/main/java/neel/nex/player/RemoteActivity.java");
-        assertTrue(act.contains("public boolean powerTv"));
+        assertFalse(act.contains("public boolean powerTv"));
     }
 }

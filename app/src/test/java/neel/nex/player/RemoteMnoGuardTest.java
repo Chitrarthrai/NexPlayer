@@ -65,7 +65,7 @@ public class RemoteMnoGuardTest {
         assertTrue(RemoteNotifyChunk.useMediaStyle(32));
         assertFalse(RemoteNotifyChunk.useMediaStyle(33)); // V PNG legacy
         String n = read("src/main/java/neel/nex/player/RemoteNotifyChunk.java");
-        assertTrue(n.contains("remote_session_v3"));
+        assertTrue(n.contains("remote_session_bw")); // BW escape
         assertTrue(n.contains("getImportance()"));
         assertTrue(n.contains("EMOJI_POWER"));
         assertTrue(n.contains("NexLog.survived(\"remote notification"));

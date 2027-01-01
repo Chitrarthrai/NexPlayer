@@ -225,14 +225,15 @@ public class RemoteAeKeyboardGuardTest {
         assertTrue(session.contains("!liveImeCounter"));
         String pad = read("src/main/java/neel/nex/player/"
                 + "RemotePadChunk.java");
-        // AF diff send at insertion offset; never full field.
-        assertTrue(pad.contains(
-                "sendText(\n                    inserted, prefix, prefix)"));
+        // CS Pocket prefix diff; space inside batch text.
+        assertTrue(pad.contains("sendText("));
+        assertTrue(pad.contains("op.text, op.selStart,"));
         assertFalse(pad.contains("sendText(newText"));
-        assertTrue(pad.contains("diffBounds(oldText, newText)"));
-        // Deletes/cursor go through DEL/DPAD keys.
+        assertTrue(pad.contains("RemoteTextSequencer"));
+        assertFalse(pad.contains("KEY_SPACE"));
+        assertFalse(pad.contains("moveTvCursor"));
         assertTrue(pad.contains("RemoteUiChunk.KEY_DEL"));
-        assertTrue(pad.contains("moveTvCursor(oldText, bounds[1])"));
+        assertTrue(pad.contains("lastTvTextFresh"));
         assertTrue(pad.contains("onPhoneSelection"));
     }
 }

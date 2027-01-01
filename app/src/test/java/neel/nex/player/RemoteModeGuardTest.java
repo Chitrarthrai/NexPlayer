@@ -137,7 +137,7 @@ public class RemoteModeGuardTest {
         String remote = read("src/main/res/layout/activity_settings_remote.xml");
         for (String id : new String[]{"rowSwitchRegular", "themeWhite",
                 "themeDark", "themeDimm", "themeSystem", "rowRemotePaired",
-                "rowRemoteWake", "rowRemoteNotif", "rowRemoteTile",
+                "rowRemoteWake", "rowRemoteKeepReady", "rowRemoteTile",
                 "rowVerboseRemote", "rowAboutRemote"}) {
             assertTrue(id, remote.contains("@+id/" + id));
         }

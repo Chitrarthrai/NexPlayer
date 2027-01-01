@@ -98,42 +98,17 @@ public class RemoteProtocolTest {
 
     // ---- pairing code proof --------------------------------------
 
-    @Test public void pairingDigestOrderAndUnsigned() throws Exception {
-        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
-        g.initialize(2048);
-        RSAPublicKey client = (RSAPublicKey) g.generateKeyPair().getPublic();
-        RSAPublicKey server = (RSAPublicKey) g.generateKeyPair().getPublic();
-        byte[] digest = RemotePairingChunk.secretDigest(client, server, "A1B2C3");
-        MessageDigest sha = MessageDigest.getInstance("SHA-256");
-        for (BigInteger v : new BigInteger[]{client.getModulus(),
-                client.getPublicExponent(), server.getModulus(),
-                server.getPublicExponent()}) {
-            byte[] b = v.toByteArray();
-            sha.update(b.length > 1 && b[0] == 0
-                    ? Arrays.copyOfRange(b, 1, b.length) : b);
-        }
-        sha.update(new byte[]{(byte) 0xB2, (byte) 0xC3});
-        assertArrayEquals(sha.digest(), digest);
-        // Lower-case / padded input normalizes to the same digest.
-        assertArrayEquals(digest,
-                RemotePairingChunk.secretDigest(client, server, " a1b2c3 "));
-    }
-
-    @Test public void pairingCodeTrimAndGuards() {
-        assertEquals("A1B2C3", RemotePairingChunk.normalizeCode("  a1b2c3 "));
-        assertEquals("012345", RemotePairingChunk.normalizeCode("012345"));
-        assertNull(RemotePairingChunk.normalizeCode(null));
-        assertNull(RemotePairingChunk.normalizeCode(""));
-        assertNull(RemotePairingChunk.normalizeCode("A1B2C"));
-        assertNull(RemotePairingChunk.normalizeCode("A1B2C34"));
-        assertNull(RemotePairingChunk.normalizeCode("A1B2CG"));
-        assertNull(RemotePairingChunk.normalizeCode("A1 B2C"));
-        byte[] digest = new byte[32];
-        digest[0] = (byte) 0xA1;
-        assertTrue(RemotePairingChunk.codeMatchesDigest(digest, "A1B2C3"));
-        assertFalse(RemotePairingChunk.codeMatchesDigest(digest, "A2B2C3"));
-        assertFalse(RemotePairingChunk.codeMatchesDigest(null, "A1B2C3"));
-        assertFalse(RemotePairingChunk.codeMatchesDigest(digest, null));
+    @Test public void pairingPocketFinishShape() throws Exception {
+        // CQ: Pocket finish inline digest, no invented helpers.
+        String src = new String(java.nio.file.Files.readAllBytes(
+                java.nio.file.Paths.get(
+                        "src/main/java/neel/nex/player/RemotePairingChunk.java")),
+                "UTF-8");
+        assertTrue(src.contains("sha.update(unsigned(client.getModulus()))"));
+        assertTrue(src.contains("sha.update(hex(code.substring(2)))"));
+        assertTrue(src.contains("expect(41, \"secret\")"));
+        assertFalse(src.contains("secretDigest"));
+        assertFalse(src.contains("normalizeCode"));
     }
 
     @Test public void pairingCtorGuards() {

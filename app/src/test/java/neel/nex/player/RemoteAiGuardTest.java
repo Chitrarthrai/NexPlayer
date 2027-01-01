@@ -37,20 +37,15 @@ public class RemoteAiGuardTest {
                 + "RemoteGraceChunk.java");
         String n = read("src/main/java/neel/nex/player/"
                 + "RemoteNotifyChunk.java");
-        // No kept background session anywhere.
-        assertFalse(g.contains("keptForNotification"));
-        assertFalse(g.contains("adoptOneShot"));
-        assertFalse(g.contains("onNotificationOff"));
-        assertFalse(n.contains("keptForNotification"));
-        assertFalse(n.contains("adoptOneShot"));
-        // Leaving disconnects; one-shot pauses after.
+        // CA/CB: armed pad session only; no one-shot,
+        // no parked lease, no independent arm.
+        assertFalse(g.contains("armFromExplicitInput"));
+        assertFalse(n.contains("sendOneShot"));
+        assertFalse(n.contains("connectDirect(tv)"));
         assertTrue(g.contains("controller.disconnect()"));
-        assertTrue(n.contains("c.disconnect()"));
-        assertTrue(n.contains("c.shutdown()"));
+        assertTrue(g.contains("RemoteNotifyChunk.cancel(ctx)"));
         assertFalse(g.contains("startForeground"));
         assertFalse(n.contains("startForeground"));
-        // Pad close still cancels notification.
-        assertTrue(g.contains("RemoteNotifyChunk.cancel(ctx)"));
     }
 
     @Test public void aiFastMediaProbeNoMiss()
@@ -59,22 +54,14 @@ public class RemoteAiGuardTest {
                 + "RemoteNotifyChunk.java");
         String u = read("src/main/java/neel/nex/player/"
                 + "RemoteUiChunk.java");
-        // Direct cached-host connect, held keys, live send.
-        assertTrue(n.contains("c.connectDirect(tv)"));
-        assertTrue(n.contains("oneShotPending"));
-        assertTrue(n.contains("MEDIA_PROBE_MS = 1_500L"));
-        assertTrue(n.contains("POLL_MS = 50L"));
-        // Probe failure queues + wakes (never miss), no
-        // 700ms wake settle on the media replay.
-        assertTrue(n.contains("flushPendingQueued"));
+        // Exact seq taps on the armed session, no probe
+        // hold, no wake settle on media replay.
+        assertTrue(n.contains("sendKeyCommand"));
+        assertTrue(n.contains("tapSeq"));
         assertTrue(n.contains("skipWakeSettleOnce()"));
         assertTrue(u.contains("skipWakeSettle"));
-        assertTrue(u.contains("connectDirect"));
-        assertTrue(u.contains("!directConnect"));
-        // Power two-phase probe kept.
-        assertTrue(n.contains("2_500L"));
-        assertTrue(n.contains(
-                "oneShotKey == RemoteUiChunk.KEY_POWER"));
+        assertTrue(n.contains("sendPowerToggleExact(seq)"));
+        assertTrue(n.contains("sendKeyExact(key, seq)"));
     }
 
     @Test public void aiCastNeighbourUntouched()

@@ -193,13 +193,12 @@ public class RemoteUniqueIdentityGuardTest {
         String pairing = section(id,
                 "static RemoteIdentityChunk loadForPairing(",
                 "static void commitPairedIdentity(");
-        // Unique identity returns as-is; legacy stages, with
-        // the unique name persisted before it is presented.
-        int unique = pairing.indexOf("active.isUniqueIdentity()");
+        // CN: every attempt stages a fresh cert + random code;
+        // nothing persisted before ack/commit.
         int staged = pairing.indexOf("create(name, true)");
-        assertTrue(unique >= 0 && staged > unique);
-        assertTrue(pairing.indexOf("storeClientNameLocked(ctx, name, gen)")
-                < staged);
+        assertTrue(staged >= 0);
+        assertFalse(pairing.contains("active.isUniqueIdentity()"));
+        assertFalse(pairing.contains("storeClientNameLocked"));
         assertTrue(pairing.contains("Build.MODEL"));
         assertTrue(pairing.contains("newSuffix()"));
         // Staging writes no active identity: commit is the
@@ -210,7 +209,7 @@ public class RemoteUniqueIdentityGuardTest {
         assertTrue(ui.contains("RemoteIdentityChunk.loadOrCreate("));
     }
 
-    @Test public void commitAtomicAfterProbeAndKeepsSavedData()
+    @Test public void commitAtomicAfterPocketFinishAndKeepsSavedData()
             throws Exception {
         String id = read("RemoteIdentityChunk.java");
         String commit = section(id,
@@ -235,16 +234,19 @@ public class RemoteUniqueIdentityGuardTest {
         assertFalse(commit.contains("forgetPin"));
         assertFalse(commit.contains("KEY_TVS"));
         assertFalse(commit.contains("RemoteStoreChunk"));
-        // UI commits only after pairing finish + probe ready.
+        // CO order: finish -> close -> commit/save, no probe.
         String ui = read("RemoteUiChunk.java");
-        int probe = ui.indexOf("probePairedSession(p.identity(), host,");
+        int finish = ui.indexOf("pin = p.finish(code)");
+        int close = ui.indexOf("p.closeSync()", finish);
         int commitAt = ui.indexOf(
-                "RemoteIdentityChunk.commitPairedIdentity(", probe);
-        assertTrue(probe > 0 && commitAt > probe);
+                "RemoteIdentityChunk.commitPairedIdentity(", close);
+        assertTrue(finish > 0 && close > finish
+                && commitAt > close);
+        assertFalse(ui.contains("probePairedSession"));
         // Cancel discards nothing on disk: no commit, no wipe,
         // no pin forget on the cancel path.
         String cancel = section(ui, "public void cancelPairing()",
-                "private boolean awaitPairGrace(");
+                "// -- session --");
         assertFalse(cancel.contains("commitPairedIdentity"));
         assertFalse(cancel.contains("wipeAll"));
         assertFalse(cancel.contains("forgetPin"));
