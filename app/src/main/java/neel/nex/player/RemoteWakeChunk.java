@@ -581,8 +581,8 @@ final class RemoteWakeChunk {
             socket = (javax.net.ssl.SSLSocket) ssl
                     .getSocketFactory().createSocket();
             socket.connect(new InetSocketAddress(host, 8009),
-                    3000);
-            socket.setSoTimeout(3000);
+                    1500);
+            socket.setSoTimeout(1500);
             socket.startHandshake();
             java.io.OutputStream out = socket.getOutputStream();
             // CONNECT only, under our own sender id. No
@@ -609,7 +609,7 @@ final class RemoteWakeChunk {
     private static void drainCast(
             javax.net.ssl.SSLSocket socket) {
         try {
-            socket.setSoTimeout(800);
+            socket.setSoTimeout(400);
             byte[] buf = new byte[4096];
             socket.getInputStream().read(buf);
         } catch (IOException ignored) {

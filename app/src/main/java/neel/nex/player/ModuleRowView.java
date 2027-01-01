@@ -242,4 +242,130 @@ final class ModuleRowView {
                 LinearLayout.LayoutParams.WRAP_CONTENT));
         return row;
     }
+
+    /** Catalog tile before download: same accent-soft tile, the
+     *  module initial as glyph (its signed icon arrives with the
+     *  .nx and takes over once installed). */
+    static View catalogTile(Context ctx, String name, int sizeDp) {
+        float d = ctx.getResources().getDisplayMetrics().density;
+        int size = (int) (sizeDp * d);
+        FrameLayout frame = new FrameLayout(ctx);
+        frame.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(12 * d);
+        bg.setColor(Themes.color(ctx, R.attr.nexAccentSoft));
+        frame.setBackground(bg);
+        TextView glyph = new TextView(ctx);
+        String initial = name == null || name.trim().isEmpty()
+                ? "?" : name.trim().substring(0, 1)
+                        .toUpperCase(java.util.Locale.ROOT);
+        glyph.setText(initial);
+        glyph.setTextSize(sizeDp * 0.42f);
+        glyph.setTypeface(Typeface.DEFAULT_BOLD);
+        glyph.setTextColor(Themes.color(ctx, R.attr.nexAccentInk));
+        glyph.setGravity(Gravity.CENTER);
+        glyph.setImportantForAccessibility(
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT);
+        glyph.setLayoutParams(glp);
+        frame.addView(glyph);
+        return frame;
+    }
+
+    interface CatalogActions {
+        void detail(ModuleLibrary.Entry e);
+        void action(ModuleLibrary.Entry e);
+    }
+
+    /** One Browse row: tile, name, one-line info, version/size,
+     *  and the state action (Install / Update / Installed).
+     *  Plain row, hairlines added by ModulesActivity, exactly
+     *  like the installed rows. */
+    static View buildCatalog(Context ctx, ModuleLibrary.Entry e,
+            String actionLabel, boolean actionPrimary,
+            CatalogActions actions) {
+        int text = Themes.color(ctx, R.attr.nexText);
+        int text2 = Themes.color(ctx, R.attr.nexText2);
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight((int) dp(ctx, 68));
+        row.setPadding(0, (int) dp(ctx, 12), 0, (int) dp(ctx, 12));
+        TypedValue ripple = new TypedValue();
+        if (ctx.getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackground, ripple, true))
+            row.setBackgroundResource(ripple.resourceId);
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setContentDescription(ctx.getString(
+                R.string.library_row_desc, e.name, e.version));
+        row.setOnClickListener(v -> actions.detail(e));
+        row.addView(catalogTile(ctx, e.name, 44));
+
+        LinearLayout titles = new LinearLayout(ctx);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tp.leftMargin = (int) dp(ctx, 14);
+        tp.rightMargin = (int) dp(ctx, 12);
+        titles.setLayoutParams(tp);
+        TextView name = new TextView(ctx);
+        name.setText(e.name);
+        name.setTextSize(16);
+        name.setTextColor(text);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        titles.addView(name);
+        String meta = e.version;
+        String size = ModuleLibrary.formatSize(e.size);
+        if (!size.isEmpty()) meta = meta + " \u00b7 " + size;
+        TextView sub = new TextView(ctx);
+        sub.setText(e.description.isEmpty() ? meta
+                : e.description);
+        sub.setTextSize(13);
+        sub.setTextColor(text2);
+        sub.setMaxLines(1);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = (int) dp(ctx, 2);
+        sub.setLayoutParams(slp);
+        titles.addView(sub);
+        if (!e.description.isEmpty()) {
+            TextView ver = new TextView(ctx);
+            ver.setText(meta);
+            ver.setTextSize(12);
+            ver.setTextColor(text2);
+            ver.setMaxLines(1);
+            titles.addView(ver);
+        }
+        row.addView(titles);
+
+        TextView action = new TextView(ctx);
+        action.setText(actionLabel);
+        action.setTextSize(14);
+        action.setTypeface(Typeface.DEFAULT_BOLD);
+        action.setGravity(Gravity.CENTER);
+        action.setMinHeight((int) dp(ctx, 36));
+        action.setPadding((int) dp(ctx, 16), (int) dp(ctx, 8),
+                (int) dp(ctx, 16), (int) dp(ctx, 8));
+        action.setTextColor(Themes.color(ctx, actionPrimary
+                ? R.attr.nexOnAccent : R.attr.nexText));
+        action.setBackgroundResource(actionPrimary
+                ? R.drawable.btn_primary : R.drawable.btn_muted);
+        action.setClickable(true);
+        action.setFocusable(true);
+        action.setContentDescription(ctx.getString(
+                R.string.library_action_desc, actionLabel, e.name));
+        action.setOnClickListener(v -> actions.action(e));
+        row.addView(action);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
 }

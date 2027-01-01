@@ -44,5 +44,9 @@ public class RemoteBootReceiver extends BroadcastReceiver {
         boolean prepared = BottomNav.remoteTabShown(context)
                 && !RemoteStoreChunk.list(context).isEmpty();
         RemoteGraceChunk.markPrepared(context, prepared);
+        // BH: alarms die on reboot/update — re-arm a
+        // still-future sleep timer, drop a passed one.
+        // Still no TV wake: this only re-registers the alarm.
+        RemoteSleepChunk.rearmAfterBoot(context);
     }
 }

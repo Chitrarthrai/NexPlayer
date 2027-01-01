@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
@@ -272,6 +273,13 @@ final class RemoteSessionChunk implements Closeable {
     private volatile boolean configured;
     private final AtomicBoolean closedNotified = new AtomicBoolean(false);
     private final AtomicBoolean closeStarted = new AtomicBoolean(false);
+    /** BG: counted down when this session's socket is
+     *  ACTUALLY closed (close thread / closeSync), so the
+     *  next connect can serialize behind it instead of
+     *  racing a still-open old session onto the TV. */
+    private final CountDownLatch socketClosed =
+            new CountDownLatch(1);
+    private volatile ScheduledFuture<?> forceCloseFuture;
     private final AtomicBoolean connectStarted = new AtomicBoolean(false);
     private final AtomicBoolean failStarted = new AtomicBoolean(false);
     private final AtomicBoolean readyNotified = new AtomicBoolean(false);
@@ -364,7 +372,8 @@ final class RemoteSessionChunk implements Closeable {
         socket = s;
         if (closed) {
             // close() ran while connecting and saw no socket yet.
-            RemoteIdentityChunk.closeAsync(s);
+            RemoteIdentityChunk.closeAsync(s,
+                    socketClosed::countDown);
             throw new IOException("session closed while connecting");
         }
         out = s.getOutputStream();
@@ -400,6 +409,33 @@ final class RemoteSessionChunk implements Closeable {
         return s != null && !closed && !s.isClosed();
     }
 
+    /** BG: queue this session's socket close (deduped in
+     *  RemoteIdentityChunk) and release awaitSocketClosed
+     *  when it lands. The one close funnel for close(),
+     *  force-close, fail() and closed-while-connecting, so
+     *  they can never triple-queue behind each other. */
+    private void queueSocketClose() {
+        RemoteIdentityChunk.closeAsync(socket,
+                socketClosed::countDown);
+    }
+
+    /** BG close-before-connect: wait (background thread
+     *  only, bounded) until this session's socket close has
+     *  actually finished. A session that never connected
+     *  and was never closed has nothing to wait for only
+     *  when close() already ran; callers pass the session
+     *  they just closed. @return true if closed in time. */
+    boolean awaitSocketClosed(long timeoutMs) {
+        try {
+            return socketClosed.await(
+                    Math.max(0L, timeoutMs),
+                    TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
     /**
      * Half-open link: socket looks open but the TV has sent
      * nothing (not even its ~5s ping) for 15s — it left the
@@ -408,6 +444,16 @@ final class RemoteSessionChunk implements Closeable {
      * is never called stale. The caller reconnects (and, for
      * power, wakes) instead of pressing into the void.
      */
+    /** BQ: no inbound frame for this long (any ping
+     *  negotiation state). A notification Power press
+     *  must not trust such a retained session after a
+     *  long lock — it may be half-open. */
+    boolean silentBeyond(long ms) {
+        return lastInboundNanos > 0L
+                && System.nanoTime() - lastInboundNanos
+                        > ms * 1_000_000L;
+    }
+
     boolean isStale() {
         return isOpen() && configured
                 && (active & FEATURE_PING) != 0
@@ -616,20 +662,24 @@ final class RemoteSessionChunk implements Closeable {
         // with forceCloseLater() as the wedged-writer bound.
         if (out == null) connectHandle.cancelAsync();
         stopWatchdog();
+        if (socket == null && out == null
+                && !connectStarted.get()) {
+            socketClosed.countDown(); // never connected
+        }
         forceCloseLater();
-        final SSLSocket s = socket;
-        // Socket closes on the writer, behind the queued key
-        // releases, so END_LONG is never cut off by the close.
+        // Socket closes on the writer, behind END_LONG.
         try {
             writer.execute(new Runnable() {
                 @Override public void run() {
-                    RemoteIdentityChunk.closeAsync(s);
+                    ScheduledFuture<?> f = forceCloseFuture;
+                    if (f != null) f.cancel(false);
+                    queueSocketClose();
                 }
             });
         } catch (RejectedExecutionException ignored) {
             // Writer full/stopped: still never close on the
             // caller's thread.
-            RemoteIdentityChunk.closeAsync(s);
+            queueSocketClose();
         }
         writer.shutdown();
     }
@@ -653,6 +703,7 @@ final class RemoteSessionChunk implements Closeable {
             try { s.close(); } catch (Exception ignored) {}
         }
         writer.shutdownNow();
+        socketClosed.countDown();
         synchronized (sendLock) {
             heldKeys.clear();
             pendingArrows.clear();
@@ -856,14 +907,23 @@ final class RemoteSessionChunk implements Closeable {
      *  but a wedged writer must not keep the socket (and a
      *  stuck key on the TV) alive forever (VAPT M2). */
     private void forceCloseLater() {
-        RemoteIdentityChunk.schedule(new Runnable() {
+        // BG: 1.2s is ample for queued END_LONG on a local
+        // link, and bounds how long a wedged writer can hold
+        // the old session open against the next connect
+        // (which serializes behind this close). Cancelled
+        // when the writer's own close runs first; deduped
+        // by socket either way — never a second queued close.
+        forceCloseFuture = RemoteIdentityChunk.schedule(
+                new Runnable() {
             @Override public void run() {
                 SSLSocket s = socket;
                 if (s != null && !s.isClosed()) {
-                    RemoteIdentityChunk.closeAsync(s);
+                    queueSocketClose();
+                } else {
+                    socketClosed.countDown();
                 }
             }
-        }, 3_000L);
+        }, 1_200L);
     }
 
     /**
@@ -1289,7 +1349,7 @@ final class RemoteSessionChunk implements Closeable {
         synchronized (pendingMain) {
             pendingMain.clear();
         }
-        RemoteIdentityChunk.closeAsync(socket);
+        queueSocketClose();
         if (!userClosing && closedNotified.compareAndSet(false, true)) {
             main.post(new Runnable() {
                 @Override public void run() { listener.onClosed(e); }

@@ -1,6 +1,7 @@
 package neel.nex.player;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.text.Editable;
@@ -19,7 +20,10 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -28,8 +32,9 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 /**
- * Remote page 2: the full-page remote. Top X (close), theme-
- * accent device pill (TV name + dropdown: Select device /
+ * Remote page 2: the full-page remote. Sleep timer top-left
+ * (Back closes the pad; no X), theme-accent device pill
+ * exact centre (TV name + dropdown: Select device /
  * Disconnect / Swipe control / D-pad control with a check on
  * the active style), power top-right, Open-keyboard pill, big
  * circular D-pad or swipe pad, Back/Home/Apps row (Apps opens
@@ -54,6 +59,14 @@ final class RemotePadChunk {
     private final View touchpadWrap;
     private final View muteBtn;
     private final View powerBtn;
+    private final View sleepBtn;
+    private final TextView sleepRemaining;
+    private Dialog sleepDialog;
+    private final Runnable sleepTicker = new Runnable() {
+        @Override public void run() {
+            refreshSleepChip();
+        }
+    };
     private final RemoteAppsChunk appsChunk;
     private RemoteStoreChunk.Tv tv;
     private int mode;
@@ -101,6 +114,9 @@ final class RemotePadChunk {
         touchpadWrap = a.findViewById(R.id.remoteTouchpadWrap);
         muteBtn = a.findViewById(R.id.remoteMute);
         powerBtn = a.findViewById(R.id.remotePower);
+        sleepBtn = a.findViewById(R.id.remoteSleepBtn);
+        sleepRemaining =
+                a.findViewById(R.id.remoteSleepRemaining);
         applyRemoteAssets();
         mode = RemoteStoreChunk.mode(a);
         applyMode();
@@ -115,8 +131,6 @@ final class RemotePadChunk {
         touch.setOnKeyListener((keyCode, direction) ->
                 host.controller().sendKey(keyCode, direction));
 
-        a.findViewById(R.id.remoteClose).setOnClickListener(
-                v -> host.closeRemote());
         a.findViewById(R.id.remoteDevicePill).setOnClickListener(
                 v -> showDeviceMenu());
         keyButton(R.id.remotePower, RemoteUiChunk.KEY_POWER);
@@ -127,6 +141,8 @@ final class RemotePadChunk {
         keyButton(R.id.remoteVolUp, RemoteUiChunk.KEY_VOLUME_UP);
         a.findViewById(R.id.remoteKeyboardBtn).setOnClickListener(
                 v -> openKeyboard());
+        // BL: sleep timer in the old X slot, pill exact centre.
+        sleepBtn.setOnClickListener(v -> showSleepDialog());
         typingPage = a.findViewById(R.id.remoteTypingPage);
         keyboardInput = a.findViewById(R.id.remoteKeyboardInput);
         // Typed-text hygiene (VAPT M5): never saved into view
@@ -240,7 +256,6 @@ final class RemotePadChunk {
             btn77 = R.drawable.remote_btn77_light;
             padBg = R.drawable.remote_pad_light;
         }
-        a.findViewById(R.id.remoteClose).setBackgroundResource(circle);
         a.findViewById(R.id.remotePower).setBackgroundResource(circle);
         a.findViewById(R.id.remoteBack).setBackgroundResource(btn77);
         a.findViewById(R.id.remoteHome).setBackgroundResource(btn77);
@@ -257,7 +272,6 @@ final class RemotePadChunk {
         // (power glyph did this). Re-apply the layout's icon
         // padding in dp so glyphs stay properly scaled.
         float d = a.getResources().getDisplayMetrics().density;
-        pad(R.id.remoteClose, d, 11, 11);
         pad(R.id.remotePower, d, 11, 11);
         pad(R.id.remoteBack, d, 30, 29);
         pad(R.id.remoteHome, d, 54, 29);
@@ -281,8 +295,16 @@ final class RemotePadChunk {
         // subtle system key-press feel; performHapticFeedback
         // honours the system haptic setting by default.
         a.findViewById(id).setOnClickListener(v -> {
-            if (host.controller().sendKey(
-                    keyCode, RemoteUiChunk.DIR_SHORT)) {
+            // BR: pad Power uses the same evidence-based
+            // toggle as notification Power (fast first tap
+            // screen-off, no stale-report relock); other
+            // keys unchanged.
+            boolean accepted = keyCode
+                    == RemoteUiChunk.KEY_POWER
+                    ? host.controller().sendPowerToggle()
+                    : host.controller().sendKey(
+                            keyCode, RemoteUiChunk.DIR_SHORT);
+            if (accepted) {
                 v.performHapticFeedback(
                         HapticFeedbackConstants.VIRTUAL_KEY);
             }
@@ -302,6 +324,7 @@ final class RemotePadChunk {
         if (powerBtn != null) powerBtn.setAlpha(1f);
         this.tv = tv;
         deviceName.setText(tv.label());
+        refreshSleepChip();
         mode = RemoteStoreChunk.mode(a);
         applyMode();
         setStatus(RemoteUiChunk.STATE_CONNECTING, null);
@@ -407,6 +430,229 @@ final class RemotePadChunk {
         mode = newMode;
         RemoteStoreChunk.setMode(a, newMode);
         applyMode();
+    }
+
+    // ---- BH sleep timer ----------------------------------------
+
+    /** BK pure: live chip text. Whole minutes above a
+     *  minute; m:ss inside the final minute so the last
+     *  minute visibly counts down instead of sitting on
+     *  "1 min" until it vanishes. */
+    static String sleepChipText(long remainingMs,
+                                String minuteText) {
+        if (remainingMs > 60_000L) return minuteText;
+        long secs = Math.max(0L,
+                (remainingMs + 999L) / 1_000L);
+        return (secs / 60L) + ":"
+                + String.format(java.util.Locale.US,
+                        "%02d", secs % 60L);
+    }
+
+    /** Chip state: round moon only when idle; moon +
+     *  remaining (accent) while armed. BK: live ticker —
+     *  every second in the final minute, at each minute
+     *  boundary above it — and RemoteActivity re-calls
+     *  this on resume, so lock/leave/return never shows a
+     *  stale countdown. BM: fixed equal side slots reserve
+     *  the timer-pill width, so arming animates only the
+     *  timer pill inside its slot — TV pill never moves. */
+    void refreshSleepChip() {
+        mainHandler.removeCallbacks(sleepTicker);
+        long at = RemoteSleepChunk.triggerAtFor(a, tv);
+        ImageView icon = a.findViewById(R.id.remoteSleepIcon);
+        boolean armed = at > 0L;
+        if (!armed) {
+            sleepRemaining.setVisibility(View.GONE);
+            sleepBtn.setContentDescription(
+                    a.getString(R.string.remote_sleep_desc));
+            if (icon != null) {
+                icon.setColorFilter(
+                        Themes.color(a, R.attr.nexText));
+            }
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long leftMs = at - now;
+        long mins = RemoteSleepChunk.remainingMinutes(at, now);
+        sleepRemaining.setText(sleepChipText(leftMs,
+                a.getString(R.string.remote_sleep_chip, mins)));
+        sleepRemaining.setVisibility(View.VISIBLE);
+        sleepBtn.setContentDescription(a.getString(
+                R.string.remote_sleep_desc_on, mins));
+        if (icon != null) {
+            icon.setColorFilter(
+                    Themes.color(a, R.attr.nexAccentFg));
+        }
+        // Next tick: 1s in the final minute (live m:ss),
+        // otherwise just past the next minute boundary,
+        // and always just past the deadline so the chip
+        // clears promptly when the timer fires on the pad.
+        long delay = leftMs <= 60_000L ? 1_000L
+                : Math.min(15_000L,
+                        (leftMs % 60_000L) + 500L);
+        mainHandler.postDelayed(sleepTicker, Math.min(delay,
+                Math.max(500L, leftMs + 500L)));
+    }
+
+    /** BN pure: absolute slider mapping. The thumb sits
+     *  exactly under the finger (native SeekBar): progress
+     *  0-479 is minutes 1-480, clamped. */
+    static int sleepSliderMinutes(int progress) {
+        return Math.max(1, Math.min(480, progress + 1));
+    }
+
+    /** BO dialog: slider 1-480 minutes, OLD low
+     *  sensitivity restored (BN finger-follow was too
+     *  hard for small numbers): relative drag, full
+     *  swipe = 240 minutes, no tap-to-jump, CLOCK_TICK
+     *  haptic per minute, big number live. Keyboard /
+     *  accessibility stepping stays 1 minute. Apply
+     *  always valid; armed prefill is remaining, idle
+     *  is the last applied value (BM, default 1). */
+    private void showSleepDialog() {
+        if (tv == null || sleepDialog != null) return;
+        View root = LayoutInflater.from(a)
+                .inflate(R.layout.dialog_remote_sleep, null);
+        final AlertDialog d = new AlertDialog.Builder(a)
+                .setView(root).create();
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawableResource(
+                    android.R.color.transparent);
+            int screen = a.getResources()
+                    .getDisplayMetrics().widthPixels;
+            float density = a.getResources()
+                    .getDisplayMetrics().density;
+            w.setLayout(Math.min(
+                    screen - Math.round(32f * density),
+                    Math.round(420f * density)),
+                    WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+        final long at = RemoteSleepChunk.triggerAtFor(a, tv);
+        final boolean armed = at > 0L;
+        long remaining = armed
+                ? RemoteSleepChunk.remainingMinutes(
+                        at, System.currentTimeMillis())
+                : 0L;
+        ((TextView) root.findViewById(R.id.remoteSleepNote))
+                .setText(armed
+                        ? a.getString(
+                                R.string.remote_sleep_note_on,
+                                remaining)
+                        : a.getString(
+                                R.string.remote_sleep_note));
+        final TextView value =
+                root.findViewById(R.id.remoteSleepValue);
+        final SeekBar slider =
+                root.findViewById(R.id.remoteSleepSlider);
+        final int[] minutes = {armed
+                ? (int) Math.max(1L, Math.min(480L, remaining))
+                : RemoteSleepChunk.lastMinutes(a)};
+        final Runnable showValue = () -> {
+            value.setText(a.getString(
+                    R.string.remote_sleep_chip, minutes[0]));
+            slider.setProgress(minutes[0] - 1);
+            slider.setContentDescription(a.getString(
+                    R.string.remote_sleep_chip, minutes[0]));
+        };
+        slider.setKeyProgressIncrement(1);
+        showValue.run();
+        // BO relative drag: finger travel maps at half
+        // gain (240 min per full track width) from the
+        // value at touch-down, so small numbers are
+        // easy to land; a tap alone changes nothing.
+        final float[] dragX = {0f};
+        final int[] dragStart = {minutes[0]};
+        slider.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    dragX[0] = ev.getX();
+                    dragStart[0] = minutes[0];
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    float trackPx = Math.max(1f, v.getWidth()
+                            - v.getPaddingLeft()
+                            - v.getPaddingRight());
+                    float dx = ev.getX() - dragX[0];
+                    if (v.getLayoutDirection()
+                            == View.LAYOUT_DIRECTION_RTL) {
+                        dx = -dx;
+                    }
+                    int next = Math.max(1, Math.min(480,
+                            dragStart[0] + Math.round(
+                                    dx * 240f / trackPx)));
+                    if (next != minutes[0]) {
+                        minutes[0] = next;
+                        showValue.run();
+                        v.performHapticFeedback(
+                                HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    return true;
+                }
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    v.performClick();
+                    return true;
+                default:
+                    return true;
+            }
+        });
+        // Keyboard / accessibility stepping: 1 minute, tick.
+        slider.setOnSeekBarChangeListener(
+                new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(
+                    SeekBar bar, int progress,
+                    boolean fromUser) {
+                if (!fromUser) return;
+                int next = sleepSliderMinutes(progress);
+                if (next != minutes[0]) {
+                    minutes[0] = next;
+                    value.setText(a.getString(
+                            R.string.remote_sleep_chip, next));
+                    bar.performHapticFeedback(
+                            HapticFeedbackConstants.CLOCK_TICK);
+                }
+            }
+            @Override public void onStartTrackingTouch(
+                    SeekBar bar) {}
+            @Override public void onStopTrackingTouch(
+                    SeekBar bar) {}
+        });
+        final TextView error =
+                root.findViewById(R.id.remoteSleepError);
+        final TextView apply =
+                root.findViewById(R.id.remoteSleepApply);
+        View off = root.findViewById(R.id.remoteSleepOff);
+        off.setVisibility(armed ? View.VISIBLE : View.GONE);
+        off.setOnClickListener(v -> {
+            RemoteSleepChunk.cancel(a);
+            refreshSleepChip();
+            Toast.makeText(a, R.string.remote_sleep_off_done,
+                    Toast.LENGTH_SHORT).show();
+            d.dismiss();
+        });
+        root.findViewById(R.id.remoteSleepCancel)
+                .setOnClickListener(v -> d.dismiss());
+        apply.setOnClickListener(v -> {
+            int mins = minutes[0];
+            if (!RemoteSleepChunk.validMinutes(mins)) return;
+            if (RemoteSleepChunk.schedule(a, tv, mins)) {
+                refreshSleepChip();
+                Toast.makeText(a, a.getString(
+                        R.string.remote_sleep_set_done, mins),
+                        Toast.LENGTH_SHORT).show();
+                d.dismiss();
+            } else {
+                error.setText(R.string.remote_sleep_failed);
+                error.setVisibility(View.VISIBLE);
+            }
+        });
+        sleepDialog = d;
+        d.setOnDismissListener(dialog -> {
+            if (sleepDialog == d) sleepDialog = null;
+        });
+        d.show();
     }
 
     // ---- device pill menu --------------------------------------
@@ -636,7 +882,7 @@ final class RemotePadChunk {
     private void setTypingVisibility(boolean typing) {
         int padVis = typing ? View.GONE : View.VISIBLE;
         a.findViewById(R.id.remoteStatus).setVisibility(padVis);
-        a.findViewById(R.id.remoteKeyboardBtn).setVisibility(padVis);
+        a.findViewById(R.id.remoteKeyboardRow).setVisibility(padVis);
         a.findViewById(R.id.remotePadArea).setVisibility(padVis);
         a.findViewById(R.id.remoteBackRow).setVisibility(padVis);
         a.findViewById(R.id.remoteVolRow).setVisibility(padVis);
@@ -997,6 +1243,8 @@ final class RemotePadChunk {
     void closeAll() {
         appsChunk.closeInstant();
         stopPadRepeats();
+        mainHandler.removeCallbacks(sleepTicker);
+        if (sleepDialog != null) sleepDialog.dismiss();
         if (deviceDialog != null) deviceDialog.dismiss();
         if (statusRestore != null) {
             mainHandler.removeCallbacks(statusRestore);

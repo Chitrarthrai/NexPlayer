@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.WeakHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -198,18 +200,19 @@ final class RemoteIdentityChunk {
          *  synchronously (attach()/connect checks see it at
          *  once, so nothing resurrects), but the actual socket
          *  close — TLS close_notify write included — runs on
-         *  the deadline thread. Deduped: repeated cancels
-         *  schedule at most one close. If no socket is attached
-         *  yet, attach() sees the flag and closes on the
-         *  connecting (background) thread. */
+         *  the BG close thread, never DEADLINES (a slow close
+         *  there delayed every watchdog/deadline behind it).
+         *  Deduped twice over: repeated cancels schedule at
+         *  most one close here, and closeAsync dedupes by
+         *  socket against the session's own close paths. If
+         *  no socket is attached yet, attach() sees the flag
+         *  and closes on the connecting (background) thread. */
         void cancelAsync() {
             cancelled = true;
             final Socket s = socket;
             if (s != null
                     && asyncCloseScheduled.compareAndSet(false, true)) {
-                DEADLINES.execute(new Runnable() {
-                    @Override public void run() { closeQuietly(s); }
-                });
+                closeAsync(s);
             }
         }
 
@@ -223,7 +226,9 @@ final class RemoteIdentityChunk {
          *  first and a late expire() is a no-op. Explicit
          *  cancel() (user close) always works. */
         void expire() {
-            if (deadlineArmed) cancel();
+            // BG: expire runs ON the DEADLINES thread; the
+            // socket close itself must not block it.
+            if (deadlineArmed) cancelAsync();
         }
 
         void disarmDeadline() {
@@ -272,6 +277,27 @@ final class RemoteIdentityChunk {
                     return t;
                 }
             });
+
+    // BG/BL: socket closes get their OWN bounded pool, off
+    // DEADLINES, deduped by socket. BL: single thread let
+    // one wedged close (TV just turned off) block cancels
+    // and every later close; 4 threads + short socket
+    // timeout bound it, and connects no longer drain-wait
+    // globally (300ms same-controller grace only).
+    private static final ExecutorService CLOSES =
+            Executors.newFixedThreadPool(4, new ThreadFactory() {
+                @Override public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "nexplayer-tv-remote-close");
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+    /** Sockets with a close queued/running -> completion
+     *  callbacks. Weak keys: a closed socket nobody holds
+     *  must not leak through this map. Guarded by itself. */
+    private static final Map<Socket, List<Runnable>>
+            CLOSE_WAITERS = new WeakHashMap<>();
+    private static int pendingCloses; // guarded by CLOSE_WAITERS
 
     /** Closes the handle's socket after {@code delayMs} unless
      *  the returned future is cancelled first. */
@@ -1183,6 +1209,10 @@ final class RemoteIdentityChunk {
 
     private static void closeQuietly(Socket s) {
         try {
+            // BL: bound TLS close_notify wait on a TV that
+            // stopped reading / powered off.
+            try { s.setSoTimeout(250); }
+            catch (IOException | RuntimeException ignored) {}
             s.close();
         } catch (IOException | RuntimeException ignored) {
             // SSLSocket.close() can also fail with a runtime
@@ -1191,16 +1221,85 @@ final class RemoteIdentityChunk {
         }
     }
 
-    /** Closes {@code s} on the deadline thread, never on the
-     *  caller's thread: SSLSocket.close() performs network IO
-     *  (TLS close_notify), which is fatal on the main thread.
-     *  Safe to call from any thread; socket close is
-     *  idempotent, so racing closers are harmless. */
+    /** Closes {@code s} on the BG close thread, never on the
+     *  caller's thread and never on DEADLINES: SSLSocket
+     *  .close() performs network IO (TLS close_notify),
+     *  which is fatal on the main thread and must not block
+     *  watchdogs. Safe from any thread. Deduped by socket:
+     *  racing closers (writer, force-close timer, handle
+     *  cancel, fail path) queue exactly one close; later
+     *  callers only register their completion callback. */
     static void closeAsync(final Socket s) {
-        if (s == null) return;
-        DEADLINES.execute(new Runnable() {
-            @Override public void run() { closeQuietly(s); }
+        closeAsync(s, null);
+    }
+
+    /** As above; {@code after} (nullable) runs on the close
+     *  thread once the socket is actually closed — also
+     *  when this call was deduped into an earlier close. */
+    static void closeAsync(final Socket s, Runnable after) {
+        if (s == null) {
+            if (after != null) after.run();
+            return;
+        }
+        synchronized (CLOSE_WAITERS) {
+            List<Runnable> waiters = CLOSE_WAITERS.get(s);
+            if (waiters != null) {
+                if (after != null) waiters.add(after);
+                return;
+            }
+            waiters = new ArrayList<>();
+            if (after != null) waiters.add(after);
+            CLOSE_WAITERS.put(s, waiters);
+            pendingCloses++;
+        }
+        CLOSES.execute(new Runnable() {
+            @Override public void run() {
+                closeQuietly(s);
+                List<Runnable> waiters;
+                synchronized (CLOSE_WAITERS) {
+                    waiters = CLOSE_WAITERS.remove(s);
+                    pendingCloses--;
+                    CLOSE_WAITERS.notifyAll();
+                }
+                if (waiters != null) {
+                    for (Runnable r : waiters) {
+                        try { r.run(); }
+                        catch (RuntimeException ignored) {}
+                    }
+                }
+            }
         });
+    }
+
+    /** BG close-before-connect serialization: block a
+     *  background thread until every queued socket close has
+     *  finished, bounded by {@code timeoutMs} so a wedged
+     *  close_notify can never strand the reconnect. Never
+     *  call on the main thread. @return true if drained. */
+    static boolean awaitCloses(long timeoutMs) {
+        long deadline = System.currentTimeMillis()
+                + Math.max(0L, timeoutMs);
+        synchronized (CLOSE_WAITERS) {
+            while (pendingCloses > 0) {
+                long left = deadline
+                        - System.currentTimeMillis();
+                if (left <= 0L) return false;
+                try {
+                    CLOSE_WAITERS.wait(left);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /** Queued/running closes right now. Pure read for tests. */
+    static int pendingCloseCount() {
+        synchronized (CLOSE_WAITERS) {
+            return pendingCloses;
+        }
     }
 
     static byte[] sha256(byte[] b) {

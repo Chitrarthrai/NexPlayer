@@ -45,6 +45,15 @@
          at boot/update — it never wakes the TV and never
          starts the service. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- BJ: TV sleep timer exact alarm. USE_EXACT_ALARM is
+         auto-granted (no user prompt) for alarm/timer use;
+         setAlarmClock on Android 12+ throws SecurityException
+         without it (8.0.6 Apply crash). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- BK: sleep-timer fire holds a Wi-Fi lock while it
+         verifies power-off on a locked phone. Normal
+         permission, auto-granted, never prompts. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
     <!-- v3.4: extractNativeLibs=true keeps the APK small (~49 MB).
          minSdk 23+ flips the default to false, which stores the
@@ -470,6 +479,11 @@
             </intent-filter>
         </service>
         <receiver android:name=".RemoteActionReceiver"
+            android:exported="false" />
+        <!-- BH: sleep-timer exact alarm (setAlarmClock, no
+             exact-alarm permission). Non-exported; only our
+             own immutable alarm PendingIntent reaches it. -->
+        <receiver android:name=".RemoteSleepReceiver"
             android:exported="false" />
         <!-- Boot/update preparation only: records a persisted
              flag when Remote is enabled with a paired TV. No

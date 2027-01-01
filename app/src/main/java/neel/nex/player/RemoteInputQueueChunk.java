@@ -209,6 +209,15 @@ final class RemoteInputQueueChunk {
                 entries.pollLast();
                 return true;
             }
+            // BG: adjacent second Play/Pause parity-cancels
+            // too — queued toggles must not stack up and
+            // replay as a burst on ready; two held toggles
+            // are net nothing.
+            if (keyCode == RemoteSessionChunk.KEY_PLAY_PAUSE
+                    && tail.keyCode == keyCode) {
+                entries.pollLast();
+                return true;
+            }
         }
         if (entries.size() >= MAX_ENTRIES) return false;
         entries.addLast(Entry.key(keyCode, 1, nowMs + ttlMs));

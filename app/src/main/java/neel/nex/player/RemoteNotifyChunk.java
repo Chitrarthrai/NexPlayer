@@ -9,9 +9,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.widget.RemoteViews;
 
 import android.support.v4.media.MediaMetadataCompat;
@@ -42,6 +45,15 @@ import androidx.media.app.NotificationCompat.MediaStyle;
  * so no "app is active" chip; pad close cancels. Android
  * 12+ is byte-for-byte the previous behaviour. Glyphs
  * never change with TV state (unknowable for other apps).
+ *
+ * BL: minimized tap = fast direct reconnect under bounded
+ * wake/Wi-Fi locks; closes no longer drain-block it.
+ * BG: bounded idle settle from the last tap (4s, 20s cap,
+ * not AH keep-connected), close-before-connect
+ * serialization and deduped closes off DEADLINES
+ * (RemoteIdentityChunk/RemoteUiChunk), Play/Pause parity
+ * coalescing + caps — spaced taps no longer each pay a
+ * full reconnect while old sessions pile up on the TV.
  *
  * AI: AH keep-connected reverted exact (7.8.10 reliable
  * disconnect/one-shot reconnect; a kept background session
@@ -88,6 +100,21 @@ final class RemoteNotifyChunk {
     /** AI: ready detection granularity (was 250ms). */
     private static final long POLL_MS = 50L;
     private static final long SETTLE_MS = 900L;
+    /** BG: idle window after the LAST tap before the
+     *  one-shot pauses. Before, the 900ms settle ran from
+     *  the first key and joining taps never extended it, so
+     *  every spaced tap paid a full reconnect. Bounded by
+     *  MAX_HOLD_MS — this is not AH keep-connected: with no
+     *  taps it always pauses, and even with taps it pauses
+     *  at the cap and the next tap reconnects clean. */
+    static final long IDLE_SETTLE_MS = 4_000L;
+    static final long MAX_HOLD_MS = 20_000L;
+    /** BG: overall one-shot bound cap, however many taps
+     *  join (retries must not stack without limit). */
+    static final long MAX_ONE_SHOT_MS = 75_000L;
+    /** BG: held Play/Mute cap while probing. Adjacent
+     *  toggles parity-cancel (see offerPending). */
+    static final int MAX_PENDING_KEYS = 4;
     /** AI: Play/Mute direct-connect probe before queue+wake. */
     private static final long MEDIA_PROBE_MS = 1_500L;
 
@@ -109,16 +136,77 @@ final class RemoteNotifyChunk {
     private static final java.util.ArrayList<Integer>
             oneShotPending = new java.util.ArrayList<>();
     private static Runnable oneShotDone;
+    // BG idle-settle state, main-thread only, elapsed clock.
+    private static long oneShotFirstTapAt;
+    private static long oneShotLastTapAt;
+    private static long oneShotFirstSentAt;
+    private static Runnable oneShotSettle;
+    // BL: bounded locks for the minimized/locked one-shot
+    // (same pattern as sleep fire) so CPU/Wi-Fi sleep does
+    // not stretch reconnect + 50ms poll. Released at finish.
+    private static PowerManager.WakeLock oneShotWakeLock;
+    private static WifiManager.WifiLock oneShotWifiLock;
     private static final Runnable oneShotPoll = new Runnable() {
         @Override public void run() { pollOneShot(); }
     };
 
     private RemoteNotifyChunk() {}
 
+    /** BK: a notification one-shot is resolving. The
+     *  sleep-timer fire waits for it (bounded) instead of
+     *  disconnecting the retained controller under a tap
+     *  the user just made. Main-thread only. */
+    static boolean oneShotActive() {
+        return oneShot != null && !oneShot.isShutdown();
+    }
+
     static boolean allowedKey(int key) {
         return key == RemoteUiChunk.KEY_POWER
                 || key == RemoteUiChunk.KEY_PLAY_PAUSE
                 || key == RemoteUiChunk.KEY_MUTE;
+    }
+
+    /** BG pure: delay before pausing a connected one-shot.
+     *  Idle window runs from the last tap (joining taps
+     *  extend it), at least SETTLE_MS after the key landed,
+     *  and never past the MAX_HOLD_MS cap from the first
+     *  sent key. */
+    static long settleDelayMs(long nowElapsed,
+                              long lastTapElapsed,
+                              long firstSentElapsed) {
+        long idle = IDLE_SETTLE_MS - (nowElapsed - lastTapElapsed);
+        long delay = Math.max(SETTLE_MS, idle);
+        if (firstSentElapsed > 0L) {
+            long capLeft = firstSentElapsed + MAX_HOLD_MS
+                    - nowElapsed;
+            delay = Math.min(delay, Math.max(0L, capLeft));
+        }
+        return delay;
+    }
+
+    /** BG pure: one-shot deadline, capped from first tap. */
+    static long oneShotDeadlineMs(long nowMs, long firstTapMs) {
+        return Math.min(nowMs + ONE_SHOT_TIMEOUT_MS,
+                firstTapMs + MAX_ONE_SHOT_MS);
+    }
+
+    /** BG pure: hold a Play/Mute key for the probe.
+     *  Adjacent same toggle parity-cancels (two held
+     *  Play/Pause = net nothing, never sent); the list is
+     *  capped so a tap flood cannot stack replay keys.
+     *  @return false when capped out (key dropped). */
+    static boolean offerPending(
+            java.util.List<Integer> pending, int key) {
+        int n = pending.size();
+        if (n > 0 && pending.get(n - 1) == key
+                && (key == RemoteUiChunk.KEY_PLAY_PAUSE
+                    || key == RemoteUiChunk.KEY_MUTE)) {
+            pending.remove(n - 1);
+            return true;
+        }
+        if (n >= MAX_PENDING_KEYS) return false;
+        pending.add(key);
+        return true;
     }
 
     // ---- notification -------------------------------------------
@@ -270,7 +358,9 @@ final class RemoteNotifyChunk {
         NotificationCompat.Builder b =
                 new NotificationCompat.Builder(app, channelId)
                 .setSmallIcon(R.drawable.ic_remote_notif_small)
-                .setContentTitle(name)
+                // BQ: compact/lock form carries no TV name
+                // text at all; expanded view shows it.
+                .setContentTitle("NexRemote")
                 .setContentIntent(PendingIntent.getActivity(
                         app, 0x524d55, open, flags))
                 .setDeleteIntent(PendingIntent.getBroadcast(
@@ -294,8 +384,7 @@ final class RemoteNotifyChunk {
         if (useMediaStyle(Build.VERSION.SDK_INT)) {
             // AA <=12: system-drawn control icons, no
             // RemoteViews to silently reject.
-            b.setContentText("NexRemote")
-                    .addAction(R.drawable.ic_remote_notif_power,
+            b.addAction(R.drawable.ic_remote_notif_power,
                             "Power", keyIntent(app,
                                     RemoteUiChunk.KEY_POWER, 1))
                     .addAction(R.drawable.ic_remote_notif_play,
@@ -306,7 +395,7 @@ final class RemoteNotifyChunk {
                                     RemoteUiChunk.KEY_MUTE, 3))
                     .setStyle(new MediaStyle()
                             .setMediaSession(
-                                    session(app, name, ag)
+                                    session(app, "NexRemote", ag)
                                             .getSessionToken())
                             .setShowActionsInCompactView(0, 1, 2));
             notifyLogged(app, nm, b.build(), "mediastyle");
@@ -315,7 +404,7 @@ final class RemoteNotifyChunk {
         b.setStyle(new NotificationCompat.DecoratedCustomViewStyle());
         b.setCustomContentView(customViews(app,
                         R.layout.remote_notification_compact,
-                        name, dimKey))
+                        null, dimKey))
                 .setCustomBigContentView(customViews(app,
                         R.layout.remote_notification_big,
                         name, dimKey));
@@ -324,7 +413,7 @@ final class RemoteNotifyChunk {
             NotificationCompat.Builder fb =
                     new NotificationCompat.Builder(app, channelId)
                     .setSmallIcon(R.drawable.ic_remote_notif_small)
-                    .setContentTitle(name)
+                    .setContentTitle("NexRemote")
                     .setContentIntent(PendingIntent.getActivity(
                             app, 0x524d55, open, flags))
                     .setDeleteIntent(PendingIntent.getBroadcast(
@@ -355,7 +444,10 @@ final class RemoteNotifyChunk {
             int layout, String name, int dimKey) {
         RemoteViews v = new RemoteViews(
                 app.getPackageName(), layout);
-        v.setTextViewText(R.id.remoteNotifTitle, name);
+        // BQ: compact layout has no title view at all.
+        if (name != null) {
+            v.setTextViewText(R.id.remoteNotifTitle, name);
+        }
         bindButton(app, v, R.id.remoteNotifPower,
                 RemoteUiChunk.KEY_POWER, dimKey, 1);
         bindButton(app, v, R.id.remoteNotifPlayPause,
@@ -520,22 +612,41 @@ final class RemoteNotifyChunk {
         }
         if (oneShot != null && !oneShot.isShutdown()) {
             // Already connecting: a Play/Mute tap joins the
-            // probe-held keys (tap order kept) while the
-            // probe is still undecided; anything else flushes
-            // held keys into the queue first, then queues on
-            // the same session. Extend the bound either way.
+            // probe-held keys (tap order kept, BG parity/
+            // cap) while the probe is still undecided;
+            // anything else flushes held keys into the queue
+            // first, then queues on the same session. BG:
+            // the idle settle re-arms from THIS tap, so
+            // spaced taps ride the same session instead of
+            // each paying a full reconnect; the overall
+            // bound still caps from the first tap.
+            oneShotLastTapAt = SystemClock.elapsedRealtime();
+            acquireOneShotLocks(app);
             if (key != RemoteUiChunk.KEY_POWER
                     && !oneShotKeySent) {
-                oneShotPending.add(key);
+                offerPending(oneShotPending, key);
             } else {
                 flushPendingQueued(oneShot);
                 if (key != RemoteUiChunk.KEY_POWER) {
                     oneShot.skipWakeSettleOnce();
+                    oneShot.sendKey(key,
+                            RemoteUiChunk.DIR_SHORT);
+                } else {
+                    // BO: joining Power also toggles with
+                    // no probe dead-wait.
+                    oneShot.sendPowerToggle();
                 }
-                oneShot.sendKey(key, RemoteUiChunk.DIR_SHORT);
+                if (oneShotFirstSentAt == 0L
+                        && oneShot.isConnected()) {
+                    oneShotFirstSentAt = oneShotLastTapAt;
+                }
+                if (oneShotKeySent && oneShot.isConnected()) {
+                    scheduleSettle(oneShot);
+                }
             }
-            oneShotDeadline = System.currentTimeMillis()
-                    + ONE_SHOT_TIMEOUT_MS;
+            oneShotDeadline = oneShotDeadlineMs(
+                    System.currentTimeMillis(),
+                    oneShotFirstTapAt);
             if (done != null) {
                 Runnable prev = oneShotDone;
                 oneShotDone = () -> {
@@ -556,8 +667,11 @@ final class RemoteNotifyChunk {
         oneShotDone = done;
         oneShotKey = key;
         oneShotKeySent = false;
-        oneShotDeadline = System.currentTimeMillis()
-                + ONE_SHOT_TIMEOUT_MS;
+        oneShotFirstTapAt = System.currentTimeMillis();
+        oneShotLastTapAt = SystemClock.elapsedRealtime();
+        oneShotFirstSentAt = 0L;
+        oneShotDeadline = oneShotDeadlineMs(
+                oneShotFirstTapAt, oneShotFirstTapAt);
         // L two-phase Power: probe-connect first with no wake
         // stimulus. Ready quickly = TV was on, send the real
         // POWER toggle live (exactly inside Power). Not ready
@@ -569,12 +683,21 @@ final class RemoteNotifyChunk {
         // live on ready. Probe failure queues + wakes +
         // replays, so the tap still lands.
         oneShotPending.clear();
+        acquireOneShotLocks(app);
         oneShotProbeUntil = System.currentTimeMillis()
                 + (key == RemoteUiChunk.KEY_POWER
                         ? 2_500L : MEDIA_PROBE_MS);
         c.connectDirect(tv);
         if (key != RemoteUiChunk.KEY_POWER) {
-            oneShotPending.add(key);
+            offerPending(oneShotPending, key);
+        } else {
+            // BO: Power queues + wakes in the tap's own
+            // turn (was: held for a 2.5s probe, then
+            // queued — screen-off Power took seconds
+            // before anything even started). Decision
+            // at ready keeps toggle semantics exact.
+            c.sendPowerToggle();
+            oneShotKeySent = true;
         }
         main.removeCallbacks(oneShotPoll);
         main.postDelayed(oneShotPoll, POLL_MS);
@@ -615,11 +738,15 @@ final class RemoteNotifyChunk {
                 }
                 oneShotPending.clear();
                 oneShotKeySent = true;
+                if (oneShotFirstSentAt == 0L) {
+                    oneShotFirstSentAt =
+                            SystemClock.elapsedRealtime();
+                }
             }
-            // Key landed; brief settle, then pause.
-            main.postDelayed(() -> {
-                if (oneShot == c) finishOneShot(true);
-            }, SETTLE_MS);
+            // Key landed; BG bounded idle settle from the
+            // last tap, then pause (scheduleSettle dedupes:
+            // exactly one settle runnable ever armed).
+            scheduleSettle(c);
             return;
         }
         boolean probeOver = System.currentTimeMillis()
@@ -643,6 +770,83 @@ final class RemoteNotifyChunk {
         main.postDelayed(oneShotPoll, POLL_MS);
     }
 
+    /** BG: (re)arm the single idle-settle runnable from
+     *  the last tap. Removing the previous callback first
+     *  is what makes joining taps extend the window
+     *  instead of stacking finish timers. */
+    private static void scheduleSettle(
+            final RemoteUiChunk.Controller c) {
+        if (oneShotSettle != null) {
+            main.removeCallbacks(oneShotSettle);
+        }
+        long delay = settleDelayMs(
+                SystemClock.elapsedRealtime(),
+                oneShotLastTapAt, oneShotFirstSentAt);
+        oneShotSettle = () -> {
+            if (oneShot == c) finishOneShot(true);
+        };
+        main.postDelayed(oneShotSettle, delay);
+    }
+
+    private static void acquireOneShotLocks(Context app) {
+        try {
+            if (oneShotWakeLock == null
+                    || !oneShotWakeLock.isHeld()) {
+                PowerManager pm = (PowerManager)
+                        app.getSystemService(
+                                Context.POWER_SERVICE);
+                if (pm != null) {
+                    oneShotWakeLock = pm.newWakeLock(
+                            PowerManager.PARTIAL_WAKE_LOCK,
+                            "NexPlayer:RemoteNotify");
+                    oneShotWakeLock.setReferenceCounted(false);
+                    oneShotWakeLock.acquire(
+                            MAX_ONE_SHOT_MS + 5_000L);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            oneShotWakeLock = null;
+        }
+        try {
+            if (oneShotWifiLock == null
+                    || !oneShotWifiLock.isHeld()) {
+                WifiManager wm = (WifiManager)
+                        app.getSystemService(
+                                Context.WIFI_SERVICE);
+                if (wm != null) {
+                    int mode = Build.VERSION.SDK_INT >= 29
+                            ? WifiManager
+                                    .WIFI_MODE_FULL_LOW_LATENCY
+                            : WifiManager
+                                    .WIFI_MODE_FULL_HIGH_PERF;
+                    oneShotWifiLock = wm.createWifiLock(
+                            mode, "NexPlayer:RemoteNotify");
+                    oneShotWifiLock.setReferenceCounted(false);
+                    oneShotWifiLock.acquire();
+                }
+            }
+        } catch (RuntimeException ignored) {
+            oneShotWifiLock = null;
+        }
+    }
+
+    private static void releaseOneShotLocks() {
+        try {
+            if (oneShotWifiLock != null
+                    && oneShotWifiLock.isHeld()) {
+                oneShotWifiLock.release();
+            }
+        } catch (RuntimeException ignored) {}
+        oneShotWifiLock = null;
+        try {
+            if (oneShotWakeLock != null
+                    && oneShotWakeLock.isHeld()) {
+                oneShotWakeLock.release();
+            }
+        } catch (RuntimeException ignored) {}
+        oneShotWakeLock = null;
+    }
+
     private static void finishOneShot(boolean pause) {
         RemoteUiChunk.Controller c = oneShot;
         boolean owns = oneShotOwns;
@@ -651,7 +855,15 @@ final class RemoteNotifyChunk {
         oneShotOwns = false;
         oneShotDone = null;
         oneShotPending.clear();
+        oneShotFirstTapAt = 0L;
+        oneShotLastTapAt = 0L;
+        oneShotFirstSentAt = 0L;
+        if (oneShotSettle != null) {
+            main.removeCallbacks(oneShotSettle);
+            oneShotSettle = null;
+        }
         main.removeCallbacks(oneShotPoll);
+        releaseOneShotLocks();
         if (c != null) {
             c.releaseAllKeys();
             // AI / 7.8.10 rule: pause after the one-shot —

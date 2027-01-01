@@ -193,7 +193,14 @@ public class RemoteActivity extends ThemedActivity
         }
         if (!padOpen) {
             listChunk.refresh();
-        } else if (!controller.isConnectingOrConnected()
+        }
+        if (padOpen) {
+            // BK: countdown is live on return (lock/leave
+            // stopped the ticker in closeAll; without this
+            // the chip showed the stale pre-lock value).
+            padChunk.refreshSleepChip();
+        }
+        if (padOpen && !controller.isConnectingOrConnected()
                 && padChunk.currentTv() != null) {
             // Resume reconnect (A12): multi-window/PiP/dialog
             // returns that never went through onStop/onStart
@@ -235,6 +242,11 @@ public class RemoteActivity extends ThemedActivity
         // unaffected by stopDiscovery and continues in grace.
         listChunk.closeAll();
         padChunk.closeAll();
+        // BQ: widget pill appear/cancel-fade replays now
+        // that the home screen is becoming visible (the
+        // animation used to run unseen inside the app and
+        // the pill teleported in).
+        RemoteWidgetProvider.appBackgrounded(this);
         super.onStop();
     }
 
@@ -356,13 +368,13 @@ public class RemoteActivity extends ThemedActivity
     }
 
     @Override public boolean powerTv(RemoteStoreChunk.Tv tv) {
-        // L: exactly inside Power logic. Live pad session for
-        // this TV: direct sendKey toggle. Else one-shot
+        // L/BR: exactly inside Power logic — the same
+        // evidence-based sendPowerToggle as pad/notification
+        // (fast first tap screen-off). Else one-shot
         // two-phase probe/wake (RemoteNotifyChunk).
         if (padOpen && tv.host.equals(padHost)
                 && controller.isConnected()) {
-            return controller.sendKey(RemoteUiChunk.KEY_POWER,
-                    RemoteUiChunk.DIR_SHORT);
+            return controller.sendPowerToggle();
         }
         return RemoteNotifyChunk.sendOneShot(
                 this, tv, RemoteUiChunk.KEY_POWER, null);

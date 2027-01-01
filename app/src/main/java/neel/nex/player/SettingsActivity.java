@@ -626,17 +626,18 @@ public class SettingsActivity extends SettingsRemoteChunk {
     }
 
     /** Shown when the Modules tab is switched on: where official
-     *  modules live. Visit repo opens the official module repo
-     *  in the browser. */
+     *  modules live. Library opens the in-app module library
+     *  (BI), synced from the official module repo. */
     private void showModulesRepoPopup() {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.settings_modules_repo_title)
                 .setMessage(R.string.settings_modules_repo_msg)
-                .setNegativeButton(R.string.module_visit_repo, (d, w) -> {
+                .setNegativeButton(R.string.library_tab_browse, (d, w) -> {
                     try {
-                        startActivity(new Intent(Intent.ACTION_VIEW,
-                                android.net.Uri.parse(
-                                "https://github.com/OverhaulxNeel/NexPlayerModules")));
+                        Intent i = new Intent(this,
+                                ModulesActivity.class);
+                        i.putExtra(ModulesActivity.EXTRA_LIBRARY, true);
+                        startActivity(i);
                     } catch (Exception ignored) {}
                 })
                 .setPositiveButton(android.R.string.ok, null)
