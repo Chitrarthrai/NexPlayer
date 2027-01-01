@@ -16,7 +16,7 @@ on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
 Package: `neel.nex.player` · Current version: **8.1.8** (Jan 2027,
-versionCode 198) · Latest release: [v8.0.5](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.0.5).
+versionCode 198) · Latest release: [v8.1.8](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.1.8).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
@@ -62,9 +62,10 @@ details that stay quiet until they matter.
   العربية, with a language switcher in Settings (System
   default follows your phone). New 8.0.4 features are
   translated too.
-- Full Russian localization and the language switcher by
+- Russian localization only, and the language switcher, by
   **[NotDev (EikeiDev)](https://github.com/EikeiDev)** —
-  full credit, including the natural-phrasing polish.
+  full credit for the Russian translation, including its
+  natural-phrasing polish.
 - Indonesian, Bangla, Hindi, Spanish, Portuguese (Brasil),
   Turkish and Arabic localizations by Ricca.
 - Existing modules keep working; no module update needed.
@@ -332,10 +333,9 @@ NexPlayer stands on other people's open-source work. Thank you:
   Profiles with the Privacy module, the Backup and Watch Stats
   modules, and more VAPT hardening. Later fixes and polish build
   on that base.
-- **[NotDev (EikeiDev)](https://github.com/EikeiDev)** — full
-  Russian localization and the in-app language switcher
-  (Settings › Language: System default / English / Русский / Bahasa Indonesia / বাংলা / हिन्दी / Español / Português (Brasil) / Türkçe / العربية),
-  including natural-phrasing polish across the whole interface.
+- **[NotDev (EikeiDev)](https://github.com/EikeiDev)** — Russian
+  localization only, and the in-app language switcher.
+  The other languages are not his work.
 - **Ricca** — Indonesian (Bahasa Indonesia), Bangla
   (বাংলা), Hindi (हिन्दी), Spanish (Español), Portuguese
   (Brasil), Turkish (Türkçe) and Arabic (العربية)
