@@ -23,10 +23,10 @@
     <string name="remote_mode_paired_none">Henüz yok</string>
     <string name="remote_mode_wake">TV\'yi uyandır (Güç)</string>
     <string name="remote_mode_wake_note">Güç TV\'yi uyandırır. Bekleme modundan uyandırmak için Kumanda sayfasındaki TV menüsünden Wake-on-LAN MAC adresini ayarlayın</string>
-    <string name="remote_mode_notif">Kumanda bildirimi</string>
-    <string name="remote_mode_notif_note">Kumandayı açmadan TV\'niz için ⚡ Güç, ▶️ oynat ve 🔇 sessize al</string>
-    <string name="remote_mode_notif_on">İzin verildi</string>
-    <string name="remote_mode_notif_off">İzin verilmedi</string>
+    <string name="remote_keep_ready">Anında medya kontrolü</string>
+    <string name="remote_keep_ready_note">Etkinleştirmek için kumandayı açın: ⚡ Güç, ▶️ Oynat/Duraklat ve 🔇 Sessize al o zaman anında çalışır, uygulama simge durumundayken veya kilit ekranında bile. Geri tuşu veya bildirimi kaydırarak kapatmak durdurur. Android, NexPlayer\'ı etkin gösterebilir ve biraz daha pil kullanabilir Android, kapatmaması için sınırsız pil izni isteyebilir; siz durdurana kadar saatlerce etkin kalır</string>
+    <string name="remote_power_unconfirmed">Güç dokunuşu gönderilmedi — TV onaylamadı. Güce tekrar dokunun</string>
+    <string name="remote_keep_ready_stop">Durdur</string>
     <string name="remote_mode_tile">Hızlı Ayarlar kutucuğu</string>
     <string name="remote_mode_tile_note">TV Kumandası\'nı doğrudan Hızlı Ayarlar panelinden açın</string>
     <string name="remote_mode_tile_add">Kutucuk ekle</string>

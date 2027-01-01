@@ -27,10 +27,10 @@
     <string name="remote_mode_paired_none">Nenhuma ainda</string>
     <string name="remote_mode_wake">Acordar a TV (Ligar/Desligar)</string>
     <string name="remote_mode_wake_note">Ligar/Desligar acorda a TV. Para acordar do modo de espera, defina o MAC do Wake-on-LAN no menu da TV, na página do Controle</string>
-    <string name="remote_mode_notif">Notificação do controle</string>
-    <string name="remote_mode_notif_note">⚡ Ligar/Desligar, ▶️ reproduzir e 🔇 silenciar sua TV, sem abrir o controle</string>
-    <string name="remote_mode_notif_on">Permitida</string>
-    <string name="remote_mode_notif_off">Não permitida</string>
+    <string name="remote_keep_ready">Controle de mídia instantâneo</string>
+    <string name="remote_keep_ready_note">Abra o controle para ativar: ⚡ Ligar/Desligar, ▶️ Reproduzir/Pausar e 🔇 Silenciar funcionam na hora, mesmo com o app minimizado ou na tela de bloqueio. Voltar ou deslizar a notificação interrompe. O Android pode mostrar o NexPlayer ativo e usar um pouco mais de bateria O Android pode pedir bateria sem restrições para não encerrá-lo; ele fica ativo por horas até você parar</string>
+    <string name="remote_power_unconfirmed">Toque de ligar não enviado — a TV não confirmou. Toque de novo</string>
+    <string name="remote_keep_ready_stop">Parar</string>
     <string name="remote_mode_tile">Bloco de Configurações rápidas</string>
     <string name="remote_mode_tile_note">Abrir o Controle da TV direto do painel de Configurações rápidas</string>
     <string name="remote_mode_tile_add">Adicionar bloco</string>

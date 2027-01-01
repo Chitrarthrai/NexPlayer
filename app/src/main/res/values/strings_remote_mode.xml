@@ -33,10 +33,10 @@
     <string name="remote_mode_paired_none">None yet</string>
     <string name="remote_mode_wake">Wake TV (Power)</string>
     <string name="remote_mode_wake_note">Power wakes the TV. For standby wake, set its Wake-on-LAN MAC from the TV\'s menu on the Remote page</string>
-    <string name="remote_mode_notif">Remote notification</string>
-    <string name="remote_mode_notif_note">⚡ Power, ▶️ play and 🔇 mute for your TV, without opening the remote</string>
-    <string name="remote_mode_notif_on">Allowed</string>
-    <string name="remote_mode_notif_off">Not allowed</string>
+    <string name="remote_keep_ready">Instant Media Control</string>
+    <string name="remote_keep_ready_note">Open the remote to arm it: ⚡ Power, ▶️ Play/Pause and 🔇 Mute then work instantly, even minimised or on the lock screen. Pressing Back or sliding the notification away stops it. Android may show NexPlayer as active and use a little more battery Android may ask to allow unrestricted battery so it does not kill it; it stays on for hours until you stop it</string>
+    <string name="remote_power_unconfirmed">Power tap not sent — TV didn\'t confirm. Tap Power again</string>
+    <string name="remote_keep_ready_stop">Stop</string>
     <string name="remote_mode_tile">Quick Settings tile</string>
     <string name="remote_mode_tile_note">Open the TV Remote straight from the Quick Settings panel</string>
     <string name="remote_mode_tile_add">Add tile</string>

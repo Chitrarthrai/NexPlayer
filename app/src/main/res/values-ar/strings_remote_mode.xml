@@ -30,10 +30,10 @@
     <string name="remote_mode_paired_none">لا شيء بعد</string>
     <string name="remote_mode_wake">إيقاظ التلفزيون (الطاقة)</string>
     <string name="remote_mode_wake_note">زر الطاقة يوقظ التلفزيون. للإيقاظ من الاستعداد، عيّن MAC الخاص بـ Wake-on-LAN من قائمة التلفزيون في صفحة الريموت</string>
-    <string name="remote_mode_notif">إشعار الريموت</string>
-    <string name="remote_mode_notif_note">⚡ الطاقة و▶️ التشغيل و🔇 كتم الصوت لتلفزيونك، دون فتح الريموت</string>
-    <string name="remote_mode_notif_on">مسموح</string>
-    <string name="remote_mode_notif_off">غير مسموح</string>
+    <string name="remote_keep_ready">التحكم الفوري بالوسائط</string>
+    <string name="remote_keep_ready_note">افتح الريموت لتفعيله: عندها تعمل ⚡ الطاقة و▶️ التشغيل/الإيقاف المؤقت و🔇 كتم الصوت فورًا، حتى عند تصغير التطبيق أو على شاشة القفل. الضغط على رجوع أو تمرير الإشعار لإبعاده يوقفه. قد يُظهر Android تطبيق NexPlayer نشطًا ويستهلك بطارية أكثر قليلًا قد يطلب Android السماح ببطارية غير مقيدة حتى لا يوقفه؛ ويبقى يعمل لساعات حتى توقفه أنت</string>
+    <string name="remote_power_unconfirmed">لم يُرسل ضغط الطاقة — لم يؤكد التلفاز. اضغط الطاقة مجددًا</string>
+    <string name="remote_keep_ready_stop">إيقاف</string>
     <string name="remote_mode_tile">مربع الإعدادات السريعة</string>
     <string name="remote_mode_tile_note">فتح ريموت التلفزيون مباشرة من لوحة الإعدادات السريعة</string>
     <string name="remote_mode_tile_add">إضافة مربع</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- One paired/discovered TV row: card, TV icon tile, name only,
-     chevron (Add-TV sheet) or Power button (saved list, I).
+     chevron. CI: no list Power button; row opens pad.
      The TV's IP/host is never shown. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -25,14 +25,4 @@
         android:layout_marginStart="8dp"
         android:src="@drawable/ic_chevron_right" app:tint="?attr/nexText2"
         android:importantForAccessibility="no"/>
-    <!-- I: saved rows get Power instead of the arrow. -->
-    <ImageButton android:id="@+id/remoteTvPower"
-        android:layout_width="48dp" android:layout_height="48dp"
-        android:layout_marginStart="4dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:src="@drawable/ic_remote_power"
-        app:tint="?attr/nexAccentFg"
-        android:padding="12dp"
-        android:visibility="gone"
-        android:contentDescription="@string/remote_power_desc"/>
 </LinearLayout>

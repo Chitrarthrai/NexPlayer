@@ -30,10 +30,10 @@
     <string name="remote_mode_paired_none">Belum ada</string>
     <string name="remote_mode_wake">Bangunkan TV (Daya)</string>
     <string name="remote_mode_wake_note">Daya membangunkan TV. Untuk membangunkan dari siaga, atur MAC Wake-on-LAN dari menu TV di halaman Remot</string>
-    <string name="remote_mode_notif">Notifikasi remot</string>
-    <string name="remote_mode_notif_note">⚡ Daya, ▶️ putar, dan 🔇 bisukan untuk TV, tanpa membuka remot</string>
-    <string name="remote_mode_notif_on">Diizinkan</string>
-    <string name="remote_mode_notif_off">Tidak diizinkan</string>
+    <string name="remote_keep_ready">Kontrol Media Instan</string>
+    <string name="remote_keep_ready_note">Buka remot untuk mengaktifkannya: ⚡ Daya, ▶️ Putar/Jeda, dan 🔇 Bisukan lalu bekerja seketika, bahkan saat aplikasi diminimalkan atau di layar kunci. Menekan Kembali atau menggeser notifikasi akan menghentikannya. Android mungkin menampilkan NexPlayer aktif dan memakai sedikit lebih banyak baterai Android mungkin meminta izin baterai tanpa batas agar tidak mematikannya; ini tetap aktif berjam-jam sampai Anda menghentikannya</string>
+    <string name="remote_power_unconfirmed">Ketukan Daya tidak terkirim — TV tidak mengonfirmasi. Ketuk Daya lagi</string>
+    <string name="remote_keep_ready_stop">Berhenti</string>
     <string name="remote_mode_tile">Tile Pengaturan Cepat</string>
     <string name="remote_mode_tile_note">Buka Remot TV langsung dari panel Pengaturan Cepat</string>
     <string name="remote_mode_tile_add">Tambah tile</string>

@@ -38,6 +38,15 @@
          a partial wake lock + Wi-Fi lock (see TransferService).
          Target SDK 34 needs the type-specific permission. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- BY: opt-in Keep Remote ready. connectedDevice FGS
+         owns the existing NexRemote notification/session;
+         CHANGE_WIFI_STATE below is its qualifying permission
+         on Android 14+. Off by default. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- CC: Instant Media Control survival. Requested only
+         when the user enables Instant; armed means armed
+         until the user stops it. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- TV Remote (G): no foreground service; leaving the pad
          pauses the session, a plain notification remains.
          RECEIVE_BOOT_COMPLETED
@@ -391,12 +400,30 @@
         <activity android:name=".IconsActivity" android:exported="false" />
         <activity android:name=".ModulesActivity" android:exported="false" />
         <activity android:name=".RemoteActivity" android:exported="false" android:launchMode="singleTop" android:windowSoftInputMode="adjustNothing" />
+        <!-- BY: Keep Remote ready (opt-in, off by default). -->
+        <service android:name=".RemoteInstantService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <!-- CC armed-only watchdog revive fallback. -->
+        <receiver android:name=".RemoteInstantWatchdogReceiver"
+            android:exported="false" />
         <!-- AJ: NexRemote widget config/tap redirect + provider.
              Config is exported for the launcher placement flow;
              it only lists saved TV labels / asks to enable
-             Remote / redirects to the existing pad. -->
+             Remote / redirects to the existing pad.
+             CD: its OWN taskAffinity. It is excludeFromRecents,
+             and as task root it used to drag the pad into that
+             invisible task (same default affinity): minimized
+             widget pad had no recents card, opening 1-2 apps
+             got the task/process reclaimed and onTaskRemoved
+             tombstoned Instant permanently. Separate affinity
+             keeps the trampoline invisible while openPad's
+             NEW_TASK creates/joins the normal recents-visible
+             app task, exactly like the app icon. -->
         <activity android:name=".RemoteWidgetConfigActivity"
-            android:exported="true" android:excludeFromRecents="true">
+            android:exported="true" android:excludeFromRecents="true"
+            android:autoRemoveFromRecents="true"
+            android:taskAffinity="neel.nex.player.widgetconfig">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>

@@ -30,10 +30,10 @@
     <string name="remote_mode_paired_none">अभी कोई नहीं</string>
     <string name="remote_mode_wake">TV जगाएँ (पावर)</string>
     <string name="remote_mode_wake_note">पावर TV को जगाता है। स्टैंडबाय से जगाने के लिए रिमोट पेज पर TV के मेनू से उसका Wake-on-LAN MAC सेट करें</string>
-    <string name="remote_mode_notif">रिमोट नोटिफ़िकेशन</string>
-    <string name="remote_mode_notif_note">रिमोट खोले बिना आपके TV के लिए ⚡ पावर, ▶️ प्ले और 🔇 म्यूट</string>
-    <string name="remote_mode_notif_on">अनुमति है</string>
-    <string name="remote_mode_notif_off">अनुमति नहीं है</string>
+    <string name="remote_keep_ready">इंस्टेंट मीडिया कंट्रोल</string>
+    <string name="remote_keep_ready_note">रिमोट खोलते ही यह चालू होगा: तब ⚡ पावर, ▶️ प्ले/पॉज़ और 🔇 म्यूट तुरंत काम करेंगे, ऐप मिनिमाइज़ होने या लॉक स्क्रीन पर भी। Back दबाने या नोटिफ़िकेशन स्लाइड करके हटाने से यह बंद हो जाएगा। Android NexPlayer को सक्रिय दिखा सकता है और थोड़ी ज़्यादा बैटरी लग सकती है Android इसे बंद न करने के लिए बिना सीमा बैटरी की अनुमति माँग सकता है; आपके बंद करने तक यह घंटों चालू रहेगा</string>
+    <string name="remote_power_unconfirmed">पावर टैप नहीं भेजा गया — TV ने पुष्टि नहीं की। फिर से पावर दबाएँ</string>
+    <string name="remote_keep_ready_stop">रोकें</string>
     <string name="remote_mode_tile">क्विक सेटिंग्स टाइल</string>
     <string name="remote_mode_tile_note">क्विक सेटिंग्स पैनल से सीधे TV Remote खोलें</string>
     <string name="remote_mode_tile_add">टाइल जोड़ें</string>

@@ -30,10 +30,10 @@
     <string name="remote_mode_paired_none">Aún ninguna</string>
     <string name="remote_mode_wake">Despertar TV (Encendido)</string>
     <string name="remote_mode_wake_note">Encendido despierta la TV. Para despertarla desde el modo de espera, configura su MAC de Wake-on-LAN desde el menú de la TV en la página Control</string>
-    <string name="remote_mode_notif">Notificación del control remoto</string>
-    <string name="remote_mode_notif_note">⚡ Encendido, ▶️ reproducir y 🔇 silencio para tu TV, sin abrir el control remoto</string>
-    <string name="remote_mode_notif_on">Permitida</string>
-    <string name="remote_mode_notif_off">No permitida</string>
+    <string name="remote_keep_ready">Control multimedia instantáneo</string>
+    <string name="remote_keep_ready_note">Abre el control remoto para activarlo: ⚡ Encendido, ▶️ Reproducir/Pausa y 🔇 Silencio funcionarán al instante, incluso con la app minimizada o en la pantalla de bloqueo. Pulsar Atrás o deslizar la notificación lo detiene. Android puede mostrar NexPlayer activo y usar un poco más de batería Android puede pedir permitir batería sin restricciones para no cerrarlo; seguirá activo durante horas hasta que lo detengas</string>
+    <string name="remote_power_unconfirmed">Toque de encendido no enviado: el TV no confirmó. Tócalo de nuevo</string>
+    <string name="remote_keep_ready_stop">Detener</string>
     <string name="remote_mode_tile">Botón de Ajustes rápidos</string>
     <string name="remote_mode_tile_note">Abre el control remoto de TV directamente desde el panel de Ajustes rápidos</string>
     <string name="remote_mode_tile_add">Agregar botón</string>

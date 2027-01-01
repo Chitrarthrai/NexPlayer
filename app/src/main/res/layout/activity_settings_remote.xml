@@ -87,7 +87,7 @@
             <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
             <include android:id="@+id/rowRemoteWake" layout="@layout/item_setting_row"/>
             <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
-            <include android:id="@+id/rowRemoteNotif" layout="@layout/item_setting_row"/>
+            <include android:id="@+id/rowRemoteKeepReady" layout="@layout/item_setting_row"/>
             <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/nexDivider"/>
             <include android:id="@+id/rowRemoteTile" layout="@layout/item_setting_row"/>
         </LinearLayout>

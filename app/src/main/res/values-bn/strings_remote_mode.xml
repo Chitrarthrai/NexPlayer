@@ -30,10 +30,10 @@
     <string name="remote_mode_paired_none">এখনও নেই</string>
     <string name="remote_mode_wake">TV জাগান (পাওয়ার)</string>
     <string name="remote_mode_wake_note">পাওয়ার TV জাগায়। স্ট্যান্ডবাই থেকে জাগাতে রিমোট পেজে TV-র মেনু থেকে Wake-on-LAN MAC সেট করুন</string>
-    <string name="remote_mode_notif">রিমোট নোটিফিকেশন</string>
-    <string name="remote_mode_notif_note">⚡ পাওয়ার, ▶️ প্লে ও 🔇 মিউট TV-র জন্য, রিমোট না খুলেই</string>
-    <string name="remote_mode_notif_on">অনুমতি আছে</string>
-    <string name="remote_mode_notif_off">অনুমতি নেই</string>
+    <string name="remote_keep_ready">ইনস্ট্যান্ট মিডিয়া কন্ট্রোল</string>
+    <string name="remote_keep_ready_note">রিমোট খুললেই এটি চালু হবে: তখন ⚡ পাওয়ার, ▶️ প্লে/পজ ও 🔇 মিউট সঙ্গে সঙ্গে কাজ করবে, অ্যাপ মিনিমাইজ করা বা লক স্ক্রিনেও। Back চাপলে বা নোটিফিকেশন স্লাইড করে সরালে বন্ধ হয়ে যাবে। Android NexPlayer-কে সক্রিয় দেখাতে পারে এবং একটু বেশি ব্যাটারি খরচ হতে পারে Android ব্যাটারি সীমাহীন রাখার অনুমতি চাইতে পারে যাতে এটি বন্ধ না করে; আপনি বন্ধ না করা পর্যন্ত এটি ঘণ্টার পর ঘণ্টা চালু থাকবে</string>
+    <string name="remote_power_unconfirmed">পাওয়ার ট্যাপ পাঠানো হয়নি — TV নিশ্চিত করেনি। আবার পাওয়ার চাপুন</string>
+    <string name="remote_keep_ready_stop">বন্ধ করুন</string>
     <string name="remote_mode_tile">কুইক সেটিংস টাইল</string>
     <string name="remote_mode_tile_note">কুইক সেটিংস প্যানেল থেকেই সরাসরি TV রিমোট খুলুন</string>
     <string name="remote_mode_tile_add">টাইল যোগ করুন</string>
