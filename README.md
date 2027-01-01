@@ -15,8 +15,8 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **8.1.6** (Jan 2027,
-versionCode 196) · Latest release: [v8.1.6](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.1.6).
+Package: `neel.nex.player` · Current version: **8.1.8** (Jan 2027,
+versionCode 198) · Latest release: [v8.0.5](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.0.5).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 

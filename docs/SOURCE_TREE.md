@@ -1,6 +1,6 @@
-# NexPlayer source tree (8.1.6)
+# NexPlayer source tree (8.1.8)
 
-Full source map (1209 files). Binary assets are stored base64-encoded under
+Full source map (1211 files). Binary assets are stored base64-encoded under
 `binary-assets/`; run `./restore-assets.sh` after cloning to
 restore them to their real paths.
 
@@ -974,6 +974,8 @@ banner GIF lives in `docs/assets/` (base64 copy under
               - RemoteAvGuardTest.java
               - RemoteAwGuardTest.java
               - RemoteBgBhGuardTest.java
+              - RemoteBuGuardTest.java
+              - RemoteBvGuardTest.java
               - RemoteInputQueueChunkTest.java
               - RemoteMnoGuardTest.java
               - RemoteModeGuardTest.java

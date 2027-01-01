@@ -1,5 +1,25 @@
 # NexPlayer changelog (phone)
 
+## 8.1.8 — 1 Jan 2027 (versionCode 198)
+
+### Fixed
+- Opening the Remote (widget, app navigation, or
+  returning to the pad) no longer wakes a screen-off
+  TV by itself — seen on Android 11, where the session
+  is gone by open time. The pad now connects quietly;
+  the TV wakes on your first explicit press (Power,
+  swipe, any button, keyboard/Apps, or a notification
+  tap), still fast with no second tap.
+
+## 8.1.7 — 1 Jan 2027 (versionCode 197)
+
+### Fixed
+- NexRemote widget no longer shows "Problem loading
+  widget" on Android 11: the sleep-timer pill there
+  shows and hides plainly (its slide/fade animation
+  needs Android 12+), and the live countdown still
+  works. Android 12 and newer are unchanged.
+
 ## 8.1.6 — 1 Jan 2027 (versionCode 196)
 
 One update with everything new since 8.0.5. Install it over
