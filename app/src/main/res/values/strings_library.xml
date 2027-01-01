@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Module library (8.0.6 BH/BI): Browse catalog. -->
+<resources>
+    <string name="library_subtitle">%1$d installed · Official</string>
+    <string name="library_tab_installed">Installed</string>
+    <string name="library_tab_browse">Library</string>
+    <string name="library_search_hint">Search modules</string>
+    <string name="library_refresh">Refresh module list</string>
+    <string name="library_syncing">Updating module list…</string>
+    <string name="library_updated">Updated %1$s</string>
+    <string name="library_offline_cached">Offline — showing list updated %1$s</string>
+    <string name="library_sync_failed">Could not load the module list. Check your connection.</string>
+    <string name="library_retry">Try again</string>
+    <string name="library_no_results">No modules match “%1$s”.</string>
+    <string name="library_install">Install</string>
+    <string name="library_update">Update</string>
+    <string name="library_installed">Installed</string>
+    <string name="library_update_to">Update to %1$s</string>
+    <string name="library_detail_meta">NexPlayer · Official\nVersion %1$s</string>
+    <string name="library_needs">Needs NexPlayer %1$s or later</string>
+    <string name="library_installed_version">Installed: %1$s</string>
+    <string name="library_downloading">Downloading…</string>
+    <string name="library_download_failed">Download failed: %1$s</string>
+    <string name="library_row_desc">%1$s, version %2$s</string>
+    <string name="library_action_desc">%1$s %2$s</string>
+    <string name="library_remove">Remove</string>
+</resources>

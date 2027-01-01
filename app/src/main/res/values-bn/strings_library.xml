@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Module library (8.0.6 BH/BI): Browse catalog. -->
+<resources>
+    <string name="library_subtitle">%1$dটি ইনস্টল করা · অফিসিয়াল</string>
+    <string name="library_tab_installed">ইনস্টল করা</string>
+    <string name="library_tab_browse">লাইব্রেরি</string>
+    <string name="library_search_hint">মডিউল খুঁজুন</string>
+    <string name="library_refresh">মডিউলের তালিকা রিফ্রেশ করুন</string>
+    <string name="library_syncing">মডিউলের তালিকা আপডেট হচ্ছে…</string>
+    <string name="library_updated">আপডেট হয়েছে %1$s</string>
+    <string name="library_offline_cached">অফলাইন — %1$s আপডেট করা তালিকা দেখাচ্ছে</string>
+    <string name="library_sync_failed">মডিউলের তালিকা লোড করা যায়নি। সংযোগ পরীক্ষা করুন।</string>
+    <string name="library_retry">আবার চেষ্টা করুন</string>
+    <string name="library_no_results">“%1$s”-এর সঙ্গে কোনো মডিউল মেলেনি।</string>
+    <string name="library_install">ইনস্টল</string>
+    <string name="library_update">আপডেট</string>
+    <string name="library_installed">ইনস্টল করা</string>
+    <string name="library_update_to">%1$s-এ আপডেট করুন</string>
+    <string name="library_detail_meta">NexPlayer · অফিসিয়াল\nসংস্করণ %1$s</string>
+    <string name="library_needs">NexPlayer %1$s বা তার পরের সংস্করণ লাগবে</string>
+    <string name="library_installed_version">ইনস্টল করা: %1$s</string>
+    <string name="library_downloading">ডাউনলোড হচ্ছে…</string>
+    <string name="library_download_failed">ডাউনলোড ব্যর্থ: %1$s</string>
+    <string name="library_row_desc">%1$s, সংস্করণ %2$s</string>
+    <string name="library_action_desc">%1$s %2$s</string>
+    <string name="library_remove">সরান</string>
+</resources>

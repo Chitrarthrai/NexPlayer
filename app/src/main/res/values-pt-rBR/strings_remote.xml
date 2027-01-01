@@ -42,7 +42,6 @@
     <string name="remote_save_failed">Pareado, mas a TV não pôde ser salva com segurança.</string>
     <string name="remote_discovery_unavailable">A descoberta de TVs ainda não está disponível nesta versão.</string>
     <!-- Página do controle -->
-    <string name="remote_close_desc">Fechar o controle</string>
     <string name="remote_power_desc">Ligar/Desligar</string>
     <string name="remote_device_desc">Escolher dispositivo ou estilo de controle</string>
     <string name="remote_open_keyboard">Abrir teclado</string>
@@ -95,4 +94,17 @@
     <string name="remote_grace_notif_title">Controle da TV</string>
     <string name="remote_grace_notif_text">%1$s · toque para abrir o controle</string>
     <string name="remote_grace_notif_text_generic">Toque para abrir o controle</string>
+
+    <!-- BH sleep timer -->
+    <string name="remote_sleep_desc">Timer para desligar</string>
+    <string name="remote_sleep_desc_on">Timer para desligar, restam cerca de %1$d min. Toque para alterar ou desativar</string>
+    <string name="remote_sleep_chip">%1$d min</string>
+    <string name="remote_sleep_title">Timer para desligar</string>
+    <string name="remote_sleep_note">Desliga esta TV depois do tempo que você definir — somente se ela ainda estiver ligada e acessível.</string>
+    <string name="remote_sleep_note_on">Desliga em cerca de %1$d min. Deslize para alterar.</string>
+    <string name="remote_sleep_apply">Aplicar</string>
+    <string name="remote_sleep_turn_off">Desativar</string>
+    <string name="remote_sleep_set_done">Timer para desligar definido para %1$d min</string>
+    <string name="remote_sleep_off_done">Timer para desligar desativado</string>
+    <string name="remote_sleep_failed">Não foi possível definir o timer. Verifique se a TV ainda está pareada.</string>
 </resources>

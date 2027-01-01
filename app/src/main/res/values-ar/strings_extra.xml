@@ -28,7 +28,7 @@
         <item quantity="other">%1$d وحدة مثبتة. احذفها في قسم الوحدات أولًا، ثم أوقف تبويب الوحدات.</item>
     </plurals>
     <string name="settings_modules_repo_title">الوحدات</string>
-    <string name="settings_modules_repo_msg">يمكن العثور على الوحدات الرسمية في مستودع وحدات NexPlayer الرسمي.\n\nيمكنك أيضًا إضافة ملف وحدة .nx عبر «تثبيت وحدة» في قسم الوحدات، أو فتح ملف .nx بـ NexPlayer.</string>
+    <string name="settings_modules_repo_msg">الوحدات الرسمية موجودة في المكتبة، المتزامنة مع مستودع وحدات NexPlayer الرسمي.\n\nيمكنك أيضًا إضافة ملف وحدة .nx عبر «تثبيت وحدة» في قسم الوحدات، أو فتح ملف .nx بـ NexPlayer.</string>
     <string name="updates_moved_note">التحقق من التحديثات أصبح الآن وحدة اختيارية. ثبّت «التحديثات» من تبويب الوحدات، أو تحقق من GitHub في «حول».</string>
 
     <!-- Modules screen &amp; detail -->

@@ -24,7 +24,7 @@
         <item quantity="other">%1$d modul terpasang. Hapus dulu di bagian Modul, lalu matikan tab Modul.</item>
     </plurals>
     <string name="settings_modules_repo_title">Modul</string>
-    <string name="settings_modules_repo_msg">Modul resmi tersedia di repo modul resmi NexPlayer.\n\nBerkas modul .nx juga bisa ditambahkan lewat Pasang modul di bagian Modul, atau dibuka dengan NexPlayer.</string>
+    <string name="settings_modules_repo_msg">Modul resmi ada di Pustaka, yang selalu tersinkron dengan repo modul resmi NexPlayer.\n\nBerkas modul .nx juga bisa ditambahkan lewat Pasang modul di bagian Modul, atau dibuka dengan NexPlayer.</string>
     <string name="updates_moved_note">Pemeriksaan pembaruan kini berupa modul opsional. Pasang Updates dari tab Modul, atau cek GitHub di Tentang.</string>
 
     <!-- Modules screen &amp; detail -->

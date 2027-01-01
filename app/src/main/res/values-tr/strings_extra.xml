@@ -17,7 +17,7 @@
         <item quantity="other">%1$d modül yüklü. Önce Modüller bölümünde silin, sonra Modüller sekmesini kapatın.</item>
     </plurals>
     <string name="settings_modules_repo_title">Modüller</string>
-    <string name="settings_modules_repo_msg">Resmi modüller resmi NexPlayer modül deposunda bulunabilir.\n\nModüller bölümündeki Modül yükle ile bir .nx modül dosyası da ekleyebilir veya bir .nx dosyasını NexPlayer ile açabilirsiniz.</string>
+    <string name="settings_modules_repo_msg">Resmi modüller, resmi NexPlayer modül deposuyla senkronize edilen Kitaplıkta.\n\nModüller bölümündeki Modül yükle ile bir .nx modül dosyası da ekleyebilir veya bir .nx dosyasını NexPlayer ile açabilirsiniz.</string>
     <string name="updates_moved_note">Güncelleme denetimleri artık isteğe bağlı bir modül. Modüller sekmesinden Güncellemeler\'i yükleyin veya Hakkında\'dan GitHub\'ı denetleyin.</string>
     <plurals name="modules_installed_count">
         <item quantity="other">%1$d yüklü</item>

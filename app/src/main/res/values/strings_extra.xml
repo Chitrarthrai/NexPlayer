@@ -33,7 +33,7 @@
         <item quantity="other">%1$d modules are installed. Delete them in the Modules section first, then turn the Modules tab off.</item>
     </plurals>
     <string name="settings_modules_repo_title">Modules</string>
-    <string name="settings_modules_repo_msg">Official modules can be found in the official NexPlayer module repo.\n\nYou can also add a .nx module file with Install module in the Modules section, or open a .nx file with NexPlayer.</string>
+    <string name="settings_modules_repo_msg">Official modules are in the Library, kept in sync with the official NexPlayer module repo.\n\nYou can also add a .nx module file with Install module in the Modules section, or open a .nx file with NexPlayer.</string>
     <string name="updates_moved_note">Update checks are now an optional module. Install Updates from the Modules tab, or check GitHub in About.</string>
 
     <!-- Modules screen & detail -->

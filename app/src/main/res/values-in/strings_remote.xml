@@ -45,7 +45,6 @@
     <string name="remote_discovery_unavailable">Pencarian TV belum tersedia di build ini.</string>
 
     <!-- Halaman remot -->
-    <string name="remote_close_desc">Tutup remot</string>
     <string name="remote_power_desc">Daya</string>
     <string name="remote_device_desc">Pilih perangkat atau gaya kontrol</string>
     <string name="remote_open_keyboard">Buka keyboard</string>
@@ -101,4 +100,17 @@
     <string name="remote_grace_notif_title">Remot TV</string>
     <string name="remote_grace_notif_text">%1$s · ketuk untuk membuka remot</string>
     <string name="remote_grace_notif_text_generic">Ketuk untuk membuka remot</string>
+
+    <!-- BH sleep timer -->
+    <string name="remote_sleep_desc">Pengatur waktu tidur</string>
+    <string name="remote_sleep_desc_on">Pengatur waktu tidur, tersisa sekitar %1$d mnt. Ketuk untuk mengubah atau mematikan</string>
+    <string name="remote_sleep_chip">%1$d mnt</string>
+    <string name="remote_sleep_title">Pengatur waktu tidur</string>
+    <string name="remote_sleep_note">Mematikan TV ini setelah waktu yang Anda atur — hanya jika saat itu TV masih menyala dan dapat dijangkau.</string>
+    <string name="remote_sleep_note_on">Mati dalam sekitar %1$d mnt. Geser untuk mengubahnya.</string>
+    <string name="remote_sleep_apply">Terapkan</string>
+    <string name="remote_sleep_turn_off">Matikan</string>
+    <string name="remote_sleep_set_done">Pengatur waktu tidur diatur %1$d mnt</string>
+    <string name="remote_sleep_off_done">Pengatur waktu tidur dimatikan</string>
+    <string name="remote_sleep_failed">Tidak dapat mengatur waktu tidur. Periksa TV masih terhubung.</string>
 </resources>

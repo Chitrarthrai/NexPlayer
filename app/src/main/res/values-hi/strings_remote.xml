@@ -45,7 +45,6 @@
     <string name="remote_discovery_unavailable">TV खोज इस बिल्ड में अभी उपलब्ध नहीं है।</string>
 
     <!-- Halaman remot -->
-    <string name="remote_close_desc">रिमोट बंद करें</string>
     <string name="remote_power_desc">पावर</string>
     <string name="remote_device_desc">डिवाइस या कंट्रोल स्टाइल चुनें</string>
     <string name="remote_open_keyboard">कीबोर्ड खोलें</string>
@@ -101,4 +100,17 @@
     <string name="remote_grace_notif_title">TV Remote</string>
     <string name="remote_grace_notif_text">%1$s · रिमोट खोलने के लिए टैप करें</string>
     <string name="remote_grace_notif_text_generic">रिमोट खोलने के लिए टैप करें</string>
+
+    <!-- BH sleep timer -->
+    <string name="remote_sleep_desc">स्लीप टाइमर</string>
+    <string name="remote_sleep_desc_on">स्लीप टाइमर, लगभग %1$d मिनट बाकी। बदलने या बंद करने के लिए टैप करें</string>
+    <string name="remote_sleep_chip">%1$d मिनट</string>
+    <string name="remote_sleep_title">स्लीप टाइमर</string>
+    <string name="remote_sleep_note">आपके तय समय के बाद इस TV को बंद कर देगा — केवल तभी, जब वह तब भी चालू हो और उस तक पहुँचा जा सके।</string>
+    <string name="remote_sleep_note_on">लगभग %1$d मिनट में बंद होगा। बदलने के लिए स्लाइड करें।</string>
+    <string name="remote_sleep_apply">लागू करें</string>
+    <string name="remote_sleep_turn_off">बंद करें</string>
+    <string name="remote_sleep_set_done">स्लीप टाइमर %1$d मिनट के लिए तय किया गया</string>
+    <string name="remote_sleep_off_done">स्लीप टाइमर बंद कर दिया गया</string>
+    <string name="remote_sleep_failed">स्लीप टाइमर तय नहीं हो सका। जाँचें कि TV अब भी पेयर है।</string>
 </resources>

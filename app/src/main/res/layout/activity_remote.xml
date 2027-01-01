@@ -5,7 +5,7 @@
      Install-module button, right edge aligned with the pill
      (12dp) and resting above it.
      Page 2 (remotePagePad): full-page remote; opening it fades the
-     bottom pill out (RemoteActivity), Back/X fades it back in.
+     bottom pill out (RemoteActivity), Back fades it back in.
      Theme attrs only, so White/Dark/Dimm/module themes all colour
      it. The old empty voice slot in the Back/Home row now holds
      the Apps button (Neel's grid icon): it opens a thin, low
@@ -124,32 +124,68 @@
             android:orientation="vertical" android:visibility="gone"
             android:paddingTop="9dp" android:paddingBottom="40dp">
 
-            <FrameLayout android:layout_width="match_parent"
+            <!-- BM: fixed equal side slots reserve the full
+                 armed timer-pill width at all times. Sleep
+                 expands only inside its slot and Power sits
+                 in the matching slot, so the centred TV pill
+                 geometry never moves idle<->armed. -->
+            <LinearLayout android:id="@+id/remotePadHeader"
+                android:layout_width="match_parent"
                 android:layout_height="40dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
                 android:paddingStart="18dp" android:paddingEnd="18dp">
-                <ImageButton android:id="@+id/remoteClose"
-                    android:layout_width="40dp" android:layout_height="40dp"
-                    android:layout_gravity="start|center_vertical"
-                    android:background="@drawable/remote_circlebtn_light"
-                    android:src="@drawable/ic_remote_close"
-                    app:tint="@color/remote_icon_tint"
-                    android:padding="11dp"
-                    android:scaleType="fitCenter"
-                    android:contentDescription="@string/remote_close_desc"/>
-                <!-- Split pill: name segment + chevron segment
-                     with a 3dp gap, one tap target. -->
-                <LinearLayout android:id="@+id/remoteDevicePill"
-                    android:layout_width="wrap_content"
+                <FrameLayout android:id="@+id/remoteSleepSlot"
+                    android:layout_width="86dp"
                     android:layout_height="40dp"
-                    android:layout_gravity="center"
+                    android:animateLayoutChanges="true">
+                    <LinearLayout android:id="@+id/remoteSleepBtn"
+                        android:foreground="@drawable/remote_polish_pill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_gravity="start|center_vertical"
+                        android:minWidth="40dp"
+                        android:orientation="horizontal"
+                        android:gravity="center"
+                        android:paddingStart="8dp" android:paddingEnd="8dp"
+                        android:background="@drawable/remote_pill_outline"
+                        android:clickable="true" android:focusable="true"
+                        android:contentDescription="@string/remote_sleep_desc">
+                        <ImageView android:id="@+id/remoteSleepIcon"
+                            android:layout_width="19dp"
+                            android:layout_height="19dp"
+                            android:src="@drawable/ic_remote_sleep"
+                            app:tint="?attr/nexText"
+                            android:importantForAccessibility="no"/>
+                        <TextView android:id="@+id/remoteSleepRemaining"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:visibility="gone"
+                            android:maxLines="1"
+                            android:textSize="12sp"
+                            android:fontFamily="sans-serif-medium"
+                            android:textColor="?attr/nexText"/>
+                    </LinearLayout>
+                </FrameLayout>
+                <!-- Split pill: fixed centre area; name segment
+                     flexes/ellipsizes inside it, chevron fixed. -->
+                <LinearLayout android:id="@+id/remoteDevicePill"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginEnd="6dp"
+                    android:gravity="center"
                     android:orientation="horizontal"
                     android:clickable="true" android:focusable="true"
                     android:contentDescription="@string/remote_device_desc">
-                    <LinearLayout android:layout_width="wrap_content"
+                    <LinearLayout android:layout_width="0dp"
                         android:layout_height="match_parent"
+                        android:layout_weight="1"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
-                        android:paddingStart="26dp" android:paddingEnd="24dp"
+                        android:paddingStart="16dp" android:paddingEnd="12dp"
                         android:duplicateParentState="true"
                         android:background="@drawable/remote_pill_accent">
                         <ImageView android:layout_width="20dp"
@@ -158,10 +194,11 @@
                             app:tint="?attr/nexOnAccent"
                             android:importantForAccessibility="no"/>
                         <TextView android:id="@+id/remoteDeviceName"
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:maxWidth="160dp" android:maxLines="1"
+                            android:layout_weight="1"
+                            android:layout_marginStart="8dp"
+                            android:maxLines="1"
                             android:ellipsize="end"
                             android:textSize="15sp" android:textStyle="bold"
                             android:textColor="?attr/nexOnAccent"/>
@@ -179,15 +216,20 @@
                             android:importantForAccessibility="no"/>
                     </FrameLayout>
                 </LinearLayout>
-                <ImageButton android:id="@+id/remotePower"
-                    android:layout_width="40dp" android:layout_height="40dp"
-                    android:layout_gravity="end|center_vertical"
-                    android:background="@drawable/remote_circlebtn_light"
-                    android:src="@drawable/ic_remote_power"
-                    app:tint="@color/remote_icon_tint" android:padding="11dp"
-                    android:scaleType="fitCenter"
-                    android:contentDescription="@string/remote_power_desc"/>
-            </FrameLayout>
+                <FrameLayout android:id="@+id/remotePowerSlot"
+                    android:layout_width="86dp"
+                    android:layout_height="40dp">
+                    <ImageButton android:id="@+id/remotePower"
+                        android:foreground="@drawable/remote_polish_circle"
+                            android:layout_width="40dp" android:layout_height="40dp"
+                            android:layout_gravity="end|center_vertical"
+                            android:background="@drawable/remote_circlebtn_light"
+                            android:src="@drawable/ic_remote_power"
+                            app:tint="@color/remote_icon_tint" android:padding="11dp"
+                            android:scaleType="fitCenter"
+                            android:contentDescription="@string/remote_power_desc"/>
+                </FrameLayout>
+            </LinearLayout>
 
             <!-- Real connection state, fixed height inside the
                  reference's 33dp gap so the pad never shifts. -->
@@ -198,11 +240,16 @@
                 android:layout_marginTop="4dp"
                 android:gravity="center" android:maxLines="1"/>
 
+            <!-- Keyboard pill centred. -->
+            <FrameLayout android:id="@+id/remoteKeyboardRow"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="11dp">
             <LinearLayout android:id="@+id/remoteKeyboardBtn"
+                android:foreground="@drawable/remote_polish_pill"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="11dp"
+                android:layout_gravity="center"
                 android:orientation="horizontal" android:gravity="center_vertical"
                 android:paddingStart="22dp" android:paddingEnd="22dp"
                 android:background="@drawable/remote_pill_outline"
@@ -218,6 +265,7 @@
                     android:textSize="14sp" android:fontFamily="sans-serif-medium"
                     android:textColor="?attr/nexText"/>
             </LinearLayout>
+            </FrameLayout>
 
             <FrameLayout android:id="@+id/remotePadArea"
                 android:layout_width="match_parent"
@@ -235,6 +283,7 @@
                     android:visibility="gone">
                     <neel.nex.player.RemoteTouchpadView
                         android:id="@+id/remoteTouchpad"
+                        android:foreground="@drawable/remote_polish_pad"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:background="@drawable/remote_touchpad_bg"
@@ -308,6 +357,7 @@
                 android:paddingStart="24dp" android:paddingEnd="24dp"
                 android:orientation="horizontal">
                 <ImageButton android:id="@+id/remoteBack"
+                    android:foreground="@drawable/remote_polish_stadium80"
                     android:layout_width="81dp" android:layout_height="80dp"
                     android:layout_gravity="center_vertical"
                     android:background="@drawable/remote_btn77_light"
@@ -321,6 +371,7 @@
                     android:layout_weight="1"
                     android:importantForAccessibility="no"/>
                 <ImageButton android:id="@+id/remoteHome"
+                    android:foreground="@drawable/remote_polish_stadium80"
                     android:layout_width="129dp" android:layout_height="80dp"
                     android:background="@drawable/remote_btn77_light"
                     android:src="@drawable/ic_remote_home"
@@ -336,6 +387,7 @@
                      81x80 half-pill stadium as Back, Neel's
                      2x2 grid+plus icon. Opens the apps panel. -->
                 <ImageButton android:id="@+id/remoteApps"
+                    android:foreground="@drawable/remote_polish_stadium80"
                     android:layout_width="81dp" android:layout_height="80dp"
                     android:layout_gravity="center_vertical"
                     android:background="@drawable/remote_btn77_light"
@@ -357,6 +409,7 @@
                 android:layout_marginTop="24dp"
                 android:orientation="horizontal">
                 <ImageButton android:id="@+id/remoteMute"
+                    android:foreground="@drawable/remote_polish_stadium57"
                     android:layout_width="0dp" android:layout_height="match_parent"
                     android:layout_weight="73"
                     android:background="@drawable/remote_btn54_light"
@@ -365,6 +418,7 @@
                     android:scaleType="fitCenter"
                     android:contentDescription="@string/remote_mute_desc"/>
                 <ImageButton android:id="@+id/remoteVolDown"
+                    android:foreground="@drawable/remote_polish_stadium57"
                     android:layout_width="0dp" android:layout_height="match_parent"
                     android:layout_weight="130"
                     android:layout_marginStart="24dp"
@@ -374,6 +428,7 @@
                     android:scaleType="fitCenter"
                     android:contentDescription="@string/remote_vol_down_desc"/>
                 <ImageButton android:id="@+id/remoteVolUp"
+                    android:foreground="@drawable/remote_polish_stadium57"
                     android:layout_width="0dp" android:layout_height="match_parent"
                     android:layout_weight="130"
                     android:layout_marginStart="4dp"

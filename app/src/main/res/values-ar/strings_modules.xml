@@ -5,8 +5,8 @@
     <string name="settings_modules_tab_note">إظهار الوحدات في الشريط السفلي</string>
     <string name="modules_title">الوحدات</string>
     <string name="modules_subtitle">وحدات .nx المثبتة</string>
-    <string name="modules_empty">لا توجد وحدات مثبتة.\nاضغط تثبيت وحدة لإضافة ملف .nx.</string>
+    <string name="modules_empty">لا توجد وحدات مثبتة.\nافتح المكتبة للحصول على الوحدات الرسمية، أو اضغط تثبيت وحدة لإضافة ملف .nx.</string>
     <string name="module_add">تثبيت وحدة</string>
     <string name="module_add_desc">تثبيت وحدة من ملف .nx</string>
-    <string name="module_visit_repo">زيارة المستودع</string>
+
 </resources>

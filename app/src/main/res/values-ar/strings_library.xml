@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Module library (8.0.6 BH/BI): Browse catalog. -->
+<resources>
+    <string name="library_subtitle">%1$d مثبّتة · رسمي</string>
+    <string name="library_tab_installed">المثبّتة</string>
+    <string name="library_tab_browse">المكتبة</string>
+    <string name="library_search_hint">ابحث عن الوحدات</string>
+    <string name="library_refresh">تحديث قائمة الوحدات</string>
+    <string name="library_syncing">جارٍ تحديث قائمة الوحدات…</string>
+    <string name="library_updated">حُدّثت %1$s</string>
+    <string name="library_offline_cached">غير متصل — القائمة المحدّثة %1$s</string>
+    <string name="library_sync_failed">تعذّر تحميل قائمة الوحدات. تحقق من الاتصال.</string>
+    <string name="library_retry">حاول مجددًا</string>
+    <string name="library_no_results">لا توجد وحدات تطابق «%1$s».</string>
+    <string name="library_install">تثبيت</string>
+    <string name="library_update">تحديث</string>
+    <string name="library_installed">مثبّتة</string>
+    <string name="library_update_to">التحديث إلى %1$s</string>
+    <string name="library_detail_meta">NexPlayer · رسمي\nالإصدار %1$s</string>
+    <string name="library_needs">يتطلب NexPlayer %1$s أو أحدث</string>
+    <string name="library_installed_version">المثبّت: %1$s</string>
+    <string name="library_downloading">جارٍ التنزيل…</string>
+    <string name="library_download_failed">فشل التنزيل: %1$s</string>
+    <string name="library_row_desc">%1$s، الإصدار %2$s</string>
+    <string name="library_action_desc">%1$s %2$s</string>
+    <string name="library_remove">إزالة</string>
+</resources>

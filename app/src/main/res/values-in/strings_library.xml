@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Module library (8.0.6 BH/BI): Browse catalog. -->
+<resources>
+    <string name="library_subtitle">%1$d terpasang · Resmi</string>
+    <string name="library_tab_installed">Terpasang</string>
+    <string name="library_tab_browse">Pustaka</string>
+    <string name="library_search_hint">Cari modul</string>
+    <string name="library_refresh">Muat ulang daftar modul</string>
+    <string name="library_syncing">Memperbarui daftar modul…</string>
+    <string name="library_updated">Diperbarui %1$s</string>
+    <string name="library_offline_cached">Offline — daftar diperbarui %1$s</string>
+    <string name="library_sync_failed">Daftar modul tidak dapat dimuat. Periksa koneksi Anda.</string>
+    <string name="library_retry">Coba lagi</string>
+    <string name="library_no_results">Tidak ada modul yang cocok dengan “%1$s”.</string>
+    <string name="library_install">Pasang</string>
+    <string name="library_update">Perbarui</string>
+    <string name="library_installed">Terpasang</string>
+    <string name="library_update_to">Perbarui ke %1$s</string>
+    <string name="library_detail_meta">NexPlayer · Resmi\nVersi %1$s</string>
+    <string name="library_needs">Butuh NexPlayer %1$s atau lebih baru</string>
+    <string name="library_installed_version">Terpasang: %1$s</string>
+    <string name="library_downloading">Mengunduh…</string>
+    <string name="library_download_failed">Unduhan gagal: %1$s</string>
+    <string name="library_row_desc">%1$s, versi %2$s</string>
+    <string name="library_action_desc">%1$s %2$s</string>
+    <string name="library_remove">Hapus</string>
+</resources>

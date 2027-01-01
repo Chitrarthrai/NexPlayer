@@ -49,7 +49,6 @@
     <string name="remote_discovery_unavailable">TV discovery is not available in this build yet.</string>
 
     <!-- Remote page -->
-    <string name="remote_close_desc">Close remote</string>
     <string name="remote_power_desc">Power</string>
     <string name="remote_device_desc">Choose device or control style</string>
     <string name="remote_open_keyboard">Open keyboard</string>
@@ -106,4 +105,17 @@
     <string name="remote_grace_notif_title">TV Remote</string>
     <string name="remote_grace_notif_text">%1$s · tap to open the remote</string>
     <string name="remote_grace_notif_text_generic">Tap to open the remote</string>
+
+    <!-- BH sleep timer -->
+    <string name="remote_sleep_desc">Sleep timer</string>
+    <string name="remote_sleep_desc_on">Sleep timer, about %1$d min remaining. Tap to change or turn off</string>
+    <string name="remote_sleep_chip">%1$d min</string>
+    <string name="remote_sleep_title">Sleep timer</string>
+    <string name="remote_sleep_note">Turns this TV off after the time you set — only if it is still on and reachable then.</string>
+    <string name="remote_sleep_note_on">Turns off in about %1$d min. Slide to change it.</string>
+    <string name="remote_sleep_apply">Apply</string>
+    <string name="remote_sleep_turn_off">Turn off</string>
+    <string name="remote_sleep_set_done">Sleep timer set for %1$d min</string>
+    <string name="remote_sleep_off_done">Sleep timer turned off</string>
+    <string name="remote_sleep_failed">Could not set the sleep timer. Check the TV is still paired.</string>
 </resources>

@@ -24,7 +24,7 @@
         <item quantity="other">%1$d módulos están instalados. Elimínalos primero en la sección Módulos y luego desactiva la pestaña Módulos.</item>
     </plurals>
     <string name="settings_modules_repo_title">Módulos</string>
-    <string name="settings_modules_repo_msg">Los módulos oficiales están en el repositorio oficial de módulos de NexPlayer.\n\nTambién puedes agregar un archivo de módulo .nx con Instalar módulo en la sección Módulos, o abrir un archivo .nx con NexPlayer.</string>
+    <string name="settings_modules_repo_msg">Los módulos oficiales están en la Biblioteca, sincronizada con el repositorio oficial de módulos de NexPlayer.\n\nTambién puedes agregar un archivo de módulo .nx con Instalar módulo en la sección Módulos, o abrir un archivo .nx con NexPlayer.</string>
     <string name="updates_moved_note">La búsqueda de actualizaciones ahora es un módulo opcional. Instala Actualizaciones desde la pestaña Módulos o revisa GitHub en Acerca de.</string>
 
     <!-- Pantalla y detalle de Módulos -->

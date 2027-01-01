@@ -5,8 +5,8 @@
     <string name="settings_modules_tab_note">नीचे वाली बार में मॉड्यूल दिखाएँ</string>
     <string name="modules_title">मॉड्यूल</string>
     <string name="modules_subtitle">इंस्टॉल किए गए .nx मॉड्यूल</string>
-    <string name="modules_empty">कोई मॉड्यूल इंस्टॉल नहीं है।\n.nx फ़ाइल जोड़ने के लिए ‘मॉड्यूल इंस्टॉल करें’ टैप करें।</string>
+    <string name="modules_empty">कोई मॉड्यूल इंस्टॉल नहीं है।\nआधिकारिक मॉड्यूल पाने के लिए लाइब्रेरी खोलें, या .nx फ़ाइल जोड़ने के लिए ‘मॉड्यूल इंस्टॉल करें’ टैप करें।</string>
     <string name="module_add">मॉड्यूल इंस्टॉल करें</string>
     <string name="module_add_desc">.nx फ़ाइल से मॉड्यूल इंस्टॉल करें</string>
-    <string name="module_visit_repo">रिपो देखें</string>
+
 </resources>

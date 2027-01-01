@@ -45,7 +45,6 @@
     <string name="remote_discovery_unavailable">El descubrimiento de TV aún no está disponible en esta versión.</string>
 
     <!-- Página del control remoto -->
-    <string name="remote_close_desc">Cerrar control remoto</string>
     <string name="remote_power_desc">Encendido</string>
     <string name="remote_device_desc">Elegir dispositivo o estilo de control</string>
     <string name="remote_open_keyboard">Abrir teclado</string>
@@ -101,4 +100,17 @@
     <string name="remote_grace_notif_title">Control remoto de TV</string>
     <string name="remote_grace_notif_text">%1$s · toca para abrir el control remoto</string>
     <string name="remote_grace_notif_text_generic">Toca para abrir el control remoto</string>
+
+    <!-- BH sleep timer -->
+    <string name="remote_sleep_desc">Temporizador de apagado</string>
+    <string name="remote_sleep_desc_on">Temporizador de apagado, quedan unos %1$d min. Toca para cambiarlo o desactivarlo</string>
+    <string name="remote_sleep_chip">%1$d min</string>
+    <string name="remote_sleep_title">Temporizador de apagado</string>
+    <string name="remote_sleep_note">Apaga esta TV después del tiempo que elijas, solo si entonces sigue encendida y accesible.</string>
+    <string name="remote_sleep_note_on">Se apaga en unos %1$d min. Desliza para cambiarlo.</string>
+    <string name="remote_sleep_apply">Aplicar</string>
+    <string name="remote_sleep_turn_off">Desactivar</string>
+    <string name="remote_sleep_set_done">Temporizador de apagado ajustado a %1$d min</string>
+    <string name="remote_sleep_off_done">Temporizador de apagado desactivado</string>
+    <string name="remote_sleep_failed">No se pudo ajustar el temporizador. Comprueba que la TV sigue vinculada.</string>
 </resources>

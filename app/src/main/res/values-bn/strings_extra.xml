@@ -24,7 +24,7 @@
         <item quantity="other">%1$dটি মডিউল ইনস্টল করা আছে। আগে মডিউল বিভাগে সেগুলো মুছুন, তারপর মডিউল ট্যাব বন্ধ করুন।</item>
     </plurals>
     <string name="settings_modules_repo_title">মডিউল</string>
-    <string name="settings_modules_repo_msg">অফিসিয়াল মডিউল অফিসিয়াল NexPlayer মডিউল রেপোতে পাওয়া যাবে।\n\nমডিউল বিভাগে মডিউল ইনস্টল দিয়ে .nx মডিউল ফাইলও যোগ করা যায়, অথবা .nx ফাইল NexPlayer দিয়ে খোলা যায়।</string>
+    <string name="settings_modules_repo_msg">অফিসিয়াল মডিউল লাইব্রেরিতে আছে, যা অফিসিয়াল NexPlayer মডিউল রেপোর সঙ্গে সিঙ্কে থাকে।\n\nমডিউল বিভাগে মডিউল ইনস্টল দিয়ে .nx মডিউল ফাইলও যোগ করা যায়, অথবা .nx ফাইল NexPlayer দিয়ে খোলা যায়।</string>
     <string name="updates_moved_note">আপডেট পরীক্ষা এখন একটি ঐচ্ছিক মডিউল। মডিউল ট্যাব থেকে Updates ইনস্টল করুন, অথবা About-এ GitHub দেখুন।</string>
 
     <!-- Modules screen &amp; detail -->

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Module library (8.0.6 BH/BI): Browse catalog. -->
+<resources>
+    <string name="library_subtitle">Установлено: %1$d · Официальные</string>
+    <string name="library_tab_installed">Установленные</string>
+    <string name="library_tab_browse">Библиотека</string>
+    <string name="library_search_hint">Поиск модулей</string>
+    <string name="library_refresh">Обновить список модулей</string>
+    <string name="library_syncing">Обновление списка модулей…</string>
+    <string name="library_updated">Обновлено: %1$s</string>
+    <string name="library_offline_cached">Нет сети — список обновлён: %1$s</string>
+    <string name="library_sync_failed">Не удалось загрузить список модулей. Проверьте соединение.</string>
+    <string name="library_retry">Повторить</string>
+    <string name="library_no_results">Нет модулей по запросу «%1$s».</string>
+    <string name="library_install">Установить</string>
+    <string name="library_update">Обновить</string>
+    <string name="library_installed">Установлен</string>
+    <string name="library_update_to">Обновить до %1$s</string>
+    <string name="library_detail_meta">NexPlayer · Официальный\nВерсия %1$s</string>
+    <string name="library_needs">Нужен NexPlayer %1$s или новее</string>
+    <string name="library_installed_version">Установлена: %1$s</string>
+    <string name="library_downloading">Загрузка…</string>
+    <string name="library_download_failed">Ошибка загрузки: %1$s</string>
+    <string name="library_row_desc">%1$s, версия %2$s</string>
+    <string name="library_action_desc">%1$s: %2$s</string>
+    <string name="library_remove">Удалить</string>
+</resources>

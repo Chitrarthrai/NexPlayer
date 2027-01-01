@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BP widget timer pill, coral combo: subtle light design-tinted fill blending with
+     the widget combo (BR: not eye-catching), soft alpha rim. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="999dp"/>
+    <solid android:color="#FBE3E3"/>
+    <stroke android:width="1dp" android:color="#597A3440"/>
+</shape>

@@ -45,7 +45,6 @@
     <string name="remote_discovery_unavailable">এই বিল্ডে এখনও TV খোঁজার সুবিধা নেই।</string>
 
     <!-- রিমোট পেজ -->
-    <string name="remote_close_desc">রিমোট বন্ধ করুন</string>
     <string name="remote_power_desc">পাওয়ার</string>
     <string name="remote_device_desc">ডিভাইস বা নিয়ন্ত্রণের ধরন বেছে নিন</string>
     <string name="remote_open_keyboard">কীবোর্ড খুলুন</string>
@@ -101,4 +100,17 @@
     <string name="remote_grace_notif_title">TV রিমোট</string>
     <string name="remote_grace_notif_text">%1$s · রিমোট খুলতে ট্যাপ করুন</string>
     <string name="remote_grace_notif_text_generic">রিমোট খুলতে ট্যাপ করুন</string>
+
+    <!-- BH sleep timer -->
+    <string name="remote_sleep_desc">স্লিপ টাইমার</string>
+    <string name="remote_sleep_desc_on">স্লিপ টাইমার, প্রায় %1$d মিনিট বাকি। বদলাতে বা বন্ধ করতে ট্যাপ করুন</string>
+    <string name="remote_sleep_chip">%1$d মিনিট</string>
+    <string name="remote_sleep_title">স্লিপ টাইমার</string>
+    <string name="remote_sleep_note">আপনার ঠিক করা সময়ের পর এই TV বন্ধ করে দেবে — শুধু তখনও চালু ও পৌঁছানো গেলে।</string>
+    <string name="remote_sleep_note_on">প্রায় %1$d মিনিটে বন্ধ হবে। বদলাতে স্লাইড করুন।</string>
+    <string name="remote_sleep_apply">প্রয়োগ করুন</string>
+    <string name="remote_sleep_turn_off">বন্ধ করুন</string>
+    <string name="remote_sleep_set_done">স্লিপ টাইমার %1$d মিনিটে ঠিক করা হয়েছে</string>
+    <string name="remote_sleep_off_done">স্লিপ টাইমার বন্ধ করা হয়েছে</string>
+    <string name="remote_sleep_failed">স্লিপ টাইমার ঠিক করা যায়নি। TV এখনও পেয়ার করা আছে কিনা দেখুন।</string>
 </resources>

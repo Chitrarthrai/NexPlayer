@@ -45,7 +45,6 @@
     <string name="remote_discovery_unavailable">Поиск ТВ пока недоступен в этой сборке.</string>
 
     <!-- Страница пульта -->
-    <string name="remote_close_desc">Закрыть пульт</string>
     <string name="remote_power_desc">Питание</string>
     <string name="remote_device_desc">Выбор устройства или режима управления</string>
     <string name="remote_open_keyboard">Открыть клавиатуру</string>
@@ -101,4 +100,17 @@
     <string name="remote_grace_notif_title">Пульт ТВ</string>
     <string name="remote_grace_notif_text">%1$s · нажмите, чтобы открыть пульт</string>
     <string name="remote_grace_notif_text_generic">Нажмите, чтобы открыть пульт</string>
+
+    <!-- BH sleep timer -->
+    <string name="remote_sleep_desc">Таймер сна</string>
+    <string name="remote_sleep_desc_on">Таймер сна, осталось около %1$d мин. Нажмите, чтобы изменить или отключить</string>
+    <string name="remote_sleep_chip">%1$d мин</string>
+    <string name="remote_sleep_title">Таймер сна</string>
+    <string name="remote_sleep_note">Выключит этот ТВ через заданное время — только если он тогда всё ещё будет включён и доступен.</string>
+    <string name="remote_sleep_note_on">Выключится примерно через %1$d мин. Сдвиньте ползунок, чтобы изменить.</string>
+    <string name="remote_sleep_apply">Применить</string>
+    <string name="remote_sleep_turn_off">Отключить</string>
+    <string name="remote_sleep_set_done">Таймер сна установлен на %1$d мин</string>
+    <string name="remote_sleep_off_done">Таймер сна отключён</string>
+    <string name="remote_sleep_failed">Не удалось установить таймер сна. Проверьте, что ТВ всё ещё сопряжён.</string>
 </resources>

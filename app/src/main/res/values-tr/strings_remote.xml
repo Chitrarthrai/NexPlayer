@@ -39,7 +39,6 @@
     <string name="remote_paired">%1$s ile eşleştirildi</string>
     <string name="remote_save_failed">Eşleştirildi, ancak TV güvenli bir şekilde kaydedilemedi.</string>
     <string name="remote_discovery_unavailable">TV bulma bu derlemede henüz kullanılamıyor.</string>
-    <string name="remote_close_desc">Kumandayı kapat</string>
     <string name="remote_power_desc">Güç</string>
     <string name="remote_device_desc">Cihaz veya denetim stili seç</string>
     <string name="remote_open_keyboard">Klavyeyi aç</string>
@@ -91,4 +90,17 @@
     <string name="remote_grace_notif_title">TV Kumandası</string>
     <string name="remote_grace_notif_text">%1$s · kumandayı açmak için dokunun</string>
     <string name="remote_grace_notif_text_generic">Kumandayı açmak için dokunun</string>
+
+    <!-- BH sleep timer -->
+    <string name="remote_sleep_desc">Uyku zamanlayıcısı</string>
+    <string name="remote_sleep_desc_on">Uyku zamanlayıcısı, yaklaşık %1$d dk kaldı. Değiştirmek veya kapatmak için dokunun</string>
+    <string name="remote_sleep_chip">%1$d dk</string>
+    <string name="remote_sleep_title">Uyku zamanlayıcısı</string>
+    <string name="remote_sleep_note">Belirlediğiniz sürenin sonunda bu TV\'yi kapatır — yalnızca o sırada hâlâ açık ve erişilebilirse.</string>
+    <string name="remote_sleep_note_on">Yaklaşık %1$d dk içinde kapanacak. Değiştirmek için kaydırın.</string>
+    <string name="remote_sleep_apply">Uygula</string>
+    <string name="remote_sleep_turn_off">Kapat</string>
+    <string name="remote_sleep_set_done">Uyku zamanlayıcısı %1$d dk olarak ayarlandı</string>
+    <string name="remote_sleep_off_done">Uyku zamanlayıcısı kapatıldı</string>
+    <string name="remote_sleep_failed">Uyku zamanlayıcısı ayarlanamadı. TV\'nin hâlâ eşli olduğunu kontrol edin.</string>
 </resources>

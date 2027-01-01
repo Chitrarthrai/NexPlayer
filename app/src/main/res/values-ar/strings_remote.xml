@@ -45,7 +45,6 @@
     <string name="remote_discovery_unavailable">اكتشاف التلفزيون غير متاح في هذا الإصدار بعد.</string>
 
     <!-- Halaman remot -->
-    <string name="remote_close_desc">إغلاق الريموت</string>
     <string name="remote_power_desc">الطاقة</string>
     <string name="remote_device_desc">اختيار الجهاز أو أسلوب التحكم</string>
     <string name="remote_open_keyboard">فتح لوحة المفاتيح</string>
@@ -101,4 +100,17 @@
     <string name="remote_grace_notif_title">ريموت التلفزيون</string>
     <string name="remote_grace_notif_text">%1$s · اضغط لفتح الريموت</string>
     <string name="remote_grace_notif_text_generic">اضغط لفتح الريموت</string>
+
+    <!-- BH sleep timer -->
+    <string name="remote_sleep_desc">مؤقت النوم</string>
+    <string name="remote_sleep_desc_on">مؤقت النوم، تبقى حوالي %1$d دقيقة. اضغط للتغيير أو الإيقاف</string>
+    <string name="remote_sleep_chip">%1$d دقيقة</string>
+    <string name="remote_sleep_title">مؤقت النوم</string>
+    <string name="remote_sleep_note">يطفئ هذا التلفزيون بعد الوقت الذي تحدده — فقط إذا كان ما يزال يعمل ويمكن الوصول إليه عندها.</string>
+    <string name="remote_sleep_note_on">ينطفئ بعد حوالي %1$d دقيقة. حرّك المنزلق للتغيير.</string>
+    <string name="remote_sleep_apply">تطبيق</string>
+    <string name="remote_sleep_turn_off">إيقاف</string>
+    <string name="remote_sleep_set_done">تم ضبط مؤقت النوم على %1$d دقيقة</string>
+    <string name="remote_sleep_off_done">تم إيقاف مؤقت النوم</string>
+    <string name="remote_sleep_failed">تعذر ضبط مؤقت النوم. تحقق من أن التلفزيون ما يزال مقترنا.</string>
 </resources>

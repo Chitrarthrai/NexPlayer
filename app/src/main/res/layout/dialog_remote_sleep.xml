@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BN sleep timer: native slider (1-480 min, thumb
+     follows the finger, haptic tick per minute),
+     remaining time and Turn off while armed. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/remote_dialog_bg"
+    android:paddingStart="24dp" android:paddingEnd="24dp"
+    android:paddingTop="24dp" android:paddingBottom="16dp">
+    <LinearLayout android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <ImageView android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@drawable/ic_remote_sleep"
+            app:tint="?attr/nexAccentFg"
+            android:importantForAccessibility="no"/>
+        <TextView android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="@string/remote_sleep_title"
+            android:textSize="20sp" android:fontFamily="sans-serif-medium"
+            android:textColor="?attr/nexText"/>
+    </LinearLayout>
+    <TextView android:id="@+id/remoteSleepNote"
+        style="@style/NexText.Sub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"/>
+    <TextView android:id="@+id/remoteSleepValue"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:gravity="center"
+        android:textSize="34sp" android:fontFamily="sans-serif-medium"
+        android:textColor="?attr/nexText"/>
+    <SeekBar android:id="@+id/remoteSleepSlider"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginStart="26dp"
+        android:layout_marginEnd="26dp"
+        android:layout_marginTop="2dp"
+        android:paddingStart="10dp" android:paddingEnd="10dp"
+        android:max="479" android:progress="0"
+        android:minHeight="6dp" android:maxHeight="6dp"
+        android:progressDrawable="@drawable/seek_track"
+        android:splitTrack="false"
+        android:thumb="@drawable/seek_thumb"
+        android:thumbOffset="9dp"
+        android:contentDescription="@string/remote_sleep_title"/>
+    <LinearLayout android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="26dp"
+        android:layout_marginEnd="26dp"
+        android:orientation="horizontal">
+        <TextView style="@style/NexText.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="1"/>
+        <View android:layout_width="0dp" android:layout_height="1dp"
+            android:layout_weight="1"
+            android:importantForAccessibility="no"/>
+        <TextView style="@style/NexText.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="480"/>
+    </LinearLayout>
+    <TextView android:id="@+id/remoteSleepError"
+        style="@style/NexText.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="@string/remote_sleep_failed"
+        android:visibility="gone"/>
+    <LinearLayout android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/remoteSleepCancel"
+            android:layout_width="wrap_content" android:layout_height="48dp"
+            android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:gravity="center" android:text="@string/remote_cancel"
+            android:textSize="15sp" android:textStyle="bold"
+            android:textColor="?attr/nexText"
+            android:background="@drawable/btn_muted"
+            android:clickable="true" android:focusable="true"/>
+        <View android:layout_width="0dp" android:layout_height="1dp"
+            android:layout_weight="1"
+            android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/remoteSleepOff"
+            android:layout_width="wrap_content" android:layout_height="48dp"
+            android:layout_marginStart="12dp"
+            android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:gravity="center"
+            android:text="@string/remote_sleep_turn_off"
+            android:textSize="15sp" android:textStyle="bold"
+            android:textColor="?attr/nexText"
+            android:background="@drawable/btn_muted"
+            android:clickable="true" android:focusable="true"
+            android:visibility="gone"/>
+        <TextView android:id="@+id/remoteSleepApply"
+            android:layout_width="wrap_content" android:layout_height="48dp"
+            android:layout_marginStart="12dp"
+            android:paddingStart="22dp" android:paddingEnd="22dp"
+            android:gravity="center" android:text="@string/remote_sleep_apply"
+            android:textSize="15sp" android:textStyle="bold"
+            android:textColor="?attr/nexOnAccent"
+            android:background="@drawable/btn_primary"
+            android:clickable="true" android:focusable="true"/>
+    </LinearLayout>
+</LinearLayout>

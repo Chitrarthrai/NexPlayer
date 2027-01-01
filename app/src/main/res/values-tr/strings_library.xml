@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Module library (8.0.6 BH/BI): Browse catalog. -->
+<resources>
+    <string name="library_subtitle">%1$d yüklü · Resmi</string>
+    <string name="library_tab_installed">Yüklü</string>
+    <string name="library_tab_browse">Kitaplık</string>
+    <string name="library_search_hint">Modül ara</string>
+    <string name="library_refresh">Modül listesini yenile</string>
+    <string name="library_syncing">Modül listesi güncelleniyor…</string>
+    <string name="library_updated">Güncellendi: %1$s</string>
+    <string name="library_offline_cached">Çevrimdışı — %1$s güncellenen liste gösteriliyor</string>
+    <string name="library_sync_failed">Modül listesi yüklenemedi. Bağlantınızı kontrol edin.</string>
+    <string name="library_retry">Tekrar dene</string>
+    <string name="library_no_results">“%1$s” ile eşleşen modül yok.</string>
+    <string name="library_install">Yükle</string>
+    <string name="library_update">Güncelle</string>
+    <string name="library_installed">Yüklü</string>
+    <string name="library_update_to">%1$s sürümüne güncelle</string>
+    <string name="library_detail_meta">NexPlayer · Resmi\nSürüm %1$s</string>
+    <string name="library_needs">NexPlayer %1$s veya üzeri gerekir</string>
+    <string name="library_installed_version">Yüklü: %1$s</string>
+    <string name="library_downloading">İndiriliyor…</string>
+    <string name="library_download_failed">İndirme başarısız: %1$s</string>
+    <string name="library_row_desc">%1$s, sürüm %2$s</string>
+    <string name="library_action_desc">%1$s: %2$s</string>
+    <string name="library_remove">Kaldır</string>
+</resources>

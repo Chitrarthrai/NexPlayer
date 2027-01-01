@@ -24,7 +24,7 @@
         <item quantity="other">%1$d मॉड्यूल इंस्टॉल हैं। पहले उन्हें मॉड्यूल सेक्शन में हटाएँ, फिर मॉड्यूल टैब बंद करें।</item>
     </plurals>
     <string name="settings_modules_repo_title">मॉड्यूल</string>
-    <string name="settings_modules_repo_msg">आधिकारिक मॉड्यूल आधिकारिक NexPlayer मॉड्यूल रिपो में मिलेंगे।\n\nआप मॉड्यूल सेक्शन में ‘मॉड्यूल इंस्टॉल करें’ से .nx मॉड्यूल फ़ाइल भी जोड़ सकते हैं, या .nx फ़ाइल NexPlayer से खोल सकते हैं।</string>
+    <string name="settings_modules_repo_msg">आधिकारिक मॉड्यूल लाइब्रेरी में हैं, जो आधिकारिक NexPlayer मॉड्यूल रिपो से सिंक में रहती है।\n\nआप मॉड्यूल सेक्शन में ‘मॉड्यूल इंस्टॉल करें’ से .nx मॉड्यूल फ़ाइल भी जोड़ सकते हैं, या .nx फ़ाइल NexPlayer से खोल सकते हैं।</string>
     <string name="updates_moved_note">अपडेट जाँच अब एक वैकल्पिक मॉड्यूल है। मॉड्यूल टैब से Updates इंस्टॉल करें, या ‘बारे में’ में GitHub जाँचें।</string>
 
     <!-- Modules screen &amp; detail -->
