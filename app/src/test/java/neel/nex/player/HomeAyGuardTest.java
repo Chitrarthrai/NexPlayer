@@ -30,7 +30,7 @@ public class HomeAyGuardTest {
         assertFalse(player.contains("btnRemote"));
         assertTrue(player.contains("android:layout_width=\"42dp\""));
         String g = read("build.gradle");
-        assertTrue(g.contains("versionCode 196"));
-        assertTrue(g.contains("'8.1.6'"));
+        assertTrue(g.contains("versionCode 198"));
+        assertTrue(g.contains("'8.1.8'"));
     }
 }

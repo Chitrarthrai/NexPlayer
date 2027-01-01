@@ -7,7 +7,7 @@ public class RemoteAwGuardTest{
  private static String read(String rel)throws Exception{for(String c:new String[]{rel,"app/"+rel,"../app/"+rel}){File f=new File(c);if(f.isFile())return new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8);}fail(rel);return "";}
  @Test public void aw()throws Exception{
   String g=read("build.gradle");
-  assertTrue(g.contains("versionCode 196"));assertTrue(g.contains("'8.1.6'"));
+  assertTrue(g.contains("versionCode 198"));assertTrue(g.contains("'8.1.8'"));
   String b=read("src/main/java/neel/nex/player/RemoteWidgetBgChunk.java");
   assertTrue(b.contains("overscan 2%"));assertTrue(b.contains("-ox, -oy, w + ox, h + oy"));
   for(String k:new String[]{"_warm_arcs","_warm_dots","_warm_blob","_coral","_sage","_ocean","_lavender","_charcoal"}){
