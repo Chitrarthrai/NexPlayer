@@ -51,6 +51,12 @@ public class RemoteActivity extends ThemedActivity
     private View addTv;
     private boolean padOpen;
     private String padHost;
+    /** DB: a bounded attempt restart inside return
+     *  revalidation transiently notifies DISCONNECTED;
+     *  that status must never reach the pad (it closes
+     *  the typing page and clears typed text). The real
+     *  post-revalidation status is applied right after. */
+    private boolean suppressDbDisconnect;
     // Page-transition state. The layout root is a FrameLayout:
     // the pages frame is always full-height and header/pill
     // overlay it, so a transition frame is alpha/translation/
@@ -115,7 +121,7 @@ public class RemoteActivity extends ThemedActivity
 
         RemoteStoreChunk.Tv widgetTv = widgetTv(getIntent());
         if (widgetTv != null) {
-            openRemote(widgetTv);
+            openRemoteInternal(widgetTv, false);
         } else if (resume != null) {
             // Prefer the current store record for this host
             // (pin/MAC may have been re-paired since the
@@ -128,7 +134,7 @@ public class RemoteActivity extends ThemedActivity
                     break;
                 }
             }
-            openRemote(tv);
+            openRemoteInternal(tv, false);
         } else if (savedInstanceState != null) {
             // Saved state carries only the host's SHA-256 tag,
             // never the TV's IP itself (VAPT L6). A legacy raw
@@ -139,7 +145,7 @@ public class RemoteActivity extends ThemedActivity
                     if (tv.host.equals(tag)
                             || RemoteIdentityChunk.hostTag(tv.host)
                                     .equals(tag)) {
-                        openRemote(tv);
+                        openRemoteInternal(tv, false);
                         break;
                     }
                 }
@@ -161,7 +167,7 @@ public class RemoteActivity extends ThemedActivity
         setIntent(intent);
         RemoteStoreChunk.Tv tv = widgetTv(intent);
         if (tv != null && !(padOpen && tv.host.equals(padHost))) {
-            openRemote(tv);
+            openRemoteInternal(tv, false);
         }
     }
     @Override protected void onResume() {
@@ -200,13 +206,46 @@ public class RemoteActivity extends ThemedActivity
             // the chip showed the stale pre-lock value).
             padChunk.refreshSleepChip();
         }
-        if (padOpen && !controller.isConnectingOrConnected()
-                && padChunk.currentTv() != null) {
-            // Resume reconnect (A12): multi-window/PiP/dialog
-            // returns that never went through onStop/onStart
-            // still revive a dead session. Live attempts are
-            // untouched.
-            controller.connectQuiet(padChunk.currentTv());
+        if (padOpen && padChunk.currentTv() != null) {
+            // DB return revalidation (A12 multi-window/PiP/
+            // dialog returns included): ping-fresh resyncs
+            // status and touches nothing, suspect/stale/
+            // down quiet-reconnects now, a >60s attempt
+            // restarts bounded, terminal re-pair is
+            // respected. Idempotent after onStart.
+            applyDbStatus(revalidatePad(
+                    padChunk.currentTv()));
+        }
+    }
+
+    /** DB: run return revalidation with the transient
+     *  restart DISCONNECTED status suppressed (keyboard
+     *  safety), then hand the result to applyDbStatus. */
+    private RemoteGraceChunk.DbResult revalidatePad(
+            RemoteStoreChunk.Tv tv) {
+        suppressDbDisconnect = true;
+        try {
+            return RemoteGraceChunk.revalidateOnReturn(
+                    this, controller, tv);
+        } finally {
+            suppressDbDisconnect = false;
+        }
+    }
+
+    /** DB: transition-only status resync. The pad dedupes
+     *  same-state calls, so this never closes the typing
+     *  page or clears text; terminal shows the honest
+     *  re-pair line instead of Connecting forever. */
+    private void applyDbStatus(
+            RemoteGraceChunk.DbResult db) {
+        if (db == null || !padOpen) return;
+        if (db.action == RemoteGraceChunk.DbAction
+                .RESPECT_TERMINAL) {
+            padChunk.setStatus(
+                    RemoteUiChunk.STATE_DISCONNECTED,
+                    getString(R.string.remote_pair_again));
+        } else if (db.statusState >= 0) {
+            padChunk.setStatus(db.statusState, null);
         }
     }
 
@@ -275,20 +314,19 @@ public class RemoteActivity extends ThemedActivity
             controller.setListener(listener);
             RemoteUiChunk.registerActive(controller);
         }
-        // Instant resume: cancel the grace deadline, make sure
-        // the FGS/holder describe this pad again, and connect
-        // only if the retained session is not already
-        // connecting/connected — connect() tears a live
-        // session down first, so calling it unconditionally
-        // (the old onStart) destroyed the very session grace
-        // kept alive.
-        // Reattach the listener for the resumed pad.
+        // DB return revalidation BEFORE onPadOpened
+        // overwrites the holder (wrong-TV truth lives
+        // there): ping-fresh touches nothing, suspect/
+        // stale/down quiet-reconnects now (BV, no wake),
+        // a >60s attempt restarts bounded, terminal
+        // re-pair is respected. Then Instant resume makes
+        // the FGS/holder describe this pad again.
         controller.setListener(listener);
+        RemoteGraceChunk.DbResult db =
+                revalidatePad(padChunk.currentTv());
         RemoteGraceChunk.onPadOpened(this, this, controller,
                 padChunk.currentTv());
-        if (!controller.isConnectingOrConnected()) {
-            controller.connectQuiet(padChunk.currentTv());
-        }
+        applyDbStatus(db);
     }
 
     private boolean padTvStillPaired() {
@@ -373,33 +411,37 @@ public class RemoteActivity extends ThemedActivity
         return controller;
     }
 
+    /** Explicit list tap / fresh pairing open: the one
+     *  route allowed to clear a terminal re-pair latch
+     *  and try this TV again. */
     @Override public void openRemote(RemoteStoreChunk.Tv tv) {
+        openRemoteInternal(tv, true);
+    }
+
+    /** Pad open. Resume/widget/restore opens respect the
+     *  DB terminal latch; explicit opens clear it. DB
+     *  revalidation runs before onPadOpened overwrites
+     *  the holder: ping-fresh retained session touches
+     *  nothing (connect() would tear it down), suspect/
+     *  stale/down/wrong-TV quiet-reconnects now (BV: no
+     *  wake stimulus on open), a >60s attempt restarts
+     *  bounded. Retaining + starting the grace FGS still
+     *  happens here, while foreground. */
+    private void openRemoteInternal(RemoteStoreChunk.Tv tv,
+                                    boolean explicit) {
         padOpen = true;
         padHost = tv.host;
-        // Instant resume: a retained session for this same TV
-        // that is already connecting/connected must not be
-        // connect()ed again — Impl.connect() closes the
-        // session first, which would throw away the grace
-        // window's whole point. Switching TVs, or a dropped
-        // session, connects as before. Retaining + starting
-        // the grace FGS happens here, while the activity is
-        // foreground (an onStop FGS start can be refused on
-        // Android 12+); onStop only arms the deadline.
-        boolean alreadyLive = RemoteGraceChunk
-                .sessionWantedFor(controller, tv.host)
-                && controller.isConnectingOrConnected();
+        if (explicit) {
+            RemoteGraceChunk.clearTerminalRepair(tv);
+        }
+        RemoteGraceChunk.DbResult db = revalidatePad(tv);
         padChunk.open(tv);
         RemoteGraceChunk.onPadOpened(this, this, controller, tv);
         requestNotifPermissionOnce(tv);
-        if (!alreadyLive) {
-            controller.connectQuiet(tv);
-        } else if (controller.isConnected()) {
-            // padChunk.open() seeds "Connecting…" and a live
-            // retained session fires no new state event, so
-            // sync the status explicitly or instant resume
-            // would show Connecting forever on a working pad.
-            padChunk.setStatus(RemoteUiChunk.STATE_CONNECTED, null);
-        }
+        // padChunk.open() seeds "Connecting…"; a live
+        // retained session fires no new state event, so
+        // resync from DB truth (transition-only in pad).
+        applyDbStatus(db);
         if (pageList.getHeight() <= 0) {
             // Restored before first layout: nothing on screen
             // to crossfade from, settle instantly.
@@ -702,6 +744,14 @@ public class RemoteActivity extends ThemedActivity
 
                 @Override public void onConnectionState(int state,
                                                         String message) {
+                    // DB bounded-restart transient: never
+                    // let it close typing/clear text; the
+                    // post-revalidation status follows.
+                    if (suppressDbDisconnect
+                            && state == RemoteUiChunk
+                                    .STATE_DISCONNECTED) {
+                        return;
+                    }
                     if (padOpen) {
                         padChunk.setStatus(state, message);
                     } else if (state
@@ -752,6 +802,10 @@ public class RemoteActivity extends ThemedActivity
 
                 @Override public void onPairAgainNeeded(
                         RemoteStoreChunk.Tv tv) {
+                    // DB: latch terminal re-pair so return/
+                    // tick revalidation never reconnects
+                    // this host+pin behind the repair flow.
+                    RemoteGraceChunk.noteTerminalRepair(tv);
                     // Pin no longer matches: straight into
                     // re-pairing this TV (Cancel stays
                     // available) instead of a dead status line

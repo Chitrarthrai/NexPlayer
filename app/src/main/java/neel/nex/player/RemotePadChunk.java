@@ -111,9 +111,15 @@ final class RemotePadChunk {
     // A17: device-menu dialog, dismissed by closeAll().
     private Dialog deviceDialog;
     // A28: last real connection status, restored after a
-    // transient apps-launch failure note.
-    private int lastState = RemoteUiChunk.STATE_CONNECTING;
+    // transient apps-launch failure note. DB: -1 = no
+    // status shown yet, so the first setStatus is always
+    // a real transition (layout ships no status text).
+    private int lastState = -1;
     private String lastMessage;
+    // DB: status text currently overridden by a transient
+    // label (TV-off / launch-failed) over lastState; a
+    // same-state setStatus must still restore the text.
+    private boolean statusTextOverridden;
     private final android.os.Handler mainHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable statusRestore;
@@ -225,6 +231,7 @@ final class RemotePadChunk {
             } else {
                 // Transient note (A28): never overwrite the
                 // real connection status permanently.
+                statusTextOverridden = true;
                 status.setText(R.string.remote_app_launch_failed);
                 if (statusRestore != null) {
                     mainHandler.removeCallbacks(statusRestore);
@@ -355,6 +362,24 @@ final class RemotePadChunk {
     }
 
     void setStatus(int state, String message) {
+        // DB transition-only: a same-state resync (return/
+        // tick revalidation, repeated listener events)
+        // must not re-run DISCONNECTED side effects —
+        // closing the typing page and clearing typed
+        // text — nor flicker the label. Owed typing
+        // replay on Connected still runs, and a
+        // transient overridden label still restores.
+        boolean same = state == lastState
+                && (message == null
+                        ? lastMessage == null
+                        : message.equals(lastMessage));
+        if (same && !statusTextOverridden) {
+            if (state == RemoteUiChunk.STATE_CONNECTED) {
+                resyncTyping();
+            }
+            return;
+        }
+        statusTextOverridden = false;
         lastState = state;
         lastMessage = message;
         if (statusRestore != null) {
@@ -413,12 +438,14 @@ final class RemotePadChunk {
     void onPower(boolean on) {
         if (powerBtn != null) powerBtn.setAlpha(on ? 1f : 0.45f);
         if (!on) {
+            statusTextOverridden = true;
             status.setText(R.string.remote_tv_off);
             // TV field is gone with the TV: typing page must
             // not keep mirroring into a dead field (A15).
             onKeyboardHidden();
         } else if (lastState
                 == RemoteUiChunk.STATE_CONNECTED) {
+            statusTextOverridden = false;
             status.setText(R.string.remote_connected);
         }
     }

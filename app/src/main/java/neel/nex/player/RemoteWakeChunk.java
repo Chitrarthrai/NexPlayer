@@ -32,8 +32,7 @@ import java.util.List;
  * Android 10/11+, there is no neighbour API, and the
  * _androidtvremote2._tcp TXT `bt` value is the TV's Bluetooth
  * address, NOT its network MAC — using it would wake nothing.
- * Auto-learned on ready from Cast eureka_info when the TV
- * offers it (manual long-press entry remains the fallback),
+ * Manual entry only (DC): Neel adds MAC himself.
  * stored sealed with the TV record, wiped with it.
  *
  * Magic packet: 6x 0xFF + the 6-byte MAC repeated 16 times
@@ -560,26 +559,8 @@ final class RemoteWakeChunk {
         }
         javax.net.ssl.SSLSocket socket = null;
         try {
-            javax.net.ssl.TrustManager[] trust =
-                    new javax.net.ssl.TrustManager[]{
-                    new javax.net.ssl.X509TrustManager() {
-                        public void checkClientTrusted(
-                                java.security.cert.X509Certificate[] c,
-                                String a) {}
-                        public void checkServerTrusted(
-                                java.security.cert.X509Certificate[] c,
-                                String a) {}
-                        public java.security.cert.X509Certificate[]
-                                getAcceptedIssuers() {
-                            return new java.security.cert
-                                    .X509Certificate[0];
-                        }
-                    }};
-            javax.net.ssl.SSLContext ssl =
-                    javax.net.ssl.SSLContext.getInstance("TLS");
-            ssl.init(null, trust, null);
-            socket = (javax.net.ssl.SSLSocket) ssl
-                    .getSocketFactory().createSocket();
+            socket = (javax.net.ssl.SSLSocket)
+                    trustAllSocketFactory().createSocket();
             socket.connect(new InetSocketAddress(host, 8009),
                     1500);
             socket.setSoTimeout(1500);
@@ -606,6 +587,35 @@ final class RemoteWakeChunk {
         }
     }
 
+    /** Trust-all TLS factory for the TV's self-signed
+     *  Cast cert. Callers gate on private host,
+     *  send nothing sensitive, and parse only what they
+     *  came for; identity is proven elsewhere (pinned
+     *  remote handshake). Shared by castConnectWake and
+     */
+    private static javax.net.ssl.SSLSocketFactory
+            trustAllSocketFactory() throws Exception {
+        javax.net.ssl.TrustManager[] trust =
+                new javax.net.ssl.TrustManager[]{
+                new javax.net.ssl.X509TrustManager() {
+                    public void checkClientTrusted(
+                            java.security.cert.X509Certificate[] c,
+                            String a) {}
+                    public void checkServerTrusted(
+                            java.security.cert.X509Certificate[] c,
+                            String a) {}
+                    public java.security.cert.X509Certificate[]
+                            getAcceptedIssuers() {
+                        return new java.security.cert
+                                .X509Certificate[0];
+                    }
+                }};
+        javax.net.ssl.SSLContext ssl =
+                javax.net.ssl.SSLContext.getInstance("TLS");
+        ssl.init(null, trust, null);
+        return ssl.getSocketFactory();
+    }
+
     private static void drainCast(
             javax.net.ssl.SSLSocket socket) {
         try {
@@ -614,48 +624,6 @@ final class RemoteWakeChunk {
             socket.getInputStream().read(buf);
         } catch (IOException ignored) {
             // No/slow reply is fine; stimulus was the write.
-        }
-    }
-
-    /** Extract mac_address from eureka_info JSON. Pure. */
-    static String macFromEureka(String json) {
-        if (json == null || json.length() > 65536) return "";
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("\"mac_address\"\\s*:\\s*\"([^\"]+)\"")
-                .matcher(json);
-        return m.find() ? formatMac(m.group(1)) : "";
-    }
-
-    /** Auto-learn TV MAC from Cast eureka_info (awake TV
-     *  only). Private host only, short timeouts, capped
-     *  body. Off-UI. @return canonical MAC or "". */
-    static String learnMac(String host) {
-        if (!RemoteIdentityChunk.isPrivateHost(host)) return "";
-        java.net.HttpURLConnection conn = null;
-        try {
-            conn = (java.net.HttpURLConnection) new java.net.URL(
-                    "http://" + host
-                            + ":8008/setup/eureka_info")
-                    .openConnection();
-            conn.setConnectTimeout(2500);
-            conn.setReadTimeout(2500);
-            conn.setInstanceFollowRedirects(false);
-            if (conn.getResponseCode() != 200) return "";
-            java.io.InputStream in = conn.getInputStream();
-            byte[] buf = new byte[8192];
-            java.io.ByteArrayOutputStream body =
-                    new java.io.ByteArrayOutputStream();
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                body.write(buf, 0, n);
-                if (body.size() > 65536) return "";
-            }
-            return macFromEureka(new String(body.toByteArray(),
-                    java.nio.charset.StandardCharsets.UTF_8));
-        } catch (Exception ignored) {
-            return "";
-        } finally {
-            if (conn != null) conn.disconnect();
         }
     }
 

@@ -494,101 +494,325 @@ final class RemoteControlCore {
                 : LeaseDecision.HOLD;
     }
 
-    /** Exact Power double-tap sequencer. One Power
-     *  toggle outstanding at a time: the next intentional
-     *  tap queues FIFO and executes only after a fresh
-     *  TV state report proves the previous toggle's
-     *  effect (or reconnect proves state). Written-
-     *  unknown never blind-retries and never releases
-     *  the next toggle blind; held taps expire honestly
-     *  at TTL with a log, they do not vanish silently
-     *  or land stale. */
+    /** DB target-state Power sequencer: single owner
+     *  of every Power intent, pad (synthetic seq) and
+     *  notification (exact seq) alike. A press is a
+     *  target state, not a blind toggle: the caller
+     *  supplies the base target from the last report
+     *  (proven/known on = target OFF, known-off or
+     *  unknown = target ON) and each tap queued behind
+     *  an outstanding intent flips the previous target,
+     *  so an exact double tap still turns the TV off
+     *  then on (or on then off). One intent outstanding
+     *  at a time; the next executes only after a fresh
+     *  TV report clears the executed outstanding intent
+     *  — never blind, never merged, never parity-
+     *  cancelled. The same seq admitted twice is a
+     *  duplicate and executes exactly once. Queued taps
+     *  expire on their own press age; an outstanding
+     *  intent that never executed expires on the intent
+     *  TTL and flips the queued targets back (its toggle
+     *  never happened, so parity is preserved). */
     static final class PowerTapSequencer {
-        enum Decision { SEND, QUEUE }
-        private long outstandingSeq = -1L;
-        private long outstandingSinceMs;
-        private final ArrayDeque<Long> queued =
+        enum Decision { SEND, QUEUE, DUPLICATE, COALESCE }
+        /** PENDING: admitted, not yet decided/sent
+         *  (queued for reconnect replay, or executing
+         *  now). AWAITING_VERIFY: WAKEUP sent for a
+         *  target-ON intent on an unknown report; the
+         *  verify decision is still owed. AWAITING_REPORT:
+         *  POWER sent; only a fresh report (or expiry)
+         *  clears it. */
+        enum Phase {
+            PENDING, AWAITING_VERIFY, AWAITING_REPORT
+        }
+        enum ReportAction {
+            /** Nothing to do: no intent, or the
+             *  outstanding intent is still pending its
+             *  replay decision, or a verify is still
+             *  owed its timed decision. */
+            NONE,
+            /** Outstanding cleared by this fresh
+             *  report; {@code release} (when non-null)
+             *  is the next intent to execute now. */
+            RELEASE
+        }
+
+        static final class Entry {
+            final long seq;
+            boolean targetOn;
+            final long pressedAtMs;
+            Entry(long seq, boolean targetOn,
+                  long pressedAtMs) {
+                this.seq = seq;
+                this.targetOn = targetOn;
+                this.pressedAtMs = pressedAtMs;
+            }
+        }
+
+        static final class ReportResult {
+            final ReportAction action;
+            final Entry release;
+            ReportResult(ReportAction action,
+                         Entry release) {
+                this.action = action;
+                this.release = release;
+            }
+        }
+
+        static final class ExpireResult {
+            /** Seqs that expired unexecuted (queued
+             *  taps, plus a pending outstanding intent),
+             *  for the honest user notice. */
+            final List<Long> expired = new ArrayList<>();
+            /** Outstanding intent that expired after
+             *  executing (no notice: it did execute),
+             *  or Long.MIN_VALUE. The caller drops any
+             *  queued replay entry for it. */
+            long expiredOutstandingSeq = Long.MIN_VALUE;
+            /** Next intent to execute now, when a
+             *  never-executed outstanding intent expired
+             *  and a queued tap is still within its own
+             *  age. Null otherwise: an executed intent
+             *  expiring never releases the next tap
+             *  blind — it waits for a fresh report or
+             *  its own expiry. */
+            Entry release;
+        }
+
+        private static final int MAX_REMEMBERED_SEQS = 64;
+        private Entry outstanding;
+        private Phase phase = Phase.PENDING;
+        /** Executed intent cleared by expiry, not by a
+         *  fresh report: queued taps stay gated until a
+         *  fresh report arrives or they expire. */
+        private boolean awaitingReport;
+        private boolean lastTargetOn;
+        private final ArrayDeque<Entry> queued =
                 new ArrayDeque<>();
-        private final ArrayDeque<Long> queuedAt =
+        /** Recently admitted seqs, kept across clear()
+         *  so a redelivered tap cannot execute twice
+         *  even after a disconnect/TV change. */
+        private final ArrayDeque<Long> remembered =
                 new ArrayDeque<>();
 
-        synchronized Decision tap(long seq, long nowMs) {
-            if (outstandingSeq < 0L) {
-                outstandingSeq = seq;
-                outstandingSinceMs = nowMs;
+        /** Admit one press. {@code baseTargetOn} is
+         *  used only when nothing is outstanding or
+         *  queued; behind a pending intent the target
+         *  flips the previous intent's target. */
+        synchronized Decision tap(long seq,
+                boolean baseTargetOn, long nowMs) {
+            if (remembered.contains(seq)) {
+                return Decision.DUPLICATE;
+            }
+            remembered.addLast(seq);
+            while (remembered.size()
+                    > MAX_REMEMBERED_SEQS) {
+                remembered.pollFirst();
+            }
+            // DC: a click behind a pending wake intent
+            // coalesces as a re-kick of that same wake,
+            // never a queued opposite target (DB trap:
+            // second click recorded as turn-back-off).
+            if (outstanding != null && outstanding.targetOn
+                    && queued.isEmpty()) {
+                return Decision.COALESCE;
+            }
+            boolean targetOn;
+            if (!queued.isEmpty()) {
+                targetOn = !queued.peekLast().targetOn;
+            } else if (outstanding != null) {
+                targetOn = !outstanding.targetOn;
+            } else if (awaitingReport) {
+                targetOn = !lastTargetOn;
+            } else {
+                targetOn = baseTargetOn;
+            }
+            Entry e = new Entry(seq, targetOn, nowMs);
+            lastTargetOn = targetOn;
+            if (outstanding == null && queued.isEmpty()
+                    && !awaitingReport) {
+                outstanding = e;
+                phase = Phase.PENDING;
                 return Decision.SEND;
             }
-            queued.addLast(seq);
-            queuedAt.addLast(nowMs);
+            queued.addLast(e);
             return Decision.QUEUE;
         }
 
-        /** Fresh proven state: release exactly one next
-         *  tap, or -1. The released tap becomes the new
-         *  outstanding toggle. */
-        synchronized long onStateReport(long nowMs) {
-            outstandingSeq = -1L;
-            Long next = queued.pollFirst();
-            queuedAt.pollFirst();
-            if (next == null) return -1L;
-            outstandingSeq = next;
-            outstandingSinceMs = nowMs;
+        synchronized Entry outstanding() {
+            return outstanding;
+        }
+
+        synchronized Phase phase() { return phase; }
+
+        synchronized boolean isOutstanding(long seq) {
+            return outstanding != null
+                    && outstanding.seq == seq;
+        }
+
+        /** WAKEUP sent for the outstanding target-ON
+         *  intent; verify decision still owed. */
+        synchronized void markAwaitingVerify(long seq) {
+            if (isOutstanding(seq)) {
+                phase = Phase.AWAITING_VERIFY;
+            }
+        }
+
+        /** POWER sent for the outstanding intent. */
+        synchronized void markAwaitingReport(long seq) {
+            if (isOutstanding(seq)) {
+                phase = Phase.AWAITING_REPORT;
+            }
+        }
+
+        /** Execution deferred again (queued for replay,
+         *  or a frame proved unwritten and requeued):
+         *  the intent has not executed. */
+        synchronized void markPending(long seq) {
+            if (isOutstanding(seq)) {
+                phase = Phase.PENDING;
+            }
+        }
+
+        /** Fresh TV power report. Always clears an
+         *  outstanding intent that already executed
+         *  (AWAITING_REPORT, or AWAITING_VERIFY when
+         *  the report satisfies the target) and
+         *  releases exactly one next tap. A pending
+         *  intent is never cleared by a report: its
+         *  replay decision consumes that report. An
+         *  AWAITING_VERIFY intent whose fresh report
+         *  is still off stays outstanding: the timed
+         *  verify decides, so a delayed pre-wake OFF
+         *  report cannot relock a just-woken TV. */
+        synchronized ReportResult onFreshReport(
+                boolean on, long nowMs) {
+            if (outstanding == null) {
+                if (awaitingReport) {
+                    awaitingReport = false;
+                    Entry next = queued.pollFirst();
+                    if (next != null) {
+                        outstanding = next;
+                        phase = Phase.PENDING;
+                        return new ReportResult(
+                                ReportAction.RELEASE, next);
+                    }
+                }
+                return new ReportResult(
+                        ReportAction.NONE, null);
+            }
+            if (phase == Phase.PENDING) {
+                return new ReportResult(
+                        ReportAction.NONE, null);
+            }
+            if (phase == Phase.AWAITING_VERIFY
+                    && on != outstanding.targetOn) {
+                return new ReportResult(
+                        ReportAction.NONE, null);
+            }
+            outstanding = null;
+            phase = Phase.PENDING;
+            Entry next = queued.pollFirst();
+            if (next != null) {
+                outstanding = next;
+                return new ReportResult(
+                        ReportAction.RELEASE, next);
+            }
+            return new ReportResult(
+                    ReportAction.RELEASE, null);
+        }
+
+        /** Outstanding intent satisfied with no toggle
+         *  (fresh report already equals its target), or
+         *  refused before executing. Promotes and
+         *  returns the next intent to execute, or null.
+         *  A refused intent flips queued targets: its
+         *  toggle never happened. */
+        synchronized Entry completeOutstanding(long seq,
+                boolean executed) {
+            if (!isOutstanding(seq)) return null;
+            outstanding = null;
+            phase = Phase.PENDING;
+            if (!executed) flipQueuedTargets();
+            Entry next = queued.pollFirst();
+            if (next != null) outstanding = next;
             return next;
         }
 
-        /** Expire past TTL. Returns only the QUEUED
-         *  seqs that never executed, so the caller can
-         *  tell the user honestly (notification notice)
-         *  instead of silently dropping a second tap.
-         *  The outstanding tap already executed; it
-         *  just clears. Queued taps expire on their
-         *  own age even if outstanding was refreshed. */
-        synchronized List<Long> expire(long nowMs,
-                                       long ttlMs) {
-            List<Long> out = new ArrayList<>();
-            if (outstandingSeq >= 0L
-                    && nowMs - outstandingSinceMs > ttlMs) {
-                outstandingSeq = -1L;
+        private void flipQueuedTargets() {
+            for (Entry e : queued) {
+                e.targetOn = !e.targetOn;
             }
-            while (!queued.isEmpty()
-                    && nowMs - queuedAt.peekFirst() > ttlMs) {
-                out.add(queued.pollFirst());
-                queuedAt.pollFirst();
+            if (!queued.isEmpty()) {
+                lastTargetOn = queued.peekLast().targetOn;
             }
-            if (outstandingSeq < 0L && !queued.isEmpty()
-                    && nowMs - outstandingSinceMs > ttlMs) {
-                // Outstanding died of old age with taps
-                // still held: they can never be released
-                // on evidence, so expire them honestly
-                // now rather than holding past the bound.
-                while (!queued.isEmpty()) {
-                    out.add(queued.pollFirst());
-                    queuedAt.pollFirst();
+        }
+
+        /** Own-age expiry. Queued taps expire
+         *  {@code holdTtlMs} after their own press,
+         *  never refreshed by a release. A pending
+         *  outstanding intent lives the full
+         *  {@code intentTtlMs} (waking a standby TV
+         *  legitimately takes that long); an executed
+         *  one expires on the hold TTL and gates any
+         *  queued tap behind a fresh report. */
+        synchronized ExpireResult expire(long nowMs,
+                long holdTtlMs, long intentTtlMs) {
+            ExpireResult r = new ExpireResult();
+            Iterator<Entry> it = queued.iterator();
+            while (it.hasNext()) {
+                Entry e = it.next();
+                if (nowMs - e.pressedAtMs > holdTtlMs) {
+                    it.remove();
+                    r.expired.add(e.seq);
                 }
             }
-            return out;
+            if (outstanding != null) {
+                long ttl = phase == Phase.PENDING
+                        ? intentTtlMs : holdTtlMs;
+                if (nowMs - outstanding.pressedAtMs
+                        > ttl) {
+                    Entry dead = outstanding;
+                    outstanding = null;
+                    Phase deadPhase = phase;
+                    phase = Phase.PENDING;
+                    r.expiredOutstandingSeq = dead.seq;
+                    if (deadPhase == Phase.PENDING) {
+                        r.expired.add(dead.seq);
+                        flipQueuedTargets();
+                        Entry next = queued.pollFirst();
+                        if (next != null) {
+                            outstanding = next;
+                            r.release = next;
+                        }
+                    } else {
+                        awaitingReport = !queued.isEmpty();
+                    }
+                }
+            }
+            if (outstanding == null && queued.isEmpty()) {
+                awaitingReport = false;
+            }
+            return r;
         }
 
         synchronized boolean hasQueued() {
             return !queued.isEmpty();
         }
 
-        /** Outstanding tap was refused before executing:
-         *  free the slot so the next tap is not held
-         *  behind a toggle that never happened. */
-        synchronized void clearOutstanding() {
-            outstandingSeq = -1L;
-        }
-
         synchronized int pendingCount() {
             return queued.size()
-                    + (outstandingSeq >= 0L ? 1 : 0);
+                    + (outstanding != null ? 1 : 0);
         }
 
+        /** Disconnect / TV change / disarm: pending
+         *  intents are abandoned, remembered seqs are
+         *  kept for exactly-once. */
         synchronized void clear() {
-            outstandingSeq = -1L;
+            outstanding = null;
+            phase = Phase.PENDING;
+            awaitingReport = false;
             queued.clear();
-            queuedAt.clear();
         }
     }
 

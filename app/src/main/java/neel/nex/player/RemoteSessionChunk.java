@@ -149,6 +149,12 @@ final class RemoteSessionChunk implements Closeable {
          *  Main thread, at most once per session. */
         default void onConfigured() {}
 
+        /** CZ: any known inbound frame (TV ping ~5s).
+         *  Refreshes the core liveness clock so the
+         *  Instant tick never churns a ping-fresh
+         *  session. Main thread, coalesced. */
+        default void onInbound() {}
+
         /** TV accepted the session; keys will work now.
          *  Fires at most once per session. */
         void onReady();
@@ -555,6 +561,15 @@ final class RemoteSessionChunk implements Closeable {
                 return true;
             default:
                 return false;
+        }
+    }
+
+    /** CX explicit-press re-assert on live session. */
+    boolean reassertActive() {
+        if (!isOpen() || !configured) return false;
+        synchronized (sendLock) {
+            return sendLocked(setActiveMessage(active), null,
+                    false, COALESCE_ACTIVE, null);
         }
     }
 
@@ -1334,6 +1349,11 @@ final class RemoteSessionChunk implements Closeable {
             if (isKnownField(field.number)) {
                 lastInboundAt = System.currentTimeMillis();
                 lastInboundNanos = System.nanoTime();
+                postMainCoalesced("inbound", new Runnable() {
+                    @Override public void run() {
+                        listener.onInbound();
+                    }
+                });
                 break;
             }
         }
@@ -1456,6 +1476,14 @@ final class RemoteSessionChunk implements Closeable {
         synchronized (sendLock) {
             sendLocked(configureMessage(active), null, false,
                     COALESCE_CONFIGURE, null);
+            // CX: proactive set_active right after configure
+            // (pre-CQ behaviour). A standby TV may wait for
+            // this before remote_start; without it the
+            // session configures but never becomes ready
+            // and wake replay never runs. Coalesced, so a
+            // TV field-2 request cannot flood duplicates.
+            sendLocked(setActiveMessage(active), null, false,
+                    COALESCE_ACTIVE, null);
         }
     }
 

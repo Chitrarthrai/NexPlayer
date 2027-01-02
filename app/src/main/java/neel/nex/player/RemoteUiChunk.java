@@ -22,7 +22,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * to work while disconnected — a press while down is queued
  * (bounded, expiring; RemoteInputQueueChunk), wakes the TV
  * and kicks a reconnect, then replays in press order on
- * ready, Power first as WAKEUP. sendKey/sendText/launchApp
+ * ready. DB: a Power press is a target-state intent
+ * owned by one sequencer (pad + notification): proven-on
+ * targets OFF with an instant direct POWER; known-off /
+ * unknown target ON and never blind-toggle — replay and
+ * verify decide purely on fresh report vs target.
+ * sendKey/sendText/launchApp
  * return false only when the press was neither sent nor
  * queued (no wanted TV, invalid input, or a full queue).
  *
@@ -152,11 +157,13 @@ final class RemoteUiChunk {
          *  pad directions into a just-woken UI). Consumed by
          *  that replay, cleared on disconnect. */
         default void skipWakeSettleOnce() {}
-        /** BO: notification Power toggle with no probe
-         *  dead-wait. Live = real toggle now; down =
-         *  queue + wake immediately and decide at ready
-         *  (powerToggleKey) so a screen-off TV wakes at
-         *  once and a TV the stimulus just woke is never
+        /** DB: pad Power press. Target-state intent
+         *  through the same sequencer as notification
+         *  Power (synthetic seq): proven-on = instant
+         *  direct POWER to OFF; known-off/unknown =
+         *  target ON, queue + stimulus + fresh
+         *  reconnect, replay decides report-vs-target
+         *  so a TV the stimulus just woke is never
          *  toggled back off. */
         default boolean sendPowerToggle() {
             return sendKey(KEY_POWER, DIR_SHORT);
@@ -168,13 +175,20 @@ final class RemoteUiChunk {
                                      long seq) {
             return sendKey(keyCode, DIR_SHORT);
         }
-        /** Exact Power tap: sequenced one outstanding,
-         *  next executes on fresh state report only. */
+        /** Exact Power tap: same DB sequencer, one
+         *  outstanding, next executes only after a
+         *  fresh state report clears the executed
+         *  intent. Same seq twice = exactly once. */
         default boolean sendPowerToggleExact(long seq) {
             return sendPowerToggle();
         }
         void disconnect();
         boolean isConnected();
+        /** CY: background explicit press may queue,
+         *  reconnect or wake — hold bounded burst locks. */
+        default boolean explicitPressNeedsBurstLocks() {
+            return !isConnected();
+        }
         /** Sent live when ready; while disconnected /
          *  connecting / pre-ready / stale the press queues
          *  for replay on ready and wakes + reconnects
@@ -239,6 +253,23 @@ final class RemoteUiChunk {
         /** Tick: true = hold session, false = stop
          *  (caller disconnects own only). */
         default boolean controlTick() { return false; }
+        /** DB session truth for return/tick revalidation. */
+        default boolean dbPingFreshLive() { return isConnected(); }
+        default boolean dbSuspect() { return false; }
+        default long dbAttemptAgeMs() { return 0L; }
+        default boolean dbAttemptInFlight() {
+            return isConnectingOrConnected() && !isConnected();
+        }
+        /** DB quiet reconnect now: no stimulus, no
+         *  manufactured input, queue preserved. */
+        default void reconnectQuietNow(RemoteStoreChunk.Tv tv) {
+            connectQuiet(tv);
+        }
+        /** DB bounded restart of wedged/wrong-TV attempt,
+         *  queue preserved, CONNECTING only. */
+        default void restartAttemptQuiet(RemoteStoreChunk.Tv tv) {
+            reconnectQuietNow(tv);
+        }
         /** BZ: notification dismissed — disarm session/
          *  service only. Never forget/unpair/wipe. */
         default void onNotificationDismissed() {}
@@ -249,52 +280,45 @@ final class RemoteUiChunk {
 
     private RemoteUiChunk() {}
 
-    /** BO/BQ pure: queued notification-Power decision
-     *  at ready. Known-off always POWER (WAKEUP ignored
-     *  in standby). BQ lock-screen fix: elapsed alone
-     *  misread a slow cold connect (locked phone, Wi-Fi
-     *  waking, attempt restart at 1.5s) to an already-on
-     *  TV as "stimulus woke it" and sent WAKEUP only —
-     *  tapped twice, nothing happened. Evidence instead:
-     *  TV reports ON and no attempt failed proving it
-     *  was down = real toggle POWER, however slow the
-     *  connect was. A failed attempt first (TV was
-     *  unreachable, stimulus/retry woke it) = WAKEUP
-     *  only, verified behind it, never toggled back
-     *  off. Unknown report: prompt transport/ready =
-     *  reachable toggle; slow = WAKEUP + verify. */
-    static int powerToggleKey(Boolean powerOn,
-                              long elapsedMs,
-                              long transportElapsedMs,
-                              boolean attemptFailed) {
-        if (Boolean.FALSE.equals(powerOn)) return KEY_POWER;
-        if (attemptFailed) return KEY_WAKEUP;
-        if (Boolean.TRUE.equals(powerOn)) return KEY_POWER;
-        if (elapsedMs <= 1_500L) return KEY_POWER;
-        return transportElapsedMs > 0L
-                && transportElapsedMs <= 2_500L
-                ? KEY_POWER : KEY_WAKEUP;
+    /** DB pure: base target for a Power press with
+     *  nothing outstanding. Proven/known on targets
+     *  OFF; known-off and unknown target ON (unknown
+     *  never blind-toggles an on TV off: WAKEUP +
+     *  verify/reconnect decide on fresh report). */
+    static boolean powerBaseTargetOn(Boolean powerOn) {
+        return !Boolean.TRUE.equals(powerOn);
     }
 
-    /** BR pure: wake-verify may send KEY_POWER only on
-     *  fresh evidence the TV is still off, or (explicit
-     *  Power press only, after the long grace) on a
-     *  still-off/unknown report. A stale OFF report alone
-     *  never toggles: WAKEUP woke the TV, it did not
-     *  re-report on the same session, and the old 900ms
-     *  verify POWER relocked it in nanoseconds (swipe
-     *  screen-off device bug). Non-Power input therefore
-     *  never gets a verify toggle on stale evidence. */
-    static boolean wakeVerifyShouldPower(Boolean powerOn,
-            boolean freshReport, boolean includeUnknown,
-            boolean powerIntent, boolean longGraceDone) {
-        if (Boolean.TRUE.equals(powerOn)) return false;
-        if (freshReport) {
-            return Boolean.FALSE.equals(powerOn);
+    /** DB pure replay/verify decision: the key that
+     *  moves a fresh report toward the target, or 0
+     *  for no key. Report == target: no toggle.
+     *  Report != target: POWER. Unknown + target ON:
+     *  WAKEUP only, never POWER. Unknown + target
+     *  OFF: no key — a quiet reconnect elicits the
+     *  report first. No elapsed/attempt-failed
+     *  WAKEUP downgrade: the target comparison is
+     *  the whole decision. */
+    static int powerTargetKey(Boolean powerOn,
+                              boolean targetOn) {
+        if (powerOn == null) {
+            return targetOn ? KEY_WAKEUP : 0;
         }
-        if (!powerIntent || !longGraceDone) return false;
-        return Boolean.FALSE.equals(powerOn)
-                || (includeUnknown && powerOn == null);
+        return powerOn.booleanValue() == targetOn
+                ? 0 : KEY_POWER;
+    }
+
+    /** DB pure fresh-verify: POWER only when a report
+     *  that arrived after the wake key still differs
+     *  from the target. Stale evidence never toggles
+     *  (BR swipe relock), and there is no long-grace
+     *  stale/unknown retry: no fresh report by the
+     *  verify check means one quiet reconnect to
+     *  elicit state, never a blind toggle. */
+    static boolean powerVerifyShouldPower(
+            Boolean powerOn, boolean freshReport,
+            boolean targetOn) {
+        return freshReport && powerOn != null
+                && powerOn.booleanValue() != targetOn;
     }
 
     /** Queued-intent expiry check. Pure, guard-tested. */
@@ -460,6 +484,8 @@ final class RemoteUiChunk {
          *  not be an unlimited guessing oracle). */
         static final int MAX_PAIR_CODE_ATTEMPTS = 5;
         private static final int MAX_PENDING_CANDIDATES = 4;
+        static final long CW_BOOT_GRACE_MS = 90_000L;
+        private long pinMismatchFirstAtMs;
         /** Saved-host failures before rediscovery stops
          *  requiring the service name to match (pin decides). */
         private static final int NAME_GATE_FAILURES = 3;
@@ -653,17 +679,24 @@ final class RemoteUiChunk {
         private long pendingLaunchUntil;
         private boolean wakeSettleDone; // L first-swipe
         private boolean skipWakeSettle; // AI notification
-        private boolean powerTogglePending; // BO
-        private long powerToggleAtElapsed; // BO
-        // BQ toggle evidence (see powerToggleKey):
-        // transport-up time from the tap, and whether an
-        // attempt failed proving the TV was down first.
-        private long powerToggleTransportElapsed;
-        private boolean powerToggleAttemptFailed;
         private boolean attemptTransportUp;
+        // DB Power intent state (sequencer owns the
+        // intents themselves; these are execution
+        // guards). Synthetic pad seqs are negative so
+        // they never collide with notification seqs
+        // (positive) or ordinary queue entries (0).
+        private long syntheticPowerSeq; // main only
+        private long powerGen; // main only
+        private long quietReconnectSeq; // one per intent
+        private long powerEscalatedSeq; // DC one evidence escalation
+        private boolean powerReleaseDeferred; // main only
+        private boolean replaySettlePending; // main only
+        private boolean inDeliverIntents; // main only
+        private long owedStimulusSeq; // main only
         private boolean wakeRestartArmed; // BV
         private boolean directConnect; // AI one-shot
         private boolean probeOnly; // BL sleep probe
+        private volatile boolean suppressAttemptWakeBurst; // DB quiet
         private String pendingLaunchPkg;
         private int pairCodeAttempts; // main-thread only
         private int consecutiveFailures; // main-thread only
@@ -1164,6 +1197,9 @@ final class RemoteUiChunk {
 
         @Override public long disarmInstant(
                 RemoteControlCore.DisarmReason reason) {
+            powerGen++;
+            powerReleaseDeferred = false;
+            owedStimulusSeq = 0L;
             powerTaps.clear();
             long gen = core.disarm(reason, nowMs());
             NexLog.note("remote", core.batteryLine(nowMs()));
@@ -1255,8 +1291,13 @@ final class RemoteUiChunk {
                 downSinceElapsed = android.os.SystemClock
                         .elapsedRealtime();
             }
-            lastInputElapsed = android.os.SystemClock
-                    .elapsedRealtime();
+            // DB: quiet return/tick connect is not input;
+            // manufacturing lastInputElapsed defeated the
+            // idle ladder. Explicit/non-quiet keeps it.
+            if (!quiet) {
+                lastInputElapsed = android.os.SystemClock
+                        .elapsedRealtime();
+            }
             currentTv = tv;
             directConnect = direct;
             pendingCandidates.clear();
@@ -1309,6 +1350,8 @@ final class RemoteUiChunk {
             final int tcpTimeoutMs = RemoteSessionChunk
                     .tcpTimeoutForAttempt(failuresAtStart);
             final int gen = ++connectGen;
+            final boolean suppressBurst =
+                    suppressAttemptWakeBurst;
             final long coreEpoch = core.beginEpoch(nowMs());
             final long secretGen = RemoteIdentityChunk.generation();
             // Per-attempt stage, main-thread confined (every
@@ -1407,13 +1450,6 @@ final class RemoteUiChunk {
                                         attemptTransportUp = true;
                                         core.setPhase(RemoteControlCore.Phase.CONFIGURE);
                                         core.noteInbound(nowMs());
-                                        if (powerTogglePending
-                                                && powerToggleTransportElapsed == 0L) {
-                                            powerToggleTransportElapsed =
-                                                    android.os.SystemClock
-                                                            .elapsedRealtime()
-                                                            - powerToggleAtElapsed;
-                                        }
                                         armReadyDeadline(gen, tv,
                                                 candidate, stage,
                                                 false);
@@ -1440,6 +1476,7 @@ final class RemoteUiChunk {
                                         cancelReadyDeadline();
                                         attemptInFlight = false;
                                         ready = true;
+                                        pinMismatchFirstAtMs = 0L;
                                         consecutiveFailures = 0;
                                                                 // A candidate queued before
                                         // this ready is stale now.
@@ -1503,8 +1540,12 @@ final class RemoteUiChunk {
                                         }
                                         syncDiscovery();
                                         notifyState(STATE_CONNECTED, null);
-                                        learnMacOnReady(tv, secretGen);
                                         deliverIntents(session);
+                                    }
+                                    @Override public void onInbound() {
+                                        if (gen == connectGen) {
+                                            core.noteInbound(nowMs());
+                                        }
                                     }
                                     @Override public void onVolume(
                                             int level, int max, boolean muted) {
@@ -1515,9 +1556,14 @@ final class RemoteUiChunk {
                                     }
                                     @Override public void onPower(boolean on) {
                                         if (gen == connectGen) {
+                                            // DB: report is
+                                            // fresh evidence
+                                            // first, then it
+                                            // clears/releases
+                                            // the sequencer.
                                             lastPowerOn = on;
-                                            releaseNextPowerTap();
                                             powerReportSeq++;
+                                            onFreshPowerReport(on);
                                         }
                                         Listener l = listener;
                                         if (l != null && gen == connectGen) {
@@ -1528,10 +1574,6 @@ final class RemoteUiChunk {
                                         if (gen != connectGen
                                                 || stage[3]) return;
                                         stage[3] = true;
-                                        if (!stage[2]
-                                                && powerTogglePending) {
-                                            powerToggleAttemptFailed = true;
-                                        }
                                         directConnect = false;
                                         cancelReadyDeadline();
                                         attemptInFlight = false;
@@ -1561,6 +1603,7 @@ final class RemoteUiChunk {
                                         if (!attemptInFlight) {
                                             scheduleRetry();
                                         }
+                                        rescuePowerIntentOnClose();
                                     }
                                     @Override public void onKeyboard() {
                                         Listener l = listener;
@@ -1599,7 +1642,7 @@ final class RemoteUiChunk {
                             return;
                         }
                         if (!probeOnly && failuresAtStart >= 1
-                                ) {
+                                && !suppressBurst) {
                             // Standby suspected: wake-on-demand
                             // burst before the patient connect
                             // so the TV stack is awake to answer.
@@ -1619,9 +1662,6 @@ final class RemoteUiChunk {
                                 if (gen != connectGen
                                         || stage[3]) return;
                                 stage[3] = true;
-                                if (powerTogglePending) {
-                                    powerToggleAttemptFailed = true;
-                                }
                                 directConnect = false;
                                 cancelReadyDeadline();
                                 attemptInFlight = false;
@@ -1645,6 +1685,28 @@ final class RemoteUiChunk {
                                     // A candidate mismatch only means
                                     // "not our TV" and falls through
                                     // to the normal saved-host retry.
+                                    long nowMs =
+                                            android.os.SystemClock
+                                            .elapsedRealtime();
+                                    if (pinMismatchFirstAtMs == 0L)
+                                        pinMismatchFirstAtMs = nowMs;
+                                    long elapsed = nowMs
+                                            - pinMismatchFirstAtMs;
+                                    NexLog.note("remote",
+                                            "cw grace class=pin-mismatch elapsedMs="
+                                            + elapsed);
+                                    if (elapsed < CW_BOOT_GRACE_MS) {
+                                        consecutiveFailures++;
+                                        notifyState(
+                                                STATE_DISCONNECTED,
+                                                null);
+                                        syncDiscovery();
+                                        evaluateKnownCandidates();
+                                        if (!attemptInFlight)
+                                            scheduleRetry();
+                                        return;
+                                    }
+                                    pinMismatchFirstAtMs = 0L;
                                     terminalPairAgain(tv,
                                             "pin-mismatch");
                                     return;
@@ -1697,6 +1759,7 @@ final class RemoteUiChunk {
                                        String cls) {
             NexLog.note("remote", "terminal re-pair class="
                     + cls);
+            RemoteGraceChunk.noteTerminalRepair(tv);
             wantConnected = false;
             attemptInFlight = false;
             ready = false;
@@ -1743,9 +1806,6 @@ final class RemoteUiChunk {
                         return;
                     }
                     stage[3] = true;
-                    if (powerTogglePending) {
-                        powerToggleAttemptFailed = true;
-                    }
                     directConnect = false;
                     attemptInFlight = false;
                     ready = false;
@@ -1780,7 +1840,14 @@ final class RemoteUiChunk {
         private void clearIntents() {
             wakeSettleDone = false;
             skipWakeSettle = false;
-            powerTogglePending = false;
+            // DB: generation turn kills owed-stimulus /
+            // verify / quiet-reconnect guards for the
+            // abandoned intents.
+            powerGen++;
+            quietReconnectSeq = 0L;
+            owedStimulusSeq = 0L;
+            powerReleaseDeferred = false;
+            replaySettlePending = false;
             powerTaps.clear();
             inputQueue.clear();
             pendingPowerUntil = 0L;
@@ -1821,151 +1888,147 @@ final class RemoteUiChunk {
         }
 
 
-        /** Auto-learn MAC via eureka_info once ready (only
-         *  when none saved) so later long-sleep WoL works
-         *  with no manual entry. Sealed store write on
-         *  storeBg; live record updated on main. */
-        private void learnMacOnReady(
-                final RemoteStoreChunk.Tv tv,
-                final long secretGen) {
-            if (tv == null || !tv.mac.isEmpty()) return;
+        /** Replay queued input on ready. DB: a queued
+         *  Power entry is the sequencer's outstanding
+         *  intent (seq + target preserved in the queue);
+         *  replay never primes the sequencer and never
+         *  downgrades to WAKEUP on elapsed/attempt
+         *  evidence — the fresh pre-ready report decides
+         *  purely against the target: equal = no toggle,
+         *  different = POWER, unknown + target ON =
+         *  WAKEUP + stimulus + fresh verify, unknown +
+         *  target OFF = one quiet reconnect to elicit
+         *  the report, never a blind toggle. Non-Power
+         *  entries replay in press order after the wake
+         *  key + settle (H/L preserved); expired entries
+         *  drop, and an undelivered remainder requeues
+         *  front with original expiries/seq/target. */
+        private void deliverIntents(RemoteSessionChunk s) {
+            if (s == null) return; // keep queued for next ready
+            // Power releases promoted during replay defer
+            // until replay finishes, so a next intent
+            // closing/reconnecting the session cannot
+            // strand the entries still replaying.
+            inDeliverIntents = true;
             try {
-                storeBg.execute(new Runnable() {
-                    @Override public void run() {
-                        if (shutdown || secretGen
-                                != RemoteIdentityChunk
-                                        .generation()) return;
-                        final String mac =
-                                RemoteWakeChunk.learnMac(tv.host);
-                        if (mac.isEmpty() || shutdown) return;
-                        if (!RemoteStoreChunk.setMac(
-                                ctx, tv.host, mac)) return;
-                        main.post(new Runnable() {
-                            @Override public void run() {
-                                if (currentTv != null
-                                        && currentTv.host
-                                                .equals(tv.host)
-                                        && currentTv.mac.isEmpty()) {
-                                    currentTv =
-                                            new RemoteStoreChunk.Tv(
-                                                    currentTv.name,
-                                                    currentTv.host,
-                                                    currentTv.pin,
-                                                    mac);
-                                }
-                            }
-                        });
-                    }
-                });
-            } catch (RejectedExecutionException ignored) {
-                // Next ready retries; manual MAC still works.
+                deliverIntentsInner(s);
+            } finally {
+                inDeliverIntents = false;
             }
         }
 
-        /** Replay queued input on ready: WAKEUP first (H, any
-         *  queued input) so everything after it lands on an awake
-         *  TV, then every other entry in press order (keys,
-         *  text and launches preserved as pressed; a
-         *  coalesced volume run replays its count). Expired
-         *  entries are dropped, never landed stale. If the
-         *  session dies mid-replay, the undelivered remainder
-         *  goes back to the front of the queue with its
-         *  original expiries for the next ready. */
-        private void deliverIntents(RemoteSessionChunk s) {
-            if (s == null) return; // keep queued for next ready
+        private void deliverIntentsInner(
+                RemoteSessionChunk s) {
+            expirePowerTaps();
             java.util.List<RemoteInputQueueChunk.Entry> entries =
                     inputQueue.drainFresh(
                             System.currentTimeMillis());
             syncIntentMirrors();
-            if (entries.isEmpty()) return;
-            // H: WAKEUP first for ANY queued input, not only
-            // Power. A swipe/tap/keyboard press queued while
-            // the TV slept must land on an awake screen exactly
-            // like Power did; WAKEUP is not a toggle, so it is
-            // safe when Cast/WoL already woke the TV.
-            // BN: a queued Power on a TV that reports itself
-            // OFF sends KEY_POWER instead — this TV ignores
-            // WAKEUP in standby (first tap only connected,
-            // second tap's POWER woke it), and a known-off
-            // report makes the toggle safe. Verified once
-            // below if it still reports off.
-            boolean powerQueued = false;
+            RemoteInputQueueChunk.Entry powerEntry = null;
+            java.util.List<RemoteInputQueueChunk.Entry> rest =
+                    new java.util.ArrayList<>();
             for (RemoteInputQueueChunk.Entry e : entries) {
                 if (e.type == RemoteInputQueueChunk.TYPE_KEY
                         && e.keyCode == KEY_POWER) {
-                    long tapSeq = e.seq != 0L ? e.seq
-                            : 1_000_000_000L
-                                    + (System.currentTimeMillis()
-                                            % 1_000_000L) * 100L
-                                    + entries.indexOf(e);
-                    if (!powerQueued) {
-                        powerQueued = true;
-                        // Prime the sequencer: this tap
-                        // is the outstanding toggle
-                        // delivered below.
-                        powerTaps.tap(tapSeq,
-                                System.currentTimeMillis());
-                        schedulePowerTapExpiry();
+                    if (powerEntry == null
+                            && powerTaps.isOutstanding(e.seq)
+                            && powerTaps.phase()
+                            == RemoteControlCore
+                                    .PowerTapSequencer
+                                    .Phase.PENDING) {
+                        powerEntry = e;
                     } else {
-                        // Double Power (any source): each
-                        // next tap queues in the
-                        // sequencer, executes only on
-                        // fresh state report — never
-                        // merged, never blind.
-                        powerTaps.tap(tapSeq,
-                                System.currentTimeMillis());
-                        schedulePowerTapExpiry();
+                        // Sequencer is the single owner: a
+                        // Power entry that is not its
+                        // pending outstanding intent is a
+                        // duplicate/orphan and must never
+                        // decide a second time.
+                        NexLog.note("remote",
+                                "power replay drop seq="
+                                + e.seq);
+                    }
+                } else {
+                    rest.add(e);
+                }
+            }
+            boolean powerKeySent = false;
+            if (powerEntry != null) {
+                long seq = powerEntry.seq;
+                boolean targetOn = powerEntry.targetOn;
+                int key = powerTargetKey(lastPowerOn,
+                        targetOn);
+                if (key == KEY_WAKEUP
+                        && powerEscalatedSeq == seq) {
+                    // DC evidence escalation: WAKEUP was
+                    // already tried/ignored, fresh session
+                    // gets the explicit KEY_POWER escape.
+                    key = KEY_POWER;
+                }
+                if (key == 0 && lastPowerOn != null) {
+                    // Report already equals target: the
+                    // stimulus/reconnect achieved it, no
+                    // toggle. Release of the next tap is
+                    // deferred until replay finishes.
+                    NexLog.note("remote",
+                            "power replay satisfied seq="
+                            + seq + " targetOn=" + targetOn);
+                    completePowerIntent(seq, true);
+                } else if (key == 0) {
+                    // Unknown report, target OFF: never
+                    // blind-toggle. Keep the intent (and
+                    // anything pressed with it) queued
+                    // and elicit state with one quiet
+                    // reconnect; replay then decides.
+                    inputQueue.requeueFront(entries);
+                    syncIntentMirrors();
+                    quietReconnectForPower(seq, targetOn);
+                    return;
+                } else {
+                    if (!sendPowerKey(s, key, seq, targetOn,
+                            "replay-power")) {
+                        // Unwritten: nothing delivered,
+                        // requeue everything preserved.
+                        inputQueue.requeueFront(entries);
+                        syncIntentMirrors();
+                        return;
+                    }
+                    powerKeySent = true;
+                    if (key == KEY_WAKEUP) {
+                        powerTaps.markAwaitingVerify(seq);
+                        if (currentTv != null) {
+                            wakeStimulus(currentTv);
+                        }
+                        schedulePowerVerify(s, seq);
+                    } else {
+                        powerTaps.markAwaitingReport(seq);
                     }
                 }
             }
-            boolean knownOff = Boolean.FALSE.equals(lastPowerOn);
-            boolean toggle = powerQueued && powerTogglePending;
-            long toggleElapsed = toggle
-                    ? android.os.SystemClock.elapsedRealtime()
-                            - powerToggleAtElapsed : 0L;
-            int wakeKey = toggle
-                    ? powerToggleKey(lastPowerOn, toggleElapsed,
-                            powerToggleTransportElapsed,
-                            powerToggleAttemptFailed)
-                    : powerQueued && knownOff
-                            ? KEY_POWER : KEY_WAKEUP;
-            if (toggle) {
-                powerTogglePending = false;
-                powerToggleTransportElapsed = 0L;
-                powerToggleAttemptFailed = false;
-            }
-            RemoteControlCore.Command wakeCmd = coreCommand(
-                    RemoteControlCore.Kind.POWER, wakeKey,
-                    DIR_SHORT, null, 0, 0, "replay-wake");
-            if (!s.sendKey(wakeKey, DIR_SHORT, wakeCmd.id,
-                    receiptSink(wakeCmd, null))) {
-                // WAKEUP, not POWER toggle: Cast/WoL wake may
-                // already have turned the screen on, and a
-                // toggle would turn it straight back off. It
-                // did not even write, so nothing was delivered:
-                // requeue everything, Power included.
-                inputQueue.requeueFront(entries);
-                syncIntentMirrors();
-                return;
-            }
-            // BN verified wake: if the TV still reports OFF
-            // shortly after, one KEY_POWER lands (the old
-            // manual second tap, automated). Known-off only,
-            // same live session only — never a blind toggle
-            // on an unknown/on report.
-            scheduleWakeVerify(s, toggle
-                    && wakeKey == KEY_WAKEUP, powerQueued);
-            // L first-try swipe: direction sent in the same
-            // instant as WAKEUP lands before the TV UI is
-            // awake and is lost (second swipe worked). Hold
-            // non-Power entries one short settle, then replay
-            // on the same live session.
-            boolean hasNonPower = false;
-            for (RemoteInputQueueChunk.Entry e : entries) {
-                if (!(e.type == RemoteInputQueueChunk.TYPE_KEY
-                        && e.keyCode == KEY_POWER)) {
-                    hasNonPower = true; break;
+            boolean hasNonPower = !rest.isEmpty();
+            // H: WAKEUP first for queued non-Power input
+            // so it lands on an awake screen, unless a
+            // Power key already woke it or the TV
+            // already reports on. A Power key toward OFF
+            // is never fought with a WAKEUP behind it.
+            if (hasNonPower && !powerKeySent
+                    && !Boolean.TRUE.equals(lastPowerOn)) {
+                RemoteControlCore.Command wakeCmd =
+                        coreCommand(
+                                RemoteControlCore.Kind.POWER,
+                                KEY_WAKEUP, DIR_SHORT, null,
+                                0, 0, "replay-wake");
+                if (!s.sendKey(KEY_WAKEUP, DIR_SHORT,
+                        wakeCmd.id,
+                        receiptSink(wakeCmd, null))) {
+                    inputQueue.requeueFront(rest);
+                    syncIntentMirrors();
+                    releaseDeferredPower();
+                    return;
                 }
+                // Fresh-evidence verify only (BR/DB):
+                // still-off on a fresh report gets one
+                // POWER; stale/unknown never toggles.
+                scheduleWakeVerify(s);
             }
             if (hasNonPower && skipWakeSettle) {
                 // AI: notification Play/Mute replay lands
@@ -1974,33 +2037,25 @@ final class RemoteUiChunk {
                 wakeSettleDone = true;
             }
             if (hasNonPower && !wakeSettleDone) {
+                // L first-try swipe settle, preserved.
                 wakeSettleDone = true;
-                java.util.List<RemoteInputQueueChunk.Entry> held =
-                        new java.util.ArrayList<>();
-                for (RemoteInputQueueChunk.Entry e : entries) {
-                    if (!(e.type
-                            == RemoteInputQueueChunk.TYPE_KEY
-                            && e.keyCode == KEY_POWER)) {
-                        held.add(e);
-                    }
-                }
-                inputQueue.requeueFront(held);
+                inputQueue.requeueFront(rest);
                 syncIntentMirrors();
+                replaySettlePending = true;
                 final RemoteSessionChunk fs = s;
                 main.postDelayed(() -> {
+                    replaySettlePending = false;
                     if (!shutdown && wantConnected && ready
                             && session == fs) {
                         deliverIntents(fs);
+                    } else {
+                        releaseDeferredPower();
                     }
                 }, 700L);
                 return;
             }
-            for (int i = 0; i < entries.size(); i++) {
-                RemoteInputQueueChunk.Entry e = entries.get(i);
-                if (e.type == RemoteInputQueueChunk.TYPE_KEY
-                        && e.keyCode == KEY_POWER) {
-                    continue; // already delivered as WAKEUP
-                }
+            for (int i = 0; i < rest.size(); i++) {
+                RemoteInputQueueChunk.Entry e = rest.get(i);
                 boolean delivered = true;
                 int unsentKeys = 0;
                 if (e.type == RemoteInputQueueChunk.TYPE_KEY) {
@@ -2030,6 +2085,7 @@ final class RemoteUiChunk {
                                                             unsent,
                                                             fe.expiresAt);
                                     rq.seq = fe.seq;
+                                    rq.targetOn = fe.targetOn;
                                     inputQueue.requeueFront(
                                             java.util
                                                     .Collections
@@ -2111,25 +2167,21 @@ final class RemoteUiChunk {
                                         e.keyCode, unsentKeys,
                                         e.expiresAt);
                         rq.seq = e.seq;
+                        rq.targetOn = e.targetOn;
                         remaining.add(rq);
                     } else {
                         remaining.add(e);
                     }
-                    for (int j = i + 1; j < entries.size(); j++) {
-                        RemoteInputQueueChunk.Entry r =
-                                entries.get(j);
-                        if (r.type
-                                == RemoteInputQueueChunk.TYPE_KEY
-                                && r.keyCode == KEY_POWER) {
-                            continue; // WAKEUP already landed
-                        }
-                        remaining.add(r);
+                    for (int j = i + 1; j < rest.size(); j++) {
+                        remaining.add(rest.get(j));
                     }
                     inputQueue.requeueFront(remaining);
                     syncIntentMirrors();
+                    releaseDeferredPower();
                     return;
                 }
             }
+            releaseDeferredPower();
         }
 
         private static boolean isPinMismatch(Throwable e) {
@@ -2243,6 +2295,81 @@ final class RemoteUiChunk {
             return !shutdown && (attemptInFlight || isConnected());
         }
 
+        @Override public boolean dbPingFreshLive() {
+            return sessionLive(session);
+        }
+        @Override public boolean dbSuspect() {
+            RemoteSessionChunk s = session;
+            return ready && s != null && s.isOpen()
+                    && !s.isStale()
+                    && s.suspectBeyond(RemoteControlCore
+                            .SUSPECT_INBOUND_MS);
+        }
+        @Override public long dbAttemptAgeMs() {
+            return attemptInFlight && attemptStartedElapsed > 0L
+                    ? Math.max(0L, android.os.SystemClock
+                            .elapsedRealtime()
+                            - attemptStartedElapsed)
+                    : 0L;
+        }
+        @Override public boolean dbAttemptInFlight() {
+            return attemptInFlight;
+        }
+        @Override public void reconnectQuietNow(
+                RemoteStoreChunk.Tv tv) {
+            if (tv == null || shutdown
+                    || RemoteGraceChunk.dbTerminalLatched(tv)) {
+                return;
+            }
+            if (currentTv == null
+                    || !tv.host.equals(currentTv.host)
+                    || !tv.pin.equals(currentTv.pin)) {
+                clearIntents();
+                consecutiveFailures = 0;
+            }
+            wantConnected = true;
+            directConnect = false;
+            if (downSinceElapsed == 0L) {
+                downSinceElapsed = android.os.SystemClock
+                        .elapsedRealtime();
+            }
+            currentTv = tv;
+            main.removeCallbacks(retry);
+            dropStaleReadySession();
+            if (attemptInFlight) {
+                // DC: return/tick never churns a young
+                // attempt; bounded restart is separate.
+                return;
+            }
+            suppressAttemptWakeBurst = true;
+            try { attempt(tv, false); }
+            finally { suppressAttemptWakeBurst = false; }
+        }
+        @Override public void restartAttemptQuiet(
+                RemoteStoreChunk.Tv tv) {
+            if (tv == null || shutdown
+                    || RemoteGraceChunk.dbTerminalLatched(tv)) {
+                return;
+            }
+            if (currentTv == null
+                    || !tv.host.equals(currentTv.host)
+                    || !tv.pin.equals(currentTv.pin)) {
+                clearIntents();
+                consecutiveFailures = 0;
+            }
+            wantConnected = true;
+            directConnect = false;
+            currentTv = tv;
+            main.removeCallbacks(retry);
+            // attempt() closes the old session, bumps gen,
+            // notifies CONNECTING only and preserves the
+            // input queue (same host+pin). No stimulus,
+            // no manufactured input.
+            suppressAttemptWakeBurst = true;
+            try { attempt(tv, false); }
+            finally { suppressAttemptWakeBurst = false; }
+        }
+
         @Override public Boolean powerState() {
             // Only meaningful on a live session; a stale
             // report from a dead session must read unknown.
@@ -2281,89 +2408,77 @@ final class RemoteUiChunk {
                                     .SUSPECT_INBOUND_MS);
         }
 
+        /** CZ old-path gate: direct write only on a
+         *  ping-fresh live session. Suspect/stale/screen-off
+         *  never try-written (CY/AH dead socket); those
+         *  queue + stimulus + fresh reconnect + replay. */
+        private boolean sessionTryWrite(
+                RemoteSessionChunk s) {
+            return sessionLive(s);
+        }
+
+        private boolean explicitPressGate(
+                RemoteSessionChunk s) {
+            if (!sessionTryWrite(s)) return false;
+            s.reassertActive(); // CX preserved
+            return true;
+        }
+
+        @Override public boolean
+                explicitPressNeedsBurstLocks() {
+            RemoteSessionChunk s = session;
+            return !sessionTryWrite(s) || screenOff()
+                    || lastPowerOn == null;
+        }
+
         /** BN: TV itself reported screen off on this session. */
         private boolean screenOff() {
             return Boolean.FALSE.equals(lastPowerOn);
         }
 
-        /** BR verified wake: KEY_POWER only on fresh
-         *  still-off evidence (a power report arriving
-         *  AFTER the wake key), checked at 900ms. Explicit
-         *  Power presses additionally get one long-grace
-         *  (2s total) retry on a still-off/unknown report —
-         *  long enough for a woken TV to re-report ON, so
-         *  the retry cannot relock it on the stale report
-         *  (the swipe unlock->relock device bug: WAKEUP
-         *  woke it, no fresh report in 900ms, verify
-         *  POWER toggled it straight back off). Non-Power
-         *  input never toggles on stale evidence. */
+        /** DB fresh-only wake verify for queued
+         *  non-Power input: KEY_POWER only on a fresh
+         *  still-off report (arriving after the WAKEUP)
+         *  at ~900ms. Stale/unknown never toggles and
+         *  there is no long-grace retry (BR relock):
+         *  WAKEUP woke the TV, it did not re-report,
+         *  and a stale-evidence POWER relocked it.
+         *  Power intents use schedulePowerVerify,
+         *  which additionally elicits state with one
+         *  quiet reconnect instead of toggling blind. */
         private void scheduleWakeVerify(
                 final RemoteSessionChunk s) {
-            scheduleWakeVerify(s, false, false);
-        }
-
-        private void scheduleWakeVerify(
-                final RemoteSessionChunk s,
-                final boolean includeUnknown,
-                final boolean powerIntent) {
             final long seqAtWake = powerReportSeq;
             main.postDelayed(() -> {
                 if (shutdown || !wantConnected || !ready
-                        || session != s || !sessionLive(s)) {
+                        || session != s
+                        || !sessionLive(s)) {
                     return;
                 }
-                if (wakeVerifyShouldPower(lastPowerOn,
+                if (powerVerifyShouldPower(lastPowerOn,
                         powerReportSeq != seqAtWake,
-                        includeUnknown, powerIntent,
-                        false)) {
-                    s.sendKey(KEY_POWER, DIR_SHORT);
-                    return;
+                        true)) {
+                    RemoteControlCore.Command vc =
+                            coreCommand(
+                            RemoteControlCore.Kind.POWER,
+                            KEY_POWER, DIR_SHORT, null,
+                            0, 0, "wake-verify");
+                    s.sendKey(KEY_POWER, DIR_SHORT,
+                            vc.id, receiptSink(vc, null));
                 }
-                if (!powerIntent
-                        || Boolean.TRUE.equals(lastPowerOn)) {
-                    return;
-                }
-                // Long grace: give a just-woken TV time to
-                // re-report ON before any retry toggle.
-                main.postDelayed(() -> {
-                    if (!shutdown && wantConnected && ready
-                            && session == s
-                            && sessionLive(s)
-                            && wakeVerifyShouldPower(
-                                    lastPowerOn,
-                                    powerReportSeq
-                                            != seqAtWake,
-                                    includeUnknown, true,
-                                    true)) {
-                        s.sendKey(KEY_POWER, DIR_SHORT);
-                    }
-                }, 1_100L);
             }, 900L);
         }
 
-        /** BN live press on a known screen-off TV: WAKEUP
-         *  first, the real press after the wake settle (or
-         *  queued if the session died meanwhile), verified
-         *  wake behind it. Returns false only if WAKEUP was
-         *  refused on a still-live session. */
+        /** CZ known screen-off: never WAKEUP-try-write
+         *  the retained session (this TV ignores it in
+         *  standby). Queue the press; stimulus + fresh
+         *  reconnect + replay-on-ready wakes it, exactly
+         *  the old one-shot path, inside Instant. */
         private boolean wakeScreenThen(
                 final RemoteSessionChunk s,
                 final Runnable press,
                 final Runnable queueFallback) {
-            if (!s.sendKey(KEY_WAKEUP, DIR_SHORT)) {
-                if (sessionLive(s)) return false;
-                queueFallback.run();
-                return true;
-            }
-            scheduleWakeVerify(s);
-            main.postDelayed(() -> {
-                if (shutdown || !wantConnected) return;
-                if (session == s && sessionLive(s)) {
-                    press.run();
-                } else {
-                    queueFallback.run();
-                }
-            }, 700L);
+            queueFallback.run();
             return true;
         }
 
@@ -2392,6 +2507,15 @@ final class RemoteUiChunk {
          *  press always also reconnects. A full queue still
          *  wakes — the user is standing there pressing. */
         private void wakeAndReconnect(RemoteStoreChunk.Tv tv) {
+            // CZ: queued explicit press = fresh epoch.
+            // A retained ready session here is suspect/
+            // stale/screen-off (direct path handled fresh
+            // on); dropping it makes reconnect+replay
+            // actually happen instead of stranding queue.
+            if (ready) {
+                closeSession();
+                ready = false;
+            }
             wake(tv);
             // H/BL: an attempt stuck against a sleeping TV
             // must not swallow the press. BL: restart after
@@ -2403,9 +2527,6 @@ final class RemoteUiChunk {
             if (attemptInFlight && !ready
                     && !attemptTransportUp
                     && now - attemptStartedElapsed > 1_500L) {
-                if (powerTogglePending) {
-                    powerToggleAttemptFailed = true;
-                }
                 attemptStartedElapsed = now;
                 main.post(() -> {
                     if (!shutdown && wantConnected && !ready
@@ -2420,10 +2541,11 @@ final class RemoteUiChunk {
             // pad-open attempt SYN-hanging against the
             // sleeping TV (no restart above). If still no
             // transport 1.5s after the press, restart once
-            // against the now-waking TV — same guard
-            // sendPowerToggle already had, now for every
-            // explicit input. Transport-up attempts are
-            // never restarted.
+            // against the now-waking TV. DB: this is the
+            // one restart owner for every explicit input,
+            // Power included — no per-press restart timers
+            // elsewhere. Transport-up attempts are never
+            // restarted.
             if (!wakeRestartArmed) {
                 wakeRestartArmed = true;
                 main.postDelayed(() -> {
@@ -2432,9 +2554,6 @@ final class RemoteUiChunk {
                             && attemptInFlight
                             && !attemptTransportUp
                             && currentTv != null) {
-                        if (powerTogglePending) {
-                            powerToggleAttemptFailed = true;
-                        }
                         attempt(currentTv, false);
                     }
                 }, 1_500L);
@@ -2448,10 +2567,8 @@ final class RemoteUiChunk {
             if (ready) {
                 // BN: Apps/keyboard open on a known screen-off
                 // TV wakes the screen now, not on first pick.
-                RemoteSessionChunk s = session;
-                if (sessionLive(s) && screenOff()
-                        && s.sendKey(KEY_WAKEUP, DIR_SHORT)) {
-                    scheduleWakeVerify(s);
+                if (screenOff() && currentTv != null) {
+                    wakeAndReconnect(currentTv);
                 }
                 return;
             }
@@ -2494,18 +2611,15 @@ final class RemoteUiChunk {
             return accepted;
         }
 
-        /** BO: see Controller.sendPowerToggle. No 2.5s
-         *  probe hold: queue + wake in the tap's own
-         *  turn, stuck-attempt restart at 1.5s (a
-         *  screen-off SYN hang must not eat the tap). */
+        /** DB: pad Power. Synthetic negative seq into
+         *  the same sequencer notification Power uses —
+         *  single ownership, exact double taps from any
+         *  source sequence against each other. */
         @Override public boolean sendPowerToggle() {
-            // Pad/list Power: user is looking at the TV,
-            // old evidence-based path, never sequencer-
-            // held behind a notification tap.
             lastInputElapsed =
                     android.os.SystemClock.elapsedRealtime();
             if (shutdown || !wantConnected) return false;
-            return executePowerToggle();
+            return admitPowerTap(--syntheticPowerSeq);
         }
 
         @Override public boolean sendPowerToggleExact(
@@ -2513,72 +2627,451 @@ final class RemoteUiChunk {
             lastInputElapsed =
                     android.os.SystemClock.elapsedRealtime();
             if (shutdown || !wantConnected) return false;
+            return admitPowerTap(seq);
+        }
+
+        /** Admit one Power press as a target-state
+         *  intent. Base target from the last report
+         *  (on = OFF, off/unknown = ON); a tap behind a
+         *  pending intent flips its target inside the
+         *  sequencer. Duplicate seq = already owned,
+         *  exactly once. */
+        private boolean admitPowerTap(long seq) {
+            // DC: stale TRUE on a suspect/down session
+            // is unknown, not proof the screen is on.
+            Boolean base = lastPowerOn;
+            if (Boolean.TRUE.equals(base)
+                    && !sessionLive(session)) {
+                base = null;
+            }
             RemoteControlCore.PowerTapSequencer.Decision d =
                     powerTaps.tap(seq,
+                            powerBaseTargetOn(base),
                             System.currentTimeMillis());
+            if (d == RemoteControlCore.PowerTapSequencer
+                    .Decision.DUPLICATE) {
+                NexLog.note("remote",
+                        "power tap duplicate seq=" + seq);
+                return true;
+            }
+            schedulePowerTapExpiry();
+            if (d == RemoteControlCore.PowerTapSequencer
+                    .Decision.COALESCE) {
+                // DC re-kick: stimulus + escalation for
+                // the pending wake, same intent, no flip.
+                NexLog.note("remote",
+                        "power tap coalesce re-kick seq="
+                        + seq);
+                RemoteControlCore.PowerTapSequencer.Entry o =
+                        powerTaps.outstanding();
+                RemoteStoreChunk.Tv tv = currentTv;
+                if (o != null && tv != null) {
+                    wakeStimulus(tv);
+                    if (powerTaps.phase() == RemoteControlCore
+                                    .PowerTapSequencer
+                                    .Phase.PENDING
+                            && inputQueue.containsSeq(o.seq)) {
+                        wakeAndReconnect(tv);
+                    } else if (!sessionLive(session)) {
+                        escalatePowerWake(o.seq);
+                    }
+                }
+                return true;
+            }
             if (d == RemoteControlCore.PowerTapSequencer
                     .Decision.QUEUE) {
                 NexLog.note("remote",
                         "power tap queued seq=" + seq
                         + " pending="
                         + powerTaps.pendingCount());
-                schedulePowerTapExpiry();
                 return true;
             }
-            schedulePowerTapExpiry();
-            boolean ok = executePowerToggle();
-            if (!ok) {
-                // Refused before executing: free the slot
-                // and release any held tap now.
-                powerTaps.clearOutstanding();
-                releaseNextPowerTap();
+            RemoteControlCore.PowerTapSequencer.Entry e =
+                    powerTaps.outstanding();
+            if (e == null) return false;
+            NexLog.note("remote",
+                    "power intent seq=" + e.seq
+                    + " targetOn=" + e.targetOn);
+            return executePowerIntentLoop(e);
+        }
+
+        private enum PowerExec { DONE, COMPLETE, REFUSED }
+
+        /** Execute the outstanding intent, then any
+         *  next intent its completion/refusal promotes,
+         *  in order. @return false only when the first
+         *  intent was refused before executing. */
+        private boolean executePowerIntentLoop(
+                RemoteControlCore.PowerTapSequencer.Entry
+                        first) {
+            RemoteControlCore.PowerTapSequencer.Entry e =
+                    first;
+            boolean firstRefused = false;
+            while (e != null) {
+                PowerExec r = executePowerIntent(e);
+                if (r == PowerExec.DONE) break;
+                if (r == PowerExec.REFUSED
+                        && e == first) {
+                    firstRefused = true;
+                }
+                e = powerTaps.completeOutstanding(e.seq,
+                        r == PowerExec.COMPLETE);
+                if (e != null) {
+                    NexLog.note("remote",
+                            "power intent released seq="
+                            + e.seq + " targetOn="
+                            + e.targetOn);
+                    schedulePowerTapExpiry();
+                }
             }
+            return !firstRefused;
+        }
+
+        /** Execute one outstanding target-state intent.
+         *  Proven-on target OFF on a ping-fresh session:
+         *  instant direct POWER, unchanged, no stimulus,
+         *  no verify. Unknown target ON ping-fresh:
+         *  WAKEUP + stimulus, never POWER, then fresh
+         *  verify / one quiet reconnect. Report already
+         *  equals target ping-fresh: no toggle.
+         *  Known-off, unknown-down and suspect intents
+         *  queue (seq + target preserved) for one fresh
+         *  reconnect replay — known-off is never DA
+         *  direct-sent, this TV ignores keys in standby
+         *  (BN); target ON queues with stimulus, target
+         *  OFF queues with a quiet reconnect only, so
+         *  stimulus never wakes a TV being turned off. */
+        private PowerExec executePowerIntent(
+                RemoteControlCore.PowerTapSequencer.Entry e) {
+            if (shutdown || !wantConnected) {
+                return PowerExec.REFUSED;
+            }
+            RemoteSessionChunk s = session;
+            boolean live = sessionTryWrite(s);
+            if (live && !e.targetOn
+                    && Boolean.TRUE.equals(lastPowerOn)) {
+                explicitPressGate(s); // CX preserved
+                if (sendPowerKey(s, KEY_POWER, e.seq,
+                        false, "power-gate")) {
+                    powerTaps.markAwaitingReport(e.seq);
+                    return PowerExec.DONE;
+                }
+                if (sessionTryWrite(s)) {
+                    return PowerExec.REFUSED;
+                }
+                // Died under the press, proven unwritten:
+                // queue for quiet-reconnect replay below.
+            } else if (live && e.targetOn
+                    && !Boolean.TRUE.equals(lastPowerOn)) {
+                // DC DA shape: ping-fresh direct KEY_POWER
+                // known-off/unknown, stimulus parallel after
+                // the frame, session never closed first.
+                // Evidence verify escalates once if the
+                // standby session ignores it.
+                explicitPressGate(s); // CX preserved
+                if (sendPowerKey(s, KEY_POWER, e.seq,
+                        true, "power-direct")) {
+                    powerTaps.markAwaitingVerify(e.seq);
+                    if (currentTv != null) {
+                        wakeStimulus(currentTv);
+                    }
+                    schedulePowerVerify(s, e.seq);
+                    return PowerExec.DONE;
+                }
+                if (sessionTryWrite(s)) {
+                    return PowerExec.REFUSED;
+                }
+            } else if (live && lastPowerOn != null
+                    && lastPowerOn.booleanValue()
+                            == e.targetOn) {
+                return PowerExec.COMPLETE;
+            }
+            if (ready && s != null && !s.isOpen()) {
+                closeSession();
+                ready = false;
+            }
+            RemoteStoreChunk.Tv tv = currentTv;
+            if (tv == null) return PowerExec.REFUSED;
+            if (!requeuePowerEntry(e.seq, e.targetOn)) {
+                return PowerExec.REFUSED;
+            }
+            powerTaps.markPending(e.seq);
+            if (e.targetOn) {
+                wakeAndReconnect(tv);
+            } else {
+                quietReconnectForPower(e.seq, false);
+            }
+            return PowerExec.DONE;
+        }
+
+        /** Receipted Power/WAKEUP frame for an intent.
+         *  Async unwritten requeues the same seq/target
+         *  for reconnect replay; written is never
+         *  blind-retried. */
+        private boolean sendPowerKey(RemoteSessionChunk s,
+                int key, final long seq,
+                final boolean targetOn, String source) {
+            RemoteControlCore.Command cmd = coreCommand(
+                    RemoteControlCore.Kind.POWER, key,
+                    DIR_SHORT, null, 0, 0, source, seq);
+            return s.sendKey(key, DIR_SHORT, cmd.id,
+                    receiptSink(cmd, () ->
+                            onPowerFrameUnwritten(seq,
+                                    targetOn)));
+        }
+
+        /** A Power frame proved unwritten: preserve the
+         *  intent exactly once and reconnect (stimulus
+         *  only toward ON). No-op when the intent
+         *  already completed/expired or is already
+         *  queued for replay. */
+        private void onPowerFrameUnwritten(long seq,
+                boolean targetOn) {
+            if (shutdown || !wantConnected) return;
+            if (!powerTaps.isOutstanding(seq)) return;
+            if (powerTaps.phase() == RemoteControlCore
+                            .PowerTapSequencer.Phase.PENDING
+                    && inputQueue.containsSeq(seq)) {
+                return;
+            }
+            powerTaps.markPending(seq);
+            if (!requeuePowerEntry(seq, targetOn)) return;
+            RemoteStoreChunk.Tv tv = currentTv;
+            if (tv == null) return;
+            if (targetOn) {
+                wakeAndReconnect(tv);
+            } else {
+                quietReconnectForPower(seq, false);
+            }
+        }
+
+        /** Store the outstanding intent for replay with
+         *  its remaining intent TTL. @return false when
+         *  the queue is full or the intent already
+         *  outlived its TTL. Already-queued = true. */
+        private boolean requeuePowerEntry(long seq,
+                boolean targetOn) {
+            if (inputQueue.containsSeq(seq)) return true;
+            RemoteControlCore.PowerTapSequencer.Entry o =
+                    powerTaps.outstanding();
+            long now = System.currentTimeMillis();
+            long ttl = POWER_INTENT_TTL_MS;
+            if (o != null && o.seq == seq) {
+                ttl = o.pressedAtMs + POWER_INTENT_TTL_MS
+                        - now;
+                if (ttl <= 0L) return false;
+            }
+            boolean ok = inputQueue.offerPower(seq,
+                    targetOn, now, ttl);
+            syncIntentMirrors();
             return ok;
         }
 
-        /** Release one held Power tap, but only on
-         *  evidence: session ready, no Power intent
-         *  still queued/pending (the first toggle has
-         *  actually been decided/delivered), and this
-         *  call comes from a fresh state report or the
-         *  end of replay. Never blind, never merged. */
-        private void releaseNextPowerTap() {
-            if (shutdown || !wantConnected || !ready
-                    || powerTogglePending
-                    || !powerTaps.hasQueued()) {
-                return;
-            }
-            long seq = powerTaps.onStateReport(
-                    System.currentTimeMillis());
-            if (seq >= 0L) {
-                NexLog.note("remote",
-                        "power tap released seq=" + seq);
-                schedulePowerTapExpiry();
-                if (!executePowerToggle()) {
-                    powerTaps.clearOutstanding();
-                    releaseNextPowerTap();
-                }
+        /** Fresh TV report: always clears an executed
+         *  outstanding intent and releases exactly one
+         *  next tap (deferred while replay/settle or a
+         *  pre-ready report would race execution). A
+         *  pending intent consumes the report at replay
+         *  instead; an awaiting-verify intent still off
+         *  waits for its timed verify decision. */
+        private void onFreshPowerReport(boolean on) {
+            RemoteControlCore.PowerTapSequencer
+                    .ReportResult r = powerTaps
+                    .onFreshReport(on,
+                            System.currentTimeMillis());
+            if (r.action == RemoteControlCore
+                            .PowerTapSequencer
+                            .ReportAction.RELEASE
+                    && r.release != null) {
+                deferOrExecutePower(r.release);
             }
         }
 
-        private void schedulePowerTapExpiry() {
+        /** Satisfied/refused outstanding intent: promote
+         *  the next tap, executing it now unless replay
+         *  or a pre-ready state defers it. */
+        private void completePowerIntent(long seq,
+                boolean executed) {
+            RemoteControlCore.PowerTapSequencer.Entry next =
+                    powerTaps.completeOutstanding(seq,
+                            executed);
+            if (next != null) deferOrExecutePower(next);
+        }
+
+        private void deferOrExecutePower(
+                RemoteControlCore.PowerTapSequencer.Entry e) {
+            if (replaySettlePending || inDeliverIntents
+                    || !ready) {
+                powerReleaseDeferred = true;
+                return;
+            }
+            NexLog.note("remote",
+                    "power intent released seq=" + e.seq
+                    + " targetOn=" + e.targetOn);
+            schedulePowerTapExpiry();
+            executePowerIntentLoop(e);
+        }
+
+        /** Execute a release deferred by replay/settle/
+         *  pre-ready report, once replay has finished. */
+        private void releaseDeferredPower() {
+            if (!powerReleaseDeferred) return;
+            powerReleaseDeferred = false;
+            if (shutdown || !wantConnected) return;
+            RemoteControlCore.PowerTapSequencer.Entry o =
+                    powerTaps.outstanding();
+            if (o == null || powerTaps.phase()
+                    != RemoteControlCore.PowerTapSequencer
+                            .Phase.PENDING) {
+                return;
+            }
+            if (inputQueue.containsSeq(o.seq)) {
+                // Already queued for replay; that replay
+                // is its execution, do not decide twice.
+                return;
+            }
+            NexLog.note("remote",
+                    "power intent released seq=" + o.seq
+                    + " targetOn=" + o.targetOn);
+            schedulePowerTapExpiry();
+            executePowerIntentLoop(o);
+        }
+
+        /** DB Power verify at ~900ms after WAKEUP:
+         *  fresh report still differing from target =
+         *  one POWER; fresh report equal was already
+         *  completed by onFreshPowerReport; no fresh
+         *  report = one quiet reconnect to elicit state
+         *  and replay decides — never a blind toggle,
+         *  never a stale long-grace retry. */
+        private void schedulePowerVerify(
+                final RemoteSessionChunk s,
+                final long seq) {
+            final long reportSeqAtWake = powerReportSeq;
+            final long gen = powerGen;
             main.postDelayed(() -> {
-                java.util.List<Long> expired =
-                        powerTaps.expire(
-                                System.currentTimeMillis(),
-                                POWER_HOLD_MS);
-                for (long seq : expired) {
-                    NexLog.note("remote",
-                            "power tap expired seq=" + seq
-                            + " no fresh state, not sent");
+                if (shutdown || !wantConnected
+                        || gen != powerGen) {
+                    return;
                 }
-                if (!expired.isEmpty()) {
-                    // Bounded honest path: tell the user
-                    // on the notification; no blind
-                    // toggle, no silent vanish.
-                    RemoteNotifyChunk.onPowerTapExpired(ctx);
+                if (!powerTaps.isOutstanding(seq)
+                        || powerTaps.phase()
+                        != RemoteControlCore
+                                .PowerTapSequencer
+                                .Phase.AWAITING_VERIFY) {
+                    return;
                 }
-            }, POWER_HOLD_MS);
+                RemoteControlCore.PowerTapSequencer.Entry o =
+                        powerTaps.outstanding();
+                if (o == null) return;
+                boolean fresh = powerReportSeq
+                        != reportSeqAtWake;
+                if (fresh && Boolean.TRUE.equals(
+                        lastPowerOn)) {
+                    return; // fresh report cleared it
+                }
+                // DC: no fresh ON evidence (still-off or
+                // silent standby) escalates once to a
+                // fresh reconnect; replay decides on the
+                // fresh pre-ready report, unknown gets
+                // KEY_POWER (powerEscalatedSeq).
+                escalatePowerWake(seq);
+            }, 900L);
+        }
+
+        /** DC one evidence escalation per wake intent:
+         *  queue same seq + stimulus + fresh reconnect.
+         *  Never flips target, never blind second toggle
+         *  on the ignored session. */
+        private void escalatePowerWake(long seq) {
+            if (shutdown || !wantConnected
+                    || powerEscalatedSeq == seq) return;
+            RemoteControlCore.PowerTapSequencer.Entry o =
+                    powerTaps.outstanding();
+            if (o == null || o.seq != seq || !o.targetOn) {
+                return;
+            }
+            powerEscalatedSeq = seq;
+            powerTaps.markPending(seq);
+            if (!requeuePowerEntry(seq, true)) return;
+            RemoteStoreChunk.Tv tv = currentTv;
+            if (tv != null) wakeAndReconnect(tv);
+        }
+
+        /** One quiet reconnect per intent to elicit a
+         *  fresh report: close a ready (suspect/stale/
+         *  verify) session and attempt once, no wake
+         *  stimulus. An attempt already in flight is
+         *  left to deliver; it does not consume the
+         *  one reconnect. @return true when a reconnect
+         *  was actually started. */
+        private boolean quietReconnectForPower(long seq,
+                boolean targetOn) {
+            if (shutdown || !wantConnected
+                    || currentTv == null) {
+                return false;
+            }
+            if (quietReconnectSeq == seq) return false;
+            if (attemptInFlight && !ready) return false;
+            quietReconnectSeq = seq;
+            if (ready) {
+                closeSession();
+                ready = false;
+            }
+            attempt(currentTv, false);
+            return true;
+        }
+
+        /** Session died while a WAKEUP verify decision
+         *  was still owed: preserve the intent and
+         *  reconnect for replay instead of losing it. */
+        private void rescuePowerIntentOnClose() {
+            if (shutdown || !wantConnected) return;
+            RemoteControlCore.PowerTapSequencer.Entry o =
+                    powerTaps.outstanding();
+            if (o == null || powerTaps.phase()
+                    != RemoteControlCore.PowerTapSequencer
+                            .Phase.AWAITING_VERIFY) {
+                return;
+            }
+            onPowerFrameUnwritten(o.seq, o.targetOn);
+        }
+
+        /** Own-age expiry checks: queued taps on the
+         *  hold TTL, a pending intent on the intent
+         *  TTL. Notification seqs get the honest expiry
+         *  notice; pad synthetic seqs only log. */
+        private void schedulePowerTapExpiry() {
+            main.postDelayed(this::expirePowerTaps,
+                    POWER_HOLD_MS);
+            main.postDelayed(this::expirePowerTaps,
+                    POWER_INTENT_TTL_MS);
+        }
+
+        private void expirePowerTaps() {
+            RemoteControlCore.PowerTapSequencer
+                    .ExpireResult r = powerTaps.expire(
+                    System.currentTimeMillis(),
+                    POWER_HOLD_MS, POWER_INTENT_TTL_MS);
+            if (r.expiredOutstandingSeq
+                    != Long.MIN_VALUE) {
+                inputQueue.removeSeq(
+                        r.expiredOutstandingSeq);
+                syncIntentMirrors();
+            }
+            boolean notify = false;
+            for (long seq : r.expired) {
+                NexLog.note("remote",
+                        "power tap expired seq=" + seq
+                        + " no fresh state, not sent");
+                if (seq > 0L) notify = true;
+            }
+            if (notify) {
+                RemoteNotifyChunk.onPowerTapExpired(ctx);
+            }
+            if (r.release != null) {
+                deferOrExecutePower(r.release);
+            }
         }
 
         @Override public boolean sendKeyExact(
@@ -2591,7 +3084,24 @@ final class RemoteUiChunk {
                 return sendPowerToggleExact(seq);
             }
             RemoteSessionChunk sess = session;
-            if (sessionLive(sess) && !screenOff()) {
+            // CZ: screen-off/suspect/stale queues for
+            // fresh reconnect replay; ping-fresh live
+            // writes exact once now.
+            if (sessionTryWrite(sess) && screenOff()) {
+                final RemoteSessionChunk fs = sess;
+                return wakeScreenThen(fs,
+                        () -> {
+                            if (!fs.sendKey(keyCode, DIR_SHORT)
+                                    && !sessionTryWrite(fs)) {
+                                queueKeyExactAndWake(
+                                        keyCode, seq);
+                            }
+                        },
+                        () -> queueKeyExactAndWake(
+                                keyCode, seq));
+            }
+            if (sessionTryWrite(sess)) {
+                explicitPressGate(sess);
                 RemoteControlCore.Command kc =
                         core.newCommand("tv",
                                 RemoteControlCore.Kind.KEY,
@@ -2609,9 +3119,8 @@ final class RemoteUiChunk {
                         }))) {
                     return true;
                 }
-                if (sessionLive(sess)) return false;
+                if (sessionTryWrite(sess)) return false;
             }
-            dropStaleReadySession();
             return queueKeyExactAndWake(keyCode, seq);
         }
 
@@ -2625,48 +3134,6 @@ final class RemoteUiChunk {
             syncIntentMirrors();
             wakeAndReconnect(tv);
             return accepted;
-        }
-
-        private boolean executePowerToggle() {
-            if (shutdown || !wantConnected) return false;
-            RemoteSessionChunk s = session;
-            // BQ: a retained session silent since before
-            // the lock (no inbound frame for 30s+, ping
-            // negotiated or not) may be half-open — a
-            // Power frame into it vanishes and every tap
-            // does nothing. Reconnect and toggle on the
-            // fresh session instead.
-            if (sessionLive(s) && !s.silentBeyond(30_000L)) {
-                return sendKey(KEY_POWER, DIR_SHORT);
-            }
-            if (ready && s != null) {
-                closeSession();
-                ready = false;
-            }
-            if (!powerTogglePending) {
-                powerToggleAtElapsed =
-                        android.os.SystemClock
-                                .elapsedRealtime();
-                powerToggleTransportElapsed = 0L;
-                powerToggleAttemptFailed = false;
-            }
-            powerTogglePending = true;
-            boolean ok = queueKeyAndWake(KEY_POWER);
-            if (!ok) powerTogglePending = false;
-            main.postDelayed(() -> {
-                if (!shutdown && wantConnected && !ready
-                        && powerTogglePending
-                        && attemptInFlight
-                        && !attemptTransportUp
-                        && currentTv != null) {
-                    // No transport progress in 1.5s: TV
-                    // was down (evidence), restart against
-                    // the now-waking TV.
-                    powerToggleAttemptFailed = true;
-                    attempt(currentTv, false);
-                }
-            }, 1_500L);
-            return ok;
         }
 
         @Override public boolean sendKey(int keyCode, int direction) {
@@ -2688,38 +3155,34 @@ final class RemoteUiChunk {
                 // success — never queued (a queued short press
                 // has nothing held to release) and never a
                 // wake stimulus of its own.
-                if (sessionLive(s)) {
+                if (sessionTryWrite(s)) {
                     s.sendKey(keyCode, direction);
-                } else {
-                    dropStaleReadySession();
                 }
                 return true;
             }
-            if (sessionLive(s) && screenOff()) {
-                // BN: connected but screen off. Power toggles
-                // on directly (known-off report, verified
-                // retry behind it); any other button wakes
-                // first, then lands — no double tap.
-                if (keyCode == KEY_POWER) {
-                    if (s.sendKey(KEY_POWER, DIR_SHORT)) {
-                        scheduleWakeVerify(s, false, true);
-                        return true;
-                    }
-                    if (sessionLive(s)) return false;
-                } else {
+            if (keyCode == KEY_POWER) {
+                // DB: pad Power through the sequencer,
+                // short or long — never a queued/direct
+                // blind toggle around it.
+                return sendPowerToggle();
+            }
+            if (sessionTryWrite(s) && screenOff()) {
+                {
+
                     final RemoteSessionChunk fs = s;
                     return wakeScreenThen(fs,
                             () -> {
                                 if (!fs.sendKey(keyCode,
                                         DIR_SHORT)
-                                        && !sessionLive(fs)) {
+                                        && !sessionTryWrite(fs)) {
                                     queueKeyAndWake(keyCode);
                                 }
                             },
                             () -> queueKeyAndWake(keyCode));
                 }
             }
-            if (sessionLive(s)) {
+            if (sessionTryWrite(s)) {
+                explicitPressGate(s);
                 final int fk = keyCode;
                 RemoteControlCore.Command kc = coreCommand(
                         direction == DIR_END_LONG
@@ -2738,8 +3201,8 @@ final class RemoteUiChunk {
                                 }
                             }
                         } : null))) return true;
-                if (sessionLive(s)) {
-                    // Still live but the frame was refused
+                if (sessionTryWrite(s)) {
+                    // Still open but the frame was refused
                     // (writer backpressure): honest false, the
                     // watchdog/retry machinery owns the wedge.
                     return false;
@@ -2748,7 +3211,6 @@ final class RemoteUiChunk {
                 // not written, so queue it below instead of
                 // losing it.
             }
-            dropStaleReadySession();
             // Any key while down — swipe/dpad directions,
             // Back/Home/Apps, volume, mute, Enter, DEL, Power —
             // queues and wakes. START_LONG queues as SHORT: a
@@ -2773,11 +3235,62 @@ final class RemoteUiChunk {
         /** Magic packet off-thread; honest "Waking…" only once
          *  a packet was actually sent. Reconnect runs either way. */
         private void wake(final RemoteStoreChunk.Tv tv) {
+            wakeStimulus(tv);
+            if (!ready && !attemptInFlight) {
+                attempt(tv, false);
+            }
+        }
+
+        /** CY stimulus only: burst/WoL/Cast in parallel,
+         *  never closes/reconnects a ready session. */
+        private void wakeStimulus(
+                final RemoteStoreChunk.Tv tv) {
             if (probeOnly) return; // BL sleep never wakes
             long nowElapsed =
                     android.os.SystemClock.elapsedRealtime();
             if (wakeInFlight
                     && nowElapsed - wakeStartedElapsed <= 4_000L) {
+                // DB stimulus owed: a target-ON Power
+                // intent arriving inside the 4s
+                // suppression window is owed its stimulus
+                // when the window ends, generation- and
+                // seq-guarded so it never fires for a
+                // satisfied/abandoned intent or a newer
+                // stimulus that already covered it.
+                RemoteControlCore.PowerTapSequencer.Entry o =
+                        powerTaps.outstanding();
+                if (o != null && o.targetOn
+                        && owedStimulusSeq != o.seq) {
+                    owedStimulusSeq = o.seq;
+                    final long seq = o.seq;
+                    final long gen = powerGen;
+                    final long started = wakeStartedElapsed;
+                    final RemoteStoreChunk.Tv ftv = tv;
+                    long delay = Math.max(50L, 4_050L
+                            - (nowElapsed
+                                    - wakeStartedElapsed));
+                    main.postDelayed(() -> {
+                        if (owedStimulusSeq == seq) {
+                            owedStimulusSeq = 0L;
+                        }
+                        if (shutdown || !wantConnected
+                                || gen != powerGen
+                                || wakeStartedElapsed
+                                        != started) {
+                            return;
+                        }
+                        RemoteControlCore.PowerTapSequencer
+                                .Entry cur =
+                                powerTaps.outstanding();
+                        if (cur == null || cur.seq != seq
+                                || !cur.targetOn
+                                || Boolean.TRUE.equals(
+                                        lastPowerOn)) {
+                            return;
+                        }
+                        wakeStimulus(ftv);
+                    }, delay);
+                }
                 return;
             }
             wakeInFlight = true;
@@ -2858,7 +3371,6 @@ final class RemoteUiChunk {
             }, "nexplayer-tv-remote-wake");
             t.setDaemon(true);
             t.start();
-            if (!attemptInFlight) attempt(tv, false);
         }
 
         @Override public boolean sendText(String text) {
@@ -2877,13 +3389,13 @@ final class RemoteUiChunk {
                     RemotePbChunk.MAX_TEXT_CHARS,
                     selStart, selEnd);
             RemoteSessionChunk s = session;
-            if (sessionLive(s) && screenOff()) {
+            if (sessionTryWrite(s) && screenOff()) {
                 final RemoteSessionChunk fs = s;
                 return wakeScreenThen(fs,
                         () -> {
                             if (!fs.sendText(capped,
                                     sel[0], sel[1])
-                                    && !sessionLive(fs)) {
+                                    && !sessionTryWrite(fs)) {
                                 queueTextAndWake(capped,
                                         sel[0], sel[1]);
                             }
@@ -2891,7 +3403,8 @@ final class RemoteUiChunk {
                         () -> queueTextAndWake(capped,
                                 sel[0], sel[1]));
             }
-            if (sessionLive(s)) {
+            if (sessionTryWrite(s)) {
+                explicitPressGate(s);
                 final String ft = capped;
                 final int fs0 = sel[0];
                 final int fs1 = sel[1];
@@ -2909,9 +3422,8 @@ final class RemoteUiChunk {
                                 }
                             }
                         }))) return true;
-                if (sessionLive(s)) return false; // backpressure
+                if (sessionTryWrite(s)) return false; // backpressure
             }
-            dropStaleReadySession();
             // Typed while down: queue the diff edit in press
             // order (AF; contiguous appends coalesce in the
             // queue) and wake/reconnect for replay on ready.
@@ -2926,19 +3438,20 @@ final class RemoteUiChunk {
                 return false;
             }
             RemoteSessionChunk s = session;
-            if (sessionLive(s) && screenOff()) {
+            if (sessionTryWrite(s) && screenOff()) {
                 final RemoteSessionChunk fs = s;
                 return wakeScreenThen(fs,
                         () -> {
                             if (!fs.launchApp(RemoteAppsChunk
                                     .launchLink(pkg))
-                                    && !sessionLive(fs)) {
+                                    && !sessionTryWrite(fs)) {
                                 queueLaunchAndWake(pkg);
                             }
                         },
                         () -> queueLaunchAndWake(pkg));
             }
-            if (sessionLive(s)) {
+            if (sessionTryWrite(s)) {
+                explicitPressGate(s);
                 final String fp = pkg;
                 RemoteControlCore.Command lc = coreCommand(
                         RemoteControlCore.Kind.LAUNCH, 0,
@@ -2955,9 +3468,8 @@ final class RemoteUiChunk {
                         }))) {
                     return true;
                 }
-                if (sessionLive(s)) return false; // backpressure
+                if (sessionTryWrite(s)) return false; // backpressure
             }
-            dropStaleReadySession();
             // Launch while down / pre-ready / stale: queue in
             // press order for ready instead of writing it
             // pre-start or dropping it, and wake/reconnect.
@@ -3009,7 +3521,7 @@ final class RemoteUiChunk {
             syncIntentMirrors();
             boolean inputQueued = inputQueue.size() > 0
                     || pendingPowerUntil > now
-                    || powerTogglePending;
+                    || powerTaps.pendingCount() > 0;
             boolean recentInput = lastInputElapsed > 0L
                     && android.os.SystemClock
                             .elapsedRealtime()

@@ -73,8 +73,14 @@ final class RemoteInputQueueChunk {
         /** TYPE_TEXT insertion range in the old field (AF). */
         int selStart;
         int selEnd;
-        /** Notification tap sequence, 0 = ordinary. */
+        /** Notification tap sequence, 0 = ordinary;
+         *  negative = pad synthetic Power seq (DB). */
         long seq;
+        /** DB Power target state for a queued Power
+         *  entry, preserved across drain/requeue so
+         *  replay decides report-vs-target, never a
+         *  blind toggle. Meaningless for other keys. */
+        boolean targetOn;
 
         private Entry(int type, int keyCode, String payload,
                       int count, long expiresAt) {
@@ -118,6 +124,7 @@ final class RemoteInputQueueChunk {
             Entry e = new Entry(type, keyCode, payload,
                     count, expiresAt, selStart, selEnd);
             e.seq = seq;
+            e.targetOn = targetOn;
             return e;
         }
 
@@ -186,6 +193,43 @@ final class RemoteInputQueueChunk {
         e.seq = seq;
         entries.addLast(e);
         return true;
+    }
+
+    /** DB: queue the outstanding Power intent for
+     *  reconnect replay, seq + target preserved. The
+     *  sequencer (RemoteControlCore) owns admission;
+     *  this only stores the replay entry. A second
+     *  entry with the same seq is a duplicate requeue
+     *  and is refused, so replay can never decide the
+     *  same intent twice.
+     *  @return false if full, expired, or duplicate. */
+    synchronized boolean offerPower(long seq,
+            boolean targetOn, long nowMs, long ttlMs) {
+        if (seq == 0L || ttlMs <= 0L) return false;
+        pruneExpired(nowMs);
+        if (containsSeq(seq)) return false;
+        if (entries.size() >= MAX_ENTRIES) return false;
+        Entry e = Entry.key(
+                RemoteSessionChunk.KEY_POWER, 1,
+                nowMs + ttlMs);
+        e.seq = seq;
+        e.targetOn = targetOn;
+        entries.addLast(e);
+        return true;
+    }
+
+    synchronized boolean containsSeq(long seq) {
+        if (seq == 0L) return false;
+        for (Entry e : entries) {
+            if (e.seq == seq) return true;
+        }
+        return false;
+    }
+
+    /** Drop the queued entry for {@code seq} (its
+     *  intent expired or was abandoned). */
+    synchronized boolean removeSeq(long seq) {
+        return entries.removeIf(e -> e.seq == seq);
     }
 
     synchronized boolean offerKey(int keyCode, long nowMs,
@@ -297,10 +341,27 @@ final class RemoteInputQueueChunk {
         if (undelivered == null || undelivered.isEmpty()) {
             return 0;
         }
+        // DB replay hygiene: an exact-seq entry already
+        // queued (async unwritten racing a synchronous
+        // requeue) is never duplicated.
+        java.util.List<Entry> fresh =
+                new java.util.ArrayList<>();
+        for (Entry e : undelivered) {
+            if (e.seq != 0L && containsSeq(e.seq)) {
+                continue;
+            }
+            boolean dup = false;
+            for (Entry f : fresh) {
+                if (e.seq != 0L && f.seq == e.seq) {
+                    dup = true; break;
+                }
+            }
+            if (!dup) fresh.add(e);
+        }
         int room = MAX_ENTRIES - entries.size();
-        int take = Math.min(room, undelivered.size());
+        int take = Math.min(room, fresh.size());
         for (int i = take - 1; i >= 0; i--) {
-            entries.addFirst(undelivered.get(i).copy());
+            entries.addFirst(fresh.get(i).copy());
         }
         return take;
     }

@@ -190,10 +190,13 @@ final class RemoteStoreChunk {
             boolean samePin = !tv.pin.isEmpty()
                     && old.pin.equalsIgnoreCase(tv.pin);
             if (sameHost || samePin) {
-                // Hand-typed MAC is kept only for the same
-                // TV (same pin): a different TV at this
-                // address must not inherit the wake target.
-                if (samePin && inheritedMac.isEmpty()) {
+                // CX: MAC kept for same pin OR same host
+                // re-pair (user-initiated save at the same
+                // address); CQ fresh identity changed the
+                // pin and dropped the learned MAC, killing
+                // WoL. Learned MAC re-verifies on ready.
+                if ((samePin || sameHost)
+                        && inheritedMac.isEmpty()) {
                     inheritedMac = old.mac;
                 }
                 at = i;

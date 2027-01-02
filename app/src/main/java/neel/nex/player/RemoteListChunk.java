@@ -140,6 +140,7 @@ final class RemoteListChunk {
             @Override public void run() {
                 final java.util.List<RemoteStoreChunk.Tv> tvs =
                         RemoteStoreChunk.list(a);
+                // DC: MAC manual only, no auto-learn.
                 main.post(new Runnable() {
                     @Override public void run() {
                         if (gen != refreshGen) return;
@@ -207,13 +208,9 @@ final class RemoteListChunk {
                 .create()).show();
     }
 
-    /**
-     * Manual Wake-on-LAN MAC entry. Manual is the only honest
-     * route: Android blocks ARP/neighbour reads for apps and
-     * the mDNS TXT address is Bluetooth, not the NIC MAC
-     * (RemoteWakeChunk). Empty clears. Invalid input keeps the
-     * dialog open with the error shown.
-     */
+    /** DC Wake-on-LAN MAC page: manual entry only.
+     *  Auto-detect removed (firmware exposes none);
+     *  saved MAC is used for WoL stimulus. */
     private void showMacEntry(final RemoteStoreChunk.Tv tv) {
         final EditText input = new EditText(a);
         input.setHint(R.string.remote_mac_hint);
@@ -225,8 +222,10 @@ final class RemoteListChunk {
                 | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         int pad = Math.round(20f
                 * a.getResources().getDisplayMetrics().density);
-        android.widget.FrameLayout wrap =
-                new android.widget.FrameLayout(a);
+        android.widget.LinearLayout wrap =
+                new android.widget.LinearLayout(a);
+        wrap.setOrientation(
+                android.widget.LinearLayout.VERTICAL);
         wrap.setPadding(pad, pad / 2, pad, 0);
         wrap.addView(input);
         final AlertDialog d = new AlertDialog.Builder(a)

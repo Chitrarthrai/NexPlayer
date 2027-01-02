@@ -332,10 +332,325 @@ final class RemoteGraceChunk {
         return RemoteNotifyChunk.instantEnabled(ctx);
     }
 
+    // ---- DB return/tick revalidation ---------------------------
+    // Return (onStart/onResume/openRemote) and the Instant
+    // tick must judge the session by session truth, not by
+    // isConnectingOrConnected() alone: that pair reads a
+    // suspect ready socket (7.5-15s ping silence) as
+    // Connected, a wedged attempt as Connecting forever, a
+    // wrong-TV session as live, and a terminal re-pair as
+    // merely down. DB rules, both paths identical:
+    //  - ping-fresh live (sessionLive, suspect included):
+    //    resync status only, touch nothing — no connect,
+    //    no reassertActive, no manufactured input time.
+    //  - suspect / stale / closed: quiet reconnect NOW
+    //    (BV: no wake stimulus; return/tick is not input).
+    //  - attempt in flight >60s, or a session/attempt for
+    //    the wrong TV (host or pin): restart, bounded to
+    //    one restart per controller per 60s.
+    //  - down: retry now, bypassing the idle ladder
+    //    (tick keeps only a 30s floor, its own cadence;
+    //    screen-on force and pad return bypass even that).
+    //  - terminal re-pair latch: respected, never
+    //    reconnected by return/tick. Only an explicit
+    //    list tap / fresh pairing (different pin) clears it.
+    // Suspect truth today comes from controlTick(): armed+
+    // held, it drops a suspect socket and starts the quiet
+    // attempt inside the core, so connected->connecting
+    // across the call proves suspect, still-connected
+    // proves ping-fresh. Unarmed (Instant off) there is no
+    // suspect probe in the Controller contract yet, so a
+    // connected session is resynced untouched and the
+    // suspect window stays a Ui-hook item (see DbResult).
+
+    enum DbAction {
+        /** Ping-fresh / young attempt: status resync only. */
+        RESYNC_ONLY,
+        /** Suspect/stale/closed/wrong-TV: quiet reconnect. */
+        QUIET_RECONNECT_NOW,
+        /** Stuck/wrong-TV attempt: bounded restart. */
+        RESTART_ATTEMPT,
+        /** Down: retry now, ladder bypassed. */
+        DOWN_RETRY_NOW,
+        /** Terminal re-pair: do not reconnect. */
+        RESPECT_TERMINAL,
+        NOOP
+    }
+
+    /** What the pad should show after revalidation.
+     *  statusState is a RemoteUiChunk STATE_* or -1 for
+     *  no change; the pad applies it transition-only, so
+     *  a resync can never close the keyboard or clear
+     *  typed text. Transient states report CONNECTING,
+     *  never DISCONNECTED (that state closes typing). */
+    static final class DbResult {
+        final DbAction action;
+        final int statusState;
+
+        DbResult(DbAction action, int statusState) {
+            this.action = action;
+            this.statusState = statusState;
+        }
+    }
+
+    static final long DB_ATTEMPT_STUCK_MS = 60_000L;
+    static final long DB_RESTART_MIN_GAP_MS = 60_000L;
+    static final long DB_TICK_DOWN_FLOOR_MS = 30_000L;
+
+    /** Pure DB decision. Session truth in, action out;
+     *  execution (and its bounds) lives in dbRevalidate. */
+    static DbAction dbDecide(boolean shutdown,
+            boolean terminalRepair, boolean wrongTv,
+            boolean pingFreshLive,
+            boolean connectedUnproven, boolean suspect,
+            boolean staleOrClosed, boolean attemptInFlight,
+            long attemptAgeMs, boolean down,
+            boolean restartBoundAllows) {
+        if (shutdown) return DbAction.NOOP;
+        if (terminalRepair) {
+            return DbAction.RESPECT_TERMINAL;
+        }
+        if (wrongTv) {
+            // A live/down wrong-TV session switches with a
+            // plain quiet connect; an in-flight wrong-TV
+            // attempt ignores connectQuiet, so it needs
+            // the bounded restart.
+            if (!attemptInFlight) {
+                return DbAction.QUIET_RECONNECT_NOW;
+            }
+            return restartBoundAllows
+                    ? DbAction.RESTART_ATTEMPT
+                    : DbAction.RESYNC_ONLY;
+        }
+        if (pingFreshLive || connectedUnproven) {
+            return DbAction.RESYNC_ONLY;
+        }
+        if (suspect || staleOrClosed) {
+            return DbAction.QUIET_RECONNECT_NOW;
+        }
+        if (attemptInFlight) {
+            if (attemptAgeMs > DB_ATTEMPT_STUCK_MS) {
+                return restartBoundAllows
+                        ? DbAction.RESTART_ATTEMPT
+                        : DbAction.RESYNC_ONLY;
+            }
+            return DbAction.RESYNC_ONLY;
+        }
+        if (down) return DbAction.DOWN_RETRY_NOW;
+        return DbAction.RESYNC_ONLY;
+    }
+
+    // Terminal re-pair latch (host tag + pin, never host):
+    // set by the pad listener, respected by every return/
+    // tick revalidation, cleared only by an explicit list
+    // open, a fresh pairing (pin differs, so it never
+    // matches) or unpair. In-process only today; a Ui-side
+    // latch is still needed for terminal while the pad
+    // listener is detached (armed background).
+    private static String dbTerminalHostTag;
+    private static String dbTerminalPin;
+
+    static void noteTerminalRepair(RemoteStoreChunk.Tv tv) {
+        if (tv == null) return;
+        dbTerminalHostTag =
+                RemoteIdentityChunk.hostTag(tv.host);
+        dbTerminalPin = tv.pin;
+        dbConnectingSince = 0L;
+    }
+
+    static void clearTerminalRepair(
+            RemoteStoreChunk.Tv tv) {
+        if (tv != null && dbTerminalLatched(tv)) {
+            dbTerminalHostTag = null;
+            dbTerminalPin = null;
+        }
+    }
+
+    static boolean dbTerminalLatched(
+            RemoteStoreChunk.Tv tv) {
+        return tv != null && dbTerminalHostTag != null
+                && dbTerminalHostTag.equals(
+                        RemoteIdentityChunk.hostTag(tv.host))
+                && tv.pin.equals(dbTerminalPin);
+    }
+
+    // Attempt-age tracking: first time this controller was
+    // seen connecting-not-connected for this TV (tick and
+    // pad-stop observations included, so an attempt that
+    // wedged while away is already aged on return).
+    private static long dbConnectingSince;
+    private static Object dbConnectingController;
+    private static String dbConnectingHostTag;
+    private static long dbLastRestartAt;
+    private static Object dbLastRestartController;
+
+    private static boolean dbRestartBoundAllows(
+            RemoteUiChunk.Controller c, long now) {
+        return dbLastRestartController != c
+                || dbLastRestartAt == 0L
+                || now - dbLastRestartAt
+                        >= DB_RESTART_MIN_GAP_MS;
+    }
+
+    /** Pad return: onStart / onResume / openRemote.
+     *  Call BEFORE onPadOpened overwrites the holder, or
+     *  wrong-TV truth is lost. Quiet only (BV). */
+    static DbResult revalidateOnReturn(Context ctx,
+            RemoteUiChunk.Controller c,
+            RemoteStoreChunk.Tv wanted) {
+        return dbRevalidate(ctx, c, wanted, false, true);
+    }
+
+    /** Instant tick / screen-on force. Same truth, same
+     *  actions; down-retry keeps the 30s tick floor
+     *  unless forced. Caller keeps the service alive. */
+    static DbResult revalidateTick(Context ctx,
+                                   boolean force) {
+        return dbRevalidate(ctx, controller, tv, true,
+                force);
+    }
+
+    private static DbResult dbRevalidate(Context ctx,
+            RemoteUiChunk.Controller c,
+            RemoteStoreChunk.Tv wanted, boolean tick,
+            boolean force) {
+        if (c == null || wanted == null) {
+            return new DbResult(DbAction.NOOP, -1);
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (c.isShutdown()) {
+            return new DbResult(DbAction.NOOP, -1);
+        }
+        if (dbTerminalLatched(wanted)) {
+            dbConnectingSince = 0L;
+            return new DbResult(
+                    DbAction.RESPECT_TERMINAL,
+                    RemoteUiChunk.STATE_DISCONNECTED);
+        }
+        boolean connected = c.isConnected();
+        boolean connecting =
+                c.isConnectingOrConnected() && !connected;
+        // Wrong TV: a live/connecting session that is not
+        // provably for the wanted host+pin. Holder truth
+        // only exists before onPadOpened; down is not
+        // wrong, it is just down (connect switches TV).
+        boolean wrongTv = (connected || connecting)
+                && !(holds(c) && tv != null
+                        && wanted.host.equals(tv.host)
+                        && wanted.pin.equals(tv.pin));
+        boolean suspect = c.dbSuspect();
+        boolean pingFresh = c.dbPingFreshLive();
+        if (!wrongTv && armed && instantEnabled(ctx)
+                && !suspect && !pingFresh && connected) {
+            // Fallback for controllers without DB truth:
+            // core tick drops suspect and starts quiet
+            // attempt; connected->connecting proves it.
+            c.setPadSessionHeld(true);
+            c.controlTick();
+            boolean nowConnected = c.isConnected();
+            boolean nowConnecting =
+                    c.isConnectingOrConnected()
+                            && !nowConnected;
+            if (connected && nowConnecting) suspect = true;
+            connected = nowConnected;
+            connecting = nowConnecting;
+            pingFresh = connected && !suspect;
+        }
+        if (suspect) { connected = false; }
+        connecting = c.dbAttemptInFlight() || connecting;
+        boolean connectedUnproven = connected && !pingFresh;
+        boolean down = !connected && !connecting;
+        // Stale/closed-ready reads exactly like down in
+        // the current contract (not connected, no attempt
+        // in flight); both take the same quiet reconnect
+        // now, so the adapter folds them into down and
+        // dbDecide keeps the stale input for the Ui hook.
+        long attemptAgeMs = 0L;
+        if (connecting && !suspect) {
+            String tag =
+                    RemoteIdentityChunk.hostTag(wanted.host);
+            if (dbConnectingSince == 0L
+                    || dbConnectingController != c
+                    || !tag.equals(dbConnectingHostTag)) {
+                dbConnectingSince = now;
+                dbConnectingController = c;
+                dbConnectingHostTag = tag;
+            }
+            attemptAgeMs = Math.max(now - dbConnectingSince,
+                    c.dbAttemptAgeMs());
+        } else {
+            dbConnectingSince = 0L;
+            dbConnectingController = null;
+            dbConnectingHostTag = null;
+        }
+        DbAction action = dbDecide(false, false, wrongTv,
+                pingFresh, connectedUnproven, suspect,
+                false, connecting, attemptAgeMs, down,
+                dbRestartBoundAllows(c, now));
+        int status = RemoteUiChunk.STATE_CONNECTING;
+        switch (action) {
+            case RESYNC_ONLY:
+                status = connected
+                        ? RemoteUiChunk.STATE_CONNECTED
+                        : RemoteUiChunk.STATE_CONNECTING;
+                break;
+            case QUIET_RECONNECT_NOW:
+                // Suspect already reconnecting inside
+                // controlTick: touch nothing more. Every
+                // other quiet reconnect starts here, now,
+                // with no stimulus.
+                lastKeepConnectAt = now;
+                c.reconnectQuietNow(wanted);
+                break;
+            case RESTART_ATTEMPT:
+                // Bounded restart of a wedged/wrong-TV
+                // attempt: connectQuiet alone is ignored
+                // while an attempt is in flight, so the
+                // attempt is torn down first. The pad
+                // suppresses the transient DISCONNECTED
+                // status around return calls, so typing
+                // survives; a Ui restartAttemptQuiet hook
+                // would also keep the input queue.
+                dbLastRestartAt = now;
+                dbLastRestartController = c;
+                dbConnectingSince = now;
+                dbConnectingController = c;
+                dbConnectingHostTag =
+                        RemoteIdentityChunk
+                                .hostTag(wanted.host);
+                lastKeepConnectAt = now;
+                c.restartAttemptQuiet(wanted);
+                break;
+            case DOWN_RETRY_NOW:
+                if (tick && !force
+                        && lastKeepConnectAt != 0L
+                        && now - lastKeepConnectAt
+                                < DB_TICK_DOWN_FLOOR_MS) {
+                    // Ladder bypassed, tick floor kept:
+                    // retry is due at the next tick, the
+                    // pad honestly reads Connecting.
+                    action = DbAction.RESYNC_ONLY;
+                    break;
+                }
+                lastKeepConnectAt = now;
+                c.reconnectQuietNow(wanted);
+                break;
+            default:
+                break;
+        }
+        if (action != DbAction.RESYNC_ONLY) {
+            NexLog.note("remote", "db revalidate action="
+                    + action + " tick=" + tick
+                    + " suspect=" + suspect
+                    + " wrongTv=" + wrongTv
+                    + " attemptAgeMs=" + attemptAgeMs);
+        }
+        return new DbResult(action, status);
+    }
+
     /** Service tick / screen-on pre-warm. Quiet only —
      *  never wakes a screen-off TV; explicit input wakes.
-     *  Reconnect attempts throttled so a standby TV is not
-     *  hammered; the controller's own retry heals drops. */
+     *  DB revalidation owns suspect/down/attempt truth. */
     private static long lastKeepConnectAt;
     private static int tickFailures;
     static boolean instantTick(Context ctx, boolean force) {
@@ -374,24 +689,16 @@ final class RemoteGraceChunk {
         // dismissed notification.
         if (tv != null) RemoteNotifyChunk.ensurePosted(app, tv);
         controller.setPadSessionHeld(true);
-        // Core tick: suspect socket drops + quiet
-        // reconnects inside; HOLD keeps warm session.
-        controller.controlTick();
-        if (!controller.isConnectingOrConnected()) {
-            long now = android.os.SystemClock.elapsedRealtime();
-            // Idle ladder: tick never hammer-connects an
-            // unreachable TV. Explicit input/screen-on
-            // force resets immediately.
-            long gap = RemoteControlCore.idleBackoffMs(
-                    tickFailures);
-            if (force || now - lastKeepConnectAt >= gap) {
-                lastKeepConnectAt = now;
-                tickFailures++;
-                controller.connectQuiet(tv);
-            }
-        } else {
-            tickFailures = 0;
-        }
+        // DB: tick revalidates by session truth (suspect
+        // included). Ping-fresh touches nothing, suspect/
+        // stale/down quiet-reconnects now with the idle
+        // ladder bypassed (30s tick floor unless forced),
+        // a >60s attempt restarts bounded, and a terminal
+        // re-pair latch is respected. No stimulus, ever:
+        // the tick is not explicit input (BV).
+        DbResult db = revalidateTick(app, force);
+        tickFailures = db.action == DbAction.DOWN_RETRY_NOW
+                ? tickFailures + 1 : 0;
         return true;
     }
 
@@ -552,6 +859,15 @@ final class RemoteGraceChunk {
      *  true if the holder matched (caller also disconnects its
      *  own controller reference, which is normally the same). */
     static boolean onTvRemoved(Context ctx, String host) {
+        // DB: unpair ends the terminal latch for this TV
+        // even when the holder is another TV; a later
+        // fresh pairing starts clean.
+        if (host != null && dbTerminalHostTag != null
+                && dbTerminalHostTag.equals(
+                        RemoteIdentityChunk.hostTag(host))) {
+            dbTerminalHostTag = null;
+            dbTerminalPin = null;
+        }
         if (host == null || tv == null || !host.equals(tv.host)) {
             return false;
         }
@@ -589,6 +905,18 @@ final class RemoteGraceChunk {
     static boolean armGrace(Context ctx, Object activity) {
         if (controller == null || tv == null) {
             return false;
+        }
+        // DB: age an in-flight attempt from pad-stop, so
+        // one that wedges while away is already >60s old
+        // when return revalidation judges it.
+        if (controller.isConnectingOrConnected()
+                && !controller.isConnected()
+                && dbConnectingSince == 0L) {
+            dbConnectingSince =
+                    SystemClock.elapsedRealtime();
+            dbConnectingController = controller;
+            dbConnectingHostTag =
+                    RemoteIdentityChunk.hostTag(tv.host);
         }
         if (owner != activity) {
             // CC owner race: a recreated/newer pad instance
@@ -870,6 +1198,12 @@ final class RemoteGraceChunk {
         tv = null;
         owner = null;
         paused = false;
+        // DB attempt age ends with the holder; the
+        // terminal latch and restart bound deliberately
+        // survive (return/tick must keep respecting both).
+        dbConnectingSince = 0L;
+        dbConnectingController = null;
+        dbConnectingHostTag = null;
     }
 
     private static void watchPrefs(Context app) {

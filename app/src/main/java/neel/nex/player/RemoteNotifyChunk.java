@@ -71,7 +71,7 @@ final class RemoteNotifyChunk {
      *  press (QS/widget) while the armed session
      *  reconnects. Released on schedule, never held
      *  continuously; armed idle holds no locks. */
-    private static final long LOCK_BURST_MS = 20_000L;
+    private static final long LOCK_BURST_MS = 75_000L; // CZ covers pending intent TTL
     /** Monotonic tap sequence: every notification
      *  button delivery gets the next value atomically
      *  at enqueue, so fast/double taps are distinct
@@ -640,9 +640,11 @@ final class RemoteNotifyChunk {
         if (!live) return false;
         powerNotice = false;
         if (!RemoteGraceChunk.padForeground()
-                && !retained.isConnected()) {
-            // Burst locks only while reconnecting in the
-            // background; a live armed tap holds none.
+                && retained
+                        .explicitPressNeedsBurstLocks()) {
+            // CY burst locks whenever background press
+            // may queue/reconnect/wake (suspect/screen-off
+            // included), bounded release ready/expiry.
             acquireBurstLocks(app, retained);
         }
         long seq = tapSeq.incrementAndGet();
