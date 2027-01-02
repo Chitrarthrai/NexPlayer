@@ -15,5 +15,5 @@ public class RemoteCnGuardTest{
   assertFalse(u.contains("PAIRING_ACTIVE"));
   assertFalse(g.contains("pairingActive()"));
   String gr=new String(Files.readAllBytes(Paths.get("build.gradle")),"UTF-8");
-  assertTrue(gr.contains("versionCode 223"));assertTrue(gr.contains("'8.2.23'"));}
+  assertTrue(gr.contains("versionCode 230"));assertTrue(gr.contains("'8.2.30'"));}
 }

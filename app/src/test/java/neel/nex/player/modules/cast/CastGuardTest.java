@@ -317,8 +317,8 @@ public class CastGuardTest {
 
     @Test public void versionAndR8Keeps() throws Exception {
         String gradle = read(repoFile("app/build.gradle"));
-        assertTrue(gradle.contains("versionCode 223"));
-        assertTrue(gradle.contains("'8.2.23'"));
+        assertTrue(gradle.contains("versionCode 230"));
+        assertTrue(gradle.contains("'8.2.30'"));
         String proguard = read(repoFile("app/proguard-rules.pro"));
         for (String iface : new String[]{"ModuleHost",
                 "NexModule", "NexModulePlayerControls",

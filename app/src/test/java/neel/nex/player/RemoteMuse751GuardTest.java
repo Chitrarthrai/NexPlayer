@@ -78,11 +78,7 @@ public class RemoteMuse751GuardTest {
         assertTrue(body.contains(
                 "urn:x-cast:com.google.cast.tp.connection"));
         assertTrue(body.contains("{\"type\":\"CONNECT\"}"));
-        assertEquals("AA:BB:CC:DD:EE:FF",
-                RemoteWakeChunk.macFromEureka(
-                        "{\"mac_address\":\"aa:bb:cc:dd:ee:ff\"}"));
-        assertEquals("", RemoteWakeChunk.macFromEureka("{}"));
-        assertEquals("", RemoteWakeChunk.macFromEureka(null));
+        // DC: MAC manual only, no eureka learn.
         assertEquals(224, RemoteUiChunk.KEY_WAKEUP);
     }
 

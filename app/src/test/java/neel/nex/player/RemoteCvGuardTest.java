@@ -17,4 +17,4 @@ public class RemoteCvGuardTest{
   // CU keyboard frozen.
   String pad=read("src/main/java/neel/nex/player/RemotePadChunk.java");
   assertTrue(pad.contains("scheduleMirror()"));assertTrue(pad.contains("90L"));
-  String g=read("build.gradle");assertTrue(g.contains("versionCode 223"));assertTrue(g.contains("'8.2.23'"));}}
+  String g=read("build.gradle");assertTrue(g.contains("versionCode 230"));assertTrue(g.contains("'8.2.30'"));}}

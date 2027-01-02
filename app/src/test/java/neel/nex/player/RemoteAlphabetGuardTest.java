@@ -58,7 +58,7 @@ public class RemoteAlphabetGuardTest {
 
     @Test public void hWakeupForAnyQueuedInput() throws Exception {
         String ui = read("src/main/java/neel/nex/player/RemoteUiChunk.java");
-        assertTrue(ui.contains("WAKEUP first for ANY queued input"));
+        assertTrue(ui.contains("WAKEUP first for queued non-Power input"));
         assertFalse(ui.contains("if (powerQueued && !s.sendKey(KEY_WAKEUP"));
         assertTrue(ui.contains("attemptStartedElapsed"));
     }

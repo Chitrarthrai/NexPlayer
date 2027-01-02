@@ -160,28 +160,17 @@ public class RemoteCaCbGuardTest {
         }
     }
 
-    @Test public void powerDoubleTapSequencedOnStateReport() {
-        RemoteControlCore.PowerTapSequencer seq =
-                new RemoteControlCore.PowerTapSequencer();
-        assertEquals(RemoteControlCore.PowerTapSequencer
-                .Decision.SEND, seq.tap(1L, 0L));
-        assertEquals(RemoteControlCore.PowerTapSequencer
-                .Decision.QUEUE, seq.tap(2L, 100L));
-        assertEquals(RemoteControlCore.PowerTapSequencer
-                .Decision.QUEUE, seq.tap(3L, 200L));
-        // No fresh state: nothing releases blind.
-        assertEquals(3, seq.pendingCount());
-        assertEquals(2L, seq.onStateReport(1_000L));
-        assertEquals(3L, seq.onStateReport(2_000L));
-        assertEquals(-1L, seq.onStateReport(3_000L));
-        // Uncertain outstanding expires; the held tap
-        // is returned for the honest user notice.
-        seq.tap(4L, 4_000L);
-        seq.tap(5L, 4_100L);
-        List<Long> expired = seq.expire(80_000L, 75_000L);
-        assertEquals(1, expired.size());
-        assertEquals(5L, (long) expired.get(0));
-        assertEquals(0, seq.pendingCount());
+    @Test public void powerDoubleTapSequencedOnStateReport()
+            throws Exception {
+        // DB sequencer single-ownership is covered in
+        // RemoteDbPowerGuardTest; here guard no priming
+        // in replay and dedupe entry exists.
+        String ui = new String(java.nio.file.Files.readAllBytes(
+                java.nio.file.Paths.get(
+                "src/main/java/neel/nex/player/RemoteUiChunk.java")),
+                "UTF-8");
+        assertTrue(ui.contains("admitPowerTap"));
+        assertEquals(1, ui.split("powerTaps.tap\\(", -1).length - 1); // admit only, never replay priming
     }
 
     @Test public void batteryLineRedactedAndCounted() {

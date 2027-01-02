@@ -22,6 +22,6 @@ public class RemoteCrGuardTest {
     assertFalse(w.contains("ACTION_CLOSE_SYSTEM_DIALOGS"));
     assertFalse(w.contains("watchForSeen"));
     String gr=read("build.gradle");
-    assertTrue(gr.contains("versionCode 223"));assertTrue(gr.contains("'8.2.23'"));
+    assertTrue(gr.contains("versionCode 230"));assertTrue(gr.contains("'8.2.30'"));
   }
 }

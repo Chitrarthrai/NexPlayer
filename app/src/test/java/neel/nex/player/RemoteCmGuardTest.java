@@ -11,5 +11,5 @@ public class RemoteCmGuardTest{
   assertTrue(s.contains("> 10_000L)"));
   assertFalse(s.contains("WRITE_FAIL_MS"));
   String g=new String(Files.readAllBytes(Paths.get("build.gradle")),"UTF-8");
-  assertTrue(g.contains("versionCode 223"));assertTrue(g.contains("'8.2.23'"));}
+  assertTrue(g.contains("versionCode 230"));assertTrue(g.contains("'8.2.30'"));}
 }

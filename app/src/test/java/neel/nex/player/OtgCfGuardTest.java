@@ -105,7 +105,7 @@ public class OtgCfGuardTest {
                     Files.readAllBytes(f.toPath()),
                     StandardCharsets.UTF_8);
         }
-        assertTrue(g != null && g.contains("versionCode 223"));
-        assertTrue(g.contains("'8.2.23'"));
+        assertTrue(g != null && g.contains("versionCode 230"));
+        assertTrue(g.contains("'8.2.30'"));
     }
 }

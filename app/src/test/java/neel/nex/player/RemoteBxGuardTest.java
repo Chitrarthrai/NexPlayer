@@ -81,7 +81,7 @@ public class RemoteBxGuardTest {
 
     @Test public void version202() throws Exception {
         String gradle = read("build.gradle");
-        assertTrue(gradle.contains("versionCode 223"));
-        assertTrue(gradle.contains("'8.2.23'"));
+        assertTrue(gradle.contains("versionCode 230"));
+        assertTrue(gradle.contains("'8.2.30'"));
     }
 }

@@ -10,4 +10,4 @@ public class RemoteCuGuardTest{
   for(String f:new String[]{"coral","sage","ocean","lavender","charcoal","warm_arcs","warm_dots","warm_blob"}){
    String l=read("src/main/res/layout/widget_nexremote_"+f+"_compact.xml");
    assertTrue(l.contains("<Chronometer"));assertTrue(l.contains("widgetNexRemoteTimerText"));}
-  String g=read("build.gradle");assertTrue(g.contains("versionCode 223"));assertTrue(g.contains("'8.2.23'"));}}
+  String g=read("build.gradle");assertTrue(g.contains("versionCode 230"));assertTrue(g.contains("'8.2.30'"));}}

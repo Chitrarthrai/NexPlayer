@@ -387,7 +387,7 @@ public class RemoteInputQueueChunkTest {
         // Replay on ready, Power first as WAKEUP.
         assertTrue(ui.contains("deliverIntents(session)"));
         assertTrue(ui.contains("inputQueue.drainFresh("));
-        assertTrue(ui.contains("s.sendKey(KEY_WAKEUP, DIR_SHORT)"));
+        assertTrue(ui.contains("powerTargetKey"));
         assertTrue(ui.contains("inputQueue.requeueFront("));
         // Cleared on disconnect/shutdown/TV change.
         assertTrue(ui.contains("inputQueue.clear()"));

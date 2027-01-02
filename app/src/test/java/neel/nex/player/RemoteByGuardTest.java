@@ -17,8 +17,8 @@ public class RemoteByGuardTest {
     }
     @Test public void version202() throws Exception {
         String g = read("build.gradle");
-        assertTrue(g.contains("versionCode 223"));
-        assertTrue(g.contains("'8.2.23'"));
+        assertTrue(g.contains("versionCode 230"));
+        assertTrue(g.contains("'8.2.30'"));
     }
     @Test public void optInDefaultOffBothModes() throws Exception {
         String prefs = read("src/main/java/neel/nex/player/Prefs.java");

@@ -11,5 +11,5 @@ public class RemoteCpGuardTest{
   int save=u.indexOf("commitPairedIdentity(",close),paired=u.indexOf("cb.onPaired(pinHex)",save);
   assertTrue(ack>0&&close>ack&&save>close&&paired>save);
   String gr=new String(Files.readAllBytes(Paths.get("build.gradle")),"UTF-8");
-  assertTrue(gr.contains("versionCode 223"));assertTrue(gr.contains("'8.2.23'"));}
+  assertTrue(gr.contains("versionCode 230"));assertTrue(gr.contains("'8.2.30'"));}
 }

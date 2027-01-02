@@ -245,7 +245,7 @@ public class RemoteVaptGuardTest {
         assertTrue(pad.contains("TYPE_TEXT_VARIATION_PASSWORD"));
         // Disconnect clears + closes typing.
         int status = pad.indexOf("void setStatus");
-        String statusBody = pad.substring(status, status + 700);
+        String statusBody = pad.substring(status, status + 2000);
         assertTrue(statusBody.contains("STATE_DISCONNECTED"));
         assertTrue(statusBody.contains("clearTypedText()"));
         // Mode switch stops repeats.

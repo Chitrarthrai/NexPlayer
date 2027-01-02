@@ -122,9 +122,9 @@ public class RemoteBgBhGuardTest {
         assertTrue(ui.contains("if (!probeOnly && !quiet) wake(tv);"));
         assertTrue(ui.contains("connectQuiet"));
         // Known-off queued/live Power toggles on, verified.
-        assertTrue(ui.contains("powerQueued && knownOff"));
+        assertTrue(ui.contains("powerTargetKey"));
         assertTrue(ui.contains("scheduleWakeVerify(s);"));
-        assertTrue(ui.contains("sessionLive(s) && screenOff()"));
+        assertTrue(ui.contains("queueFallback.run();")); // CZ screen-off queues, fresh reconnect replays
         String sleep = chunk("RemoteSleepChunk.java");
         assertTrue(sleep.contains("retained.connectQuiet(tv);"));
         assertFalse(sleep.contains("retained.connect(tv);"));
@@ -418,43 +418,23 @@ public class RemoteBgBhGuardTest {
     }
 
     @Test public void boNotificationPowerInstant() throws Exception {
-        // Decision (BQ evidence-based): known-off POWER;
-        // reports ON + no failed attempt = real toggle
-        // however slow (lock-screen cold connect tapped
-        // twice, nothing — the elapsed-only misread);
-        // failed attempt first = stimulus woke it,
-        // WAKEUP only; unknown slow = WAKEUP + verify.
+        // DB target-state: report==target no toggle,
+        // report!=target POWER, unknown+ON WAKEUP only.
         assertEquals(RemoteUiChunk.KEY_POWER,
-                RemoteUiChunk.powerToggleKey(
-                        false, 9_000L, 0L, true));
+                RemoteUiChunk.powerTargetKey(false, true));
+        assertEquals(0, RemoteUiChunk.powerTargetKey(true, true));
         assertEquals(RemoteUiChunk.KEY_POWER,
-                RemoteUiChunk.powerToggleKey(
-                        true, 500L, 300L, false));
-        assertEquals(RemoteUiChunk.KEY_POWER,
-                RemoteUiChunk.powerToggleKey(
-                        true, 9_000L, 4_000L, false));
+                RemoteUiChunk.powerTargetKey(true, false));
+        assertEquals(0, RemoteUiChunk.powerTargetKey(false, false));
         assertEquals(RemoteUiChunk.KEY_WAKEUP,
-                RemoteUiChunk.powerToggleKey(
-                        true, 9_000L, 4_000L, true));
-        assertEquals(RemoteUiChunk.KEY_POWER,
-                RemoteUiChunk.powerToggleKey(
-                        null, 500L, 300L, false));
-        assertEquals(RemoteUiChunk.KEY_POWER,
-                RemoteUiChunk.powerToggleKey(
-                        null, 9_000L, 2_000L, false));
-        assertEquals(RemoteUiChunk.KEY_WAKEUP,
-                RemoteUiChunk.powerToggleKey(
-                        null, 9_000L, 0L, false));
-        assertEquals(RemoteUiChunk.KEY_WAKEUP,
-                RemoteUiChunk.powerToggleKey(
-                        null, 9_000L, 4_000L, true));
+                RemoteUiChunk.powerTargetKey(null, true));
+        assertEquals(0, RemoteUiChunk.powerTargetKey(null, false));
         String n = chunk("RemoteNotifyChunk.java");
         assertTrue(n.contains("sendPowerToggleExact(seq)"));
         String ui = chunk("RemoteUiChunk.java");
-        assertTrue(ui.contains("powerTogglePending"));
-        assertTrue(ui.contains("powerToggleAttemptFailed"));
+        assertTrue(ui.contains("admitPowerTap"));
         assertTrue(ui.contains("attemptTransportUp"));
-        assertTrue(ui.contains("silentBeyond(30_000L)"));
+        assertTrue(ui.contains("explicitPressGate"));
         assertTrue(ui.contains("}, 900L);"));
     }
 
@@ -585,23 +565,18 @@ public class RemoteBgBhGuardTest {
         // Swipe relock: stale OFF report never toggles
         // for non-Power input; fresh still-off does;
         // explicit Power gets long-grace retry only.
-        assertFalse(RemoteUiChunk.wakeVerifyShouldPower(
-                false, false, false, false, true));
-        assertTrue(RemoteUiChunk.wakeVerifyShouldPower(
-                false, true, false, false, false));
-        assertFalse(RemoteUiChunk.wakeVerifyShouldPower(
-                true, true, true, true, true));
-        assertFalse(RemoteUiChunk.wakeVerifyShouldPower(
-                false, false, false, true, false));
-        assertTrue(RemoteUiChunk.wakeVerifyShouldPower(
-                false, false, false, true, true));
-        assertTrue(RemoteUiChunk.wakeVerifyShouldPower(
-                null, false, true, true, true));
-        assertFalse(RemoteUiChunk.wakeVerifyShouldPower(
-                null, false, false, true, true));
+        // DB: fresh still-differing only; stale never.
+        assertFalse(RemoteUiChunk.powerVerifyShouldPower(
+                false, false, true));
+        assertTrue(RemoteUiChunk.powerVerifyShouldPower(
+                false, true, true));
+        assertFalse(RemoteUiChunk.powerVerifyShouldPower(
+                true, true, true));
+        assertFalse(RemoteUiChunk.powerVerifyShouldPower(
+                null, true, true));
         String ui = chunk("RemoteUiChunk.java");
         assertTrue(ui.contains("powerReportSeq"));
-        assertTrue(ui.contains("wakeVerifyShouldPower"));
+        assertTrue(ui.contains("powerVerifyShouldPower"));
         // Pad Power: same toggle as notification. CI: no list Power.
         String pad = chunk("RemotePadChunk.java");
         assertTrue(pad.contains(

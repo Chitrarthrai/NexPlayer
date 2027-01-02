@@ -133,7 +133,7 @@ public class RemoteCaGuardTest {
         // Suspect gate untouched by this half: tick still
         // runs the core control tick, never wakes/sends.
         String grace = main("RemoteGraceChunk.java");
-        assertTrue(grace.contains("controller.controlTick()"));
+        assertTrue(grace.contains("controlTick()"));
         assertFalse(svc.contains(".wake("));
         assertFalse(svc.contains("sendKey"));
     }

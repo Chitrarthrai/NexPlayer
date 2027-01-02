@@ -7,7 +7,7 @@ public class RemoteAsGuardTest{
  private static String read(String rel)throws Exception{for(String c:new String[]{rel,"app/"+rel,"../app/"+rel}){File f=new File(c);if(f.isFile())return new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8);}fail(rel);return "";}
  @Test public void proportionalExactAspectAllNine()throws Exception{
   String g=read("build.gradle");
-  assertTrue(g.contains("versionCode 223"));assertTrue(g.contains("'8.2.23'"));
+  assertTrue(g.contains("versionCode 230"));assertTrue(g.contains("'8.2.30'"));
   String chunk=read("src/main/java/neel/nex/player/RemoteWidgetBgChunk.java");
   // Full design into exact placed rect: no crop, no anchored
   // height-only scale that pushed pattern/wave out of shape.

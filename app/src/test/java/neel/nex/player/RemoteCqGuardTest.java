@@ -24,5 +24,5 @@ public class RemoteCqGuardTest{
   assertTrue(i.contains("uniqueClientName(Build.MODEL, newSuffix())"));
   assertTrue(i.contains("new SecureRandom().nextBytes"));
   String gr=new String(Files.readAllBytes(Paths.get("build.gradle")),"UTF-8");
-  assertTrue(gr.contains("versionCode 223"));assertTrue(gr.contains("'8.2.23'"));}
+  assertTrue(gr.contains("versionCode 230"));assertTrue(gr.contains("'8.2.30'"));}
 }
