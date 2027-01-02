@@ -166,7 +166,12 @@ abstract class HomeLiveChunk extends HomeStateChunk {
         View card = findViewById(R.id.btnUsb);
         if (card == null) return;
         boolean any = !usbVolumes.isEmpty();
-        card.setAlpha(any ? 1f : 0.65f);
+        // DD: honest attached-but-unmounted state — phone sees a
+        // USB device but Android mounted no volume, so the card
+        // must not claim "not connected".
+        boolean attachedUnmounted = !any
+                && !UsbStorageMonitor.attachedUsbDevices(this).isEmpty();
+        card.setAlpha(any ? 1f : attachedUnmounted ? 0.85f : 0.65f);
         card.setEnabled(any);
         ImageView icon = card.findViewById(R.id.usbIcon);
         View dot = card.findViewById(R.id.usbLiveDot);
@@ -207,15 +212,21 @@ abstract class HomeLiveChunk extends HomeStateChunk {
         }
         if (!any) {
             if (state != null) {
-                state.setText(R.string.home_usb_none);
+                state.setText(attachedUnmounted
+                        ? R.string.home_usb_attached_unmounted
+                        : R.string.home_usb_none);
                 state.setTextColor(Themes.color(this, R.attr.nexText2));
             }
-            if (sub != null) sub.setText(R.string.home_usb_connect_hint);
+            if (sub != null) sub.setText(attachedUnmounted
+                    ? R.string.home_usb_attached_unmounted_hint
+                    : R.string.home_usb_connect_hint);
             if (used != null) used.setText("");
             if (freeTv != null) freeTv.setText("");
             if (bar != null) animateBar(bar, 0);
             card.setContentDescription(getString(R.string.home_usb_otg)
-                    + ", " + getString(R.string.home_usb_none));
+                    + ", " + getString(attachedUnmounted
+                            ? R.string.home_usb_attached_unmounted
+                            : R.string.home_usb_none));
             return;
         }
         long total = 0, free = 0;

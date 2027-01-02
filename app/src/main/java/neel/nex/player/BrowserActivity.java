@@ -529,6 +529,11 @@ public class BrowserActivity extends BrowserSignInChunk {
     private boolean usbRemovedHandled;
 
     protected void onUsbVolumesChanged() {
+        // DD eject: removal handling itself must never crash.
+        try { onUsbVolumesChangedInner(); }
+        catch (Throwable t) { NexLog.survived("usb removed", t); }
+    }
+    private void onUsbVolumesChangedInner() {
         // CF: a delayed USB callback must never Toast/finish a
         // dead screen, and handling removal is idempotent.
         if (usbRemovedHandled || mode != MODE_INTERNAL

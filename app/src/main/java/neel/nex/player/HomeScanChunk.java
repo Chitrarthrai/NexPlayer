@@ -45,7 +45,7 @@ abstract class HomeScanChunk extends HomeLiveChunk {
                 List<MediaItem> all;
                 try {
                     all = VideoIndex.allVideos(selfHomeActivity());
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     NexLog.survived("home video scan", e);
                     all = new ArrayList<>();
                 }

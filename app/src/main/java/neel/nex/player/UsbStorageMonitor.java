@@ -103,6 +103,11 @@ public final class UsbStorageMonitor {
      *  even when /storage cannot be listed), (3) /storage scan. */
     public static List<UsbVolume> listVolumes(Context ctx) {
         Map<String, UsbVolume> out = new LinkedHashMap<>();
+        // DD: per-source counts/state classes only (never paths),
+        // logged on change so a silent rejection is diagnosable.
+        int smSeen = 0, smKept = 0, extSeen = 0, extKept = 0;
+        int scanSeen = 0, scanKept = 0;
+        StringBuilder smStates = new StringBuilder();
         String primaryPath = null;
         try {
             primaryPath = new File(BottomNav.primaryStorageRoot(ctx))
@@ -119,19 +124,25 @@ public final class UsbStorageMonitor {
                 if (sm != null) {
                     for (StorageVolume v : sm.getStorageVolumes()) {
                         if (v.isPrimary() || v.isEmulated()) continue;
+                        smSeen++;
                         File dir = v.getDirectory();
                         if (dir == null) continue;
                         String state = v.getState();
                         if (state == null) {
                             state = Environment.getExternalStorageState(dir);
                         }
+                        if (smStates.length() > 0) smStates.append(',');
+                        smStates.append(state == null ? "null" : state);
                         if (!isMountedState(state)) continue;
-                        // No canRead() gate: under scoped storage the
-                        // root may refuse listing while the volume is
-                        // perfectly mounted (Google Files sees it);
-                        // the browser handles access on open.
-                        if (!dir.isDirectory()) continue;
+                        // DD: trust StorageManager mounted + directory.
+                        // No canRead()/isDirectory() gate: under scoped
+                        // storage File stat on the root can fail while
+                        // the volume is perfectly mounted (phone/Files
+                        // sees it), which silently emptied detection.
+                        // readable (tap route) still decides browser
+                        // vs all-files access dialog on open.
                         if (isPrimaryPath(dir, primaryPath)) continue;
+                        smKept++;
                         String label = v.getDescription(ctx);
                         if (label == null || label.isEmpty()) label = "USB storage";
                         out.put(dir.getAbsolutePath(), new UsbVolume(
@@ -149,6 +160,7 @@ public final class UsbStorageMonitor {
             if (dirs != null) {
                 for (File d : dirs) {
                     if (d == null) continue;
+                    extSeen++;
                     String root = volumeRootOf(d.getAbsolutePath());
                     if (root == null) continue;
                     File dir = new File(root);
@@ -156,6 +168,7 @@ public final class UsbStorageMonitor {
                     if (!isMountedState(
                             Environment.getExternalStorageState(d))) continue;
                     if (!out.containsKey(root)) {
+                        extKept++;
                         out.put(root, new UsbVolume("USB storage", root, ""));
                     }
                 }
@@ -166,6 +179,7 @@ public final class UsbStorageMonitor {
             File[] kids = new File("/storage").listFiles();
             if (kids != null) {
                 for (File f : kids) {
+                    scanSeen++;
                     String name = f.getName();
                     if (name.equals("emulated") || name.equals("self")) continue;
                     if (!f.isDirectory()) continue;
@@ -174,12 +188,34 @@ public final class UsbStorageMonitor {
                     if (isPrimaryPath(f, primaryPath)) continue;
                     String path = f.getAbsolutePath();
                     if (!out.containsKey(path)) {
+                        scanKept++;
                         out.put(path, new UsbVolume("USB storage", path, ""));
                     }
                 }
             }
         } catch (Throwable ignored) {}
+        logEnumeration(smSeen, smKept, smStates.toString(),
+                extSeen, extKept, scanSeen, scanKept, out.size());
         return new ArrayList<>(out.values());
+    }
+
+    private static volatile String lastEnumLog = "";
+
+    /** DD: counts + state classes only, never paths/labels/UUIDs;
+     *  logged only when the signature changes (tick-safe). */
+    private static void logEnumeration(int smSeen, int smKept,
+            String smStates, int extSeen, int extKept,
+            int scanSeen, int scanKept, int total) {
+        try {
+            String sig = "usb enum sm=" + smKept + "/" + smSeen
+                    + " states=[" + smStates + "] ext=" + extKept
+                    + "/" + extSeen + " scan=" + scanKept + "/"
+                    + scanSeen + " total=" + total;
+            if (!sig.equals(lastEnumLog)) {
+                lastEnumLog = sig;
+                NexLog.note(sig);
+            }
+        } catch (Throwable ignored) {}
     }
 
     static boolean isReadableDir(File dir) {
@@ -272,6 +308,14 @@ public final class UsbStorageMonitor {
         reg.main = new Handler(Looper.getMainLooper());
         BroadcastReceiver r = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent intent) {
+                // DD eject: a mount/eject broadcast must never
+                // crash the app, whatever state the volume is in.
+                try { onReceiveInner(); }
+                catch (Throwable t) {
+                    NexLog.survived("usb receiver", t);
+                }
+            }
+            private void onReceiveInner() {
                 if (!reg.gate.isActive()) return;
                 notifyListener(app, reg, listener);
                 // Mounting lags USB attach by seconds on many OEMs:
@@ -321,6 +365,10 @@ public final class UsbStorageMonitor {
                 reg.callback = null;
             }
         }
+        // DD: initial enumeration on register — a drive inserted
+        // before this screen opened must show without waiting
+        // for a mount broadcast that already happened.
+        notifyListener(app, reg, listener);
         return r;
     }
 

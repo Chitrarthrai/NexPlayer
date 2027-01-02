@@ -162,10 +162,13 @@ abstract class PlayerStartChunk extends PlayerEngineChunk {
         NexLog.note("player source vanished");
         try { moduleEventsStop(false); } catch (Throwable ignored) {}
         try { savePosition(); } catch (Throwable ignored) {}
-        abandonVideoAudioFocus();
-        setPlayIcon(false);
+        // DD eject: vanished-source teardown must never crash.
+        try { abandonVideoAudioFocus(); } catch (Throwable ignored) {}
+        try { setPlayIcon(false); } catch (Throwable ignored) {}
         if (!isFinishing() && !isDestroyed()) {
-            showErrorDialog(getString(R.string.player_error_playback));
+            try {
+                showErrorDialog(getString(R.string.player_error_playback));
+            } catch (Throwable ignored) {}
         }
         return true;
     }
