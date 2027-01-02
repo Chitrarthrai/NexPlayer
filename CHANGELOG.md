@@ -1,5 +1,120 @@
 # NexPlayer changelog (phone)
 
+## 8.2.30 — 2 Jan 2027 (versionCode 230)
+
+### Fixed
+- **USB OTG not detected**: enumeration trusts a
+  StorageManager mounted volume without an
+  `isDirectory()` rejection (scoped storage can fail that
+  stat while the phone/Files sees the drive); register
+  enumerates immediately; per-source counts/state classes
+  are logged on change (no paths); Home card shows
+  attached-but-unmounted honestly. Readable tap route
+  (browser vs all-files access dialog) preserved.
+  Eject/removal handling hardened so unplugging or
+  ejecting never crashes Home/Browser/Player.
+  DC Remote method locked, untouched.
+
+## 8.2.29 — 2 Jan 2027 (versionCode 229)
+
+### Fixed
+- **Power wake**: reverted the target-state Power logic
+  that could decide to do nothing, close a ready session,
+  or record a second click as turn-off. Explicit Power on
+  a ping-fresh live session again direct-sends one
+  receipted `KEY_POWER` (known-off/unknown included) with
+  `set_active` reassert and wake stimulus in parallel; a
+  click while waking re-kicks the same wake intent, and
+  no fresh ON evidence escalates once to a fresh reconnect.
+- **Wake-on-LAN MAC manual**: automatic MAC detection
+  removed; enter the TV MAC manually in the WoL dialog.
+  Saved MAC and magic-packet wake are preserved.
+
+## 8.2.28 — 2 Jan 2027 (versionCode 228)
+
+### Fixed
+- **Power first click / delay**: target-state Power intent
+  with a single sequencer owner for pad and notification
+  (dedupe, fresh report clears, no phantom tap). Proven-on
+  Power off stays instant direct; known-off/unknown/suspect
+  queues with wake stimulus and one fresh reconnect, replay
+  decides report-vs-target, verification is fresh-report
+  only with one quiet reconnect to elicit state — never a
+  blind or stale toggle, no ~2s relock.
+- **Wake-on-LAN MAC detection**: deep detection tries
+  Cast `eureka_info` detail/plain on HTTP 8008 and HTTPS
+  8443 with deadlines, partial-body salvage and a parser
+  that skips empty/invalid fields (never router BSSID),
+  auto-filling with no user task.
+- **Return reconnect**: returning to the Remote or the
+  Instant tick revalidates by session truth — ping-fresh
+  untouched, suspect/stale/down quiet-reconnects now
+  without waking the TV or manufacturing input, wedged
+  attempts restart bounded, terminal re-pair respected.
+
+## 8.2.27 — 2 Jan 2027 (versionCode 227)
+
+### Fixed
+- **Power instant like every other button**: on a ping-fresh
+  live session Power now direct-sends one receipted
+  `KEY_POWER` even when the TV power report is unknown or
+  known-off (previously it queued, closed the live session
+  and paid reconnect delay), with `set_active` reassert and
+  Cast/burst/WoL stimulus in parallel and fresh still-off
+  verification. Suspect/stale sessions keep the old queue +
+  fresh-reconnect path.
+- **Wake-on-LAN page shows detection**: re-reads the saved
+  MAC on open, shows detecting / found / couldn't-detect,
+  auto-fills with no user task (including plain `mac`
+  firmware field, never the router BSSID), and shows a
+  derived MAC even if saving fails.
+
+## 8.2.26 — 2 Jan 2027 (versionCode 226)
+
+### Fixed
+- **Wake-on-LAN MAC auto-learn request fixed**: the raw-socket
+  Cast request now uses the correct `/setup/eureka_info?options=detail`
+  path, so the TV MAC can be learned, filled and persisted
+  automatically with no user task.
+- **Screen-off Remote control restored**: TV pings now refresh
+  session liveness so Instant Media Control no longer churns a
+  healthy session; a suspect/stale/screen-off press queues,
+  fires the wake stimulus, fresh-reconnects and replays on
+  ready (the old working press path, kept inside Instant).
+  Power decides on a fresh report only, never a stale toggle.
+
+## 8.2.25 — 2 Jan 2027 (versionCode 225)
+
+### Fixed
+- **Wake-on-LAN MAC auto-learns and fills itself**: raw-socket
+  Cast `eureka_info?options=detail` (cleartext policy blocked
+  the old HTTP fetch), ethernet/wifi MAC fields, learned on
+  ready/list/WoL dialog and persisted per TV — no user task.
+- **Notification controls instant again**: one explicit-press
+  gate for pad/notification/widget/tile reasserts `set_active`
+  and fires wake burst in parallel, try-writes a suspect-but-open
+  session immediately, and reconnects only on proven unwritten.
+  Play/Pause/Mute exact once; Power wakes with verified retry,
+  never a blind double toggle; stale power state is unknown.
+
+## 8.2.24 — 2 Jan 2027 (versionCode 224)
+
+### Fixed
+- **TV wake restored**: the remote session again sends
+  `set_active` proactively right after configure (removed in
+  the CQ pairing rebuild), so a standby TV that waits for it
+  becomes ready and queued Power / dpad / notification taps
+  land instead of replaying only after the real remote wakes
+  the TV.
+- **Wake-on-LAN MAC learned automatically**: when the TV is
+  awake and ready, NexPlayer derives its MAC from the
+  Cast `eureka_info` for its IP (ARP fallback), saves it per TV, and keeps it across a
+  same-address re-pair. WoL then uses the learned MAC; if
+  none can be learned it stays honestly empty.
+- **TV boot grace**: after power loss/boot, transient
+  pairing rejection retries for up to 90 seconds before
+  asking for a new pair code; true trust loss still asks.
+
 ## 8.2.23 — 2 Jan 2027 (versionCode 223)
 
 One update with everything new since 8.0.5. Install it over

@@ -1,6 +1,6 @@
-# NexPlayer source tree (8.2.23)
+# NexPlayer source tree (8.2.30)
 
-Full source map (1239 files). Binary assets are stored base64-encoded under
+Full source map (1248 files). Binary assets are stored base64-encoded under
 `binary-assets/`; run `./restore-assets.sh` after cloning to
 restore them to their real paths.
 
@@ -24,7 +24,9 @@ CV). Instant Media Control survival (CC/CD) lives in
 paired-TV list row opens pad, no list Power (CI/CG);
 pairing is the fresh Pocket Remote transplant with fresh
 random-code identity (CQ) in `RemotePairingChunk.java` +
-`RemoteIdentityChunk.java` + `RemoteUiChunk.java`; Remote
+`RemoteIdentityChunk.java` + `RemoteUiChunk.java`; Remote old-path press + Power wake revert/manual MAC (CY/CZ/DA/DB/DC) in
+`RemoteUiChunk.java` + `RemoteWakeChunk.java` +
+`RemoteListChunk.java`; Remote
 keyboard text mirror/sequencer (CS-CU) in
 `RemoteTextSequencer.java` + `RemoteKeyboardEditText.java`.
 The live sleep timer banner GIF lives in `docs/assets/`
@@ -962,6 +964,7 @@ The live sleep timer banner GIF lives in `docs/assets/`
               - NetworkSourceSlotsTest.java
               - NetworkTabRemovedGuardTest.java
               - OtgCfGuardTest.java
+              - OtgDdGuardTest.java
               - PassKeyTest.java
               - PlaybackAreaGuardTest.java
               - PlayerCastModeTest.java
@@ -1016,6 +1019,13 @@ The live sleep timer banner GIF lives in `docs/assets/`
               - RemoteCrGuardTest.java
               - RemoteCuGuardTest.java
               - RemoteCvGuardTest.java
+              - RemoteCxGuardTest.java
+              - RemoteCyGuardTest.java
+              - RemoteCzGuardTest.java
+              - RemoteDbMacGuardTest.java
+              - RemoteDbPowerGuardTest.java
+              - RemoteDbReturnGuardTest.java
+              - RemoteDcGuardTest.java
               - RemoteInputQueueChunkTest.java
               - RemoteMnoGuardTest.java
               - RemoteModeGuardTest.java

@@ -15,8 +15,8 @@ White, Dark, Dimm and System themes. It copies fast too: 63–66 MB/s stable bot
 on a Wi-Fi 5 link, with transfers that keep going in the background
 even with the screen off.
 
-Package: `neel.nex.player` · Current version: **8.2.23** (Jan 2027,
-versionCode 223) · Latest release: [v8.1.8](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.1.8).
+Package: `neel.nex.player` · Current version: **8.2.30** (Jan 2027,
+versionCode 230) · Latest release: [v8.2.23](https://github.com/OverhaulxNeel/NexPlayer/releases/tag/v8.2.23).
 
 The Google TV version lives in the separate [NexPlayerTV](https://github.com/OverhaulxNeel/NexPlayerTV) repo.
 
@@ -38,7 +38,48 @@ details that stay quiet until they matter.
 
 ![NexRemote widgets](docs/assets/nexremote-widget-banner-horizontal.png)
 
-## What's new in 8.2.23
+## What's new in 8.2.30
+
+- **USB OTG detection**: a mounted drive is trusted from
+  Android's storage list even when scoped storage blocks
+  checking the root folder, detection runs as soon as Home
+  opens, and a USB device Android has not mounted yet is
+  shown honestly instead of "not connected".
+
+## What's new in 8.2.29
+
+- **Power wake reverted to the working send**: explicit
+  Power on a live session sends `KEY_POWER` immediately
+  with wake stimulus in parallel; a second click while
+  waking re-kicks the same wake instead of flipping it
+  off. Wake-on-LAN MAC is manual entry again.
+
+## What's new in 8.2.28
+
+- **Power first click, MAC detection and reconnect**:
+  Power uses target-state intent (proven-on instant off;
+  known-off/unknown wakes once, never blind double or
+  stale relock), Wake-on-LAN MAC detection also tries
+  the TV's HTTPS Cast setup endpoint and fills itself,
+  and returning to the Remote revalidates a suspect
+  session quietly without waking the TV.
+
+## What's new in 8.2.27
+
+- **Power instant like every other Remote button** on a
+  live session (unknown/known-off included, wake stimulus
+  in parallel, fresh verification); **Wake-on-LAN page**
+  re-reads and shows detecting/found/couldn't-detect while
+  the MAC auto-fills with no user task.
+
+## What's new in 8.2.26
+
+- **Wake-on-LAN MAC learned automatically** and filled in with
+  no user task; **screen-off Remote/notification control** back
+  to the old fresh-connect press path inside Instant Media
+  Control (ping-fresh session kept, suspect/screen-off press
+  queues, wakes, reconnects and replays on ready; Power
+  verified on fresh report, never blind double).
 
 - **Module Library**: Modules now has Installed and Library
   tabs. Browse the official modules, search, install and
