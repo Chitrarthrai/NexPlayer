@@ -465,6 +465,8 @@
     <string name="home_usb_otg">USB OTG</string>
     <string name="home_usb_connected">Bağlı</string>
     <string name="home_usb_connect_hint">Bir USB sürücü bağlayın</string>
+    <string name="home_usb_attached_unmounted">USB takılı, bağlanmadı</string>
+    <string name="home_usb_attached_unmounted_hint">Android henüz depolama olarak bağlamadı</string>
     <string name="home_usb_used">%2$s / %1$s kullanıldı</string>
     <string name="home_usb_free">%1$s boş</string>
     <string name="home_usb_size_unknown">Boyut kullanılamıyor</string>

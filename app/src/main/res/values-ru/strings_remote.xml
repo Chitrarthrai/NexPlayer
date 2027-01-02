@@ -76,7 +76,7 @@
     <string name="remote_wake_failed">Не удалось отправить сигнал пробуждения — проверьте Wi-Fi</string>
     <string name="remote_tv_menu_mac">Wake-on-LAN (MAC-адрес)</string>
     <string name="remote_mac_title">Wake-on-LAN для %1$s</string>
-    <string name="remote_mac_note">Укажите MAC-адрес телевизора (его можно посмотреть в списке устройств роутера), чтобы кнопка «Питание» выводила ТВ из спящего режима. На ТВ также должен быть включён сетевой режим ожидания (Wake-on-LAN). Оставьте поле пустым, чтобы удалить.</string>
+    <string name="remote_mac_note">Введите MAC-адрес телевизора (он виден в списке устройств роутера), чтобы кнопка питания могла вывести телевизор из режима ожидания. Также включите на телевизоре сетевое ожидание / Wake-on-LAN. Оставьте пустым для удаления.</string>
     <string name="remote_mac_hint">AA:BB:CC:DD:EE:FF</string>
     <string name="remote_mac_bad">Неверный формат MAC-адреса.</string>
     <string name="remote_mac_saved">MAC-адрес Wake-on-LAN сохранён</string>

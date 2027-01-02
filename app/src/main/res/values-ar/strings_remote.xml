@@ -76,7 +76,7 @@
     <string name="remote_wake_failed">تعذر إرسال حزمة الإيقاظ — تحقق من Wi-Fi</string>
     <string name="remote_tv_menu_mac">Wake-on-LAN (عنوان MAC)</string>
     <string name="remote_mac_title">Wake-on-LAN لـ %1$s</string>
-    <string name="remote_mac_note">أدخل عنوان MAC للتلفزيون (قائمة أجهزة الراوتر تعرضه) حتى يتمكن زر الطاقة من إيقاظ التلفزيون من وضع الاستعداد. يحتاج التلفزيون أيضًا إلى تفعيل إعداد استعداد الشبكة / Wake-on-LAN. اتركه فارغًا للإزالة.</string>
+    <string name="remote_mac_note">أدخل عنوان MAC للتلفزيون (يظهر في قائمة أجهزة الراوتر) حتى يتمكن زر الطاقة من إيقاظ التلفزيون من وضع الاستعداد. يحتاج التلفزيون أيضًا إلى تفعيل استعداد الشبكة / Wake-on-LAN. اتركه فارغًا للإزالة.</string>
     <string name="remote_mac_hint">AA:BB:CC:DD:EE:FF</string>
     <string name="remote_mac_bad">هذا ليس عنوان MAC صالحًا.</string>
     <string name="remote_mac_saved">تم حفظ MAC الخاص بـ Wake-on-LAN</string>

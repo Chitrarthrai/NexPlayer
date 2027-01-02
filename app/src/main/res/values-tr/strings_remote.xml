@@ -68,7 +68,7 @@
     <string name="remote_wake_failed">Uyandırma paketi gönderilemedi — Wi-Fi\'yi kontrol edin</string>
     <string name="remote_tv_menu_mac">Wake-on-LAN (MAC adresi)</string>
     <string name="remote_mac_title">%1$s için Wake-on-LAN</string>
-    <string name="remote_mac_note">Güç\'ün TV\'yi bekleme modundan uyandırabilmesi için TV\'nin MAC adresini girin (yönlendiricinizin cihaz listesi gösterir). TV\'nin ağ bekleme / Wake-on-LAN ayarının da açık olması gerekir. Kaldırmak için boş bırakın.</string>
+    <string name="remote_mac_note">TV\'nin MAC adresini girin (yönlendiricinin cihaz listesinde görünür); böylece Güç, TV\'yi beklemeden uyandırabilir. TV\'de ağ bekleme / Wake-on-LAN ayarının da açık olması gerekir. Kaldırmak için boş bırakın.</string>
     <string name="remote_mac_hint">AA:BB:CC:DD:EE:FF</string>
     <string name="remote_mac_bad">Bu geçerli bir MAC adresi değil.</string>
     <string name="remote_mac_saved">Wake-on-LAN MAC adresi kaydedildi</string>

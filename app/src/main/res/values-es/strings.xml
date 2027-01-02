@@ -472,6 +472,8 @@
     <string name="home_usb_otg">USB OTG</string>
     <string name="home_usb_connected">Conectado</string>
     <string name="home_usb_connect_hint">Conecta una unidad USB</string>
+    <string name="home_usb_attached_unmounted">USB conectado, no montado</string>
+    <string name="home_usb_attached_unmounted_hint">Android aún no lo ha montado como almacenamiento</string>
     <string name="home_usb_used">%1$s usados de %2$s</string>
     <string name="home_usb_free">%1$s libres</string>
     <string name="home_usb_size_unknown">Tamaño no disponible</string>

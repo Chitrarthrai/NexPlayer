@@ -465,6 +465,8 @@
     <string name="home_usb_otg">USB OTG</string>
     <string name="home_usb_connected">Terhubung</string>
     <string name="home_usb_connect_hint">Hubungkan drive USB</string>
+    <string name="home_usb_attached_unmounted">USB terpasang, belum terpasang sebagai penyimpanan</string>
+    <string name="home_usb_attached_unmounted_hint">Android belum memasangnya sebagai penyimpanan</string>
     <string name="home_usb_used">%1$s terpakai dari %2$s</string>
     <string name="home_usb_free">%1$s kosong</string>
     <string name="home_usb_size_unknown">Ukuran tidak tersedia</string>

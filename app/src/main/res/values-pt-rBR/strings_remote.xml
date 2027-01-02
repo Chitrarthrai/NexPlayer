@@ -72,7 +72,7 @@
     <string name="remote_wake_failed">Não foi possível enviar o pacote de despertar — verifique o Wi-Fi</string>
     <string name="remote_tv_menu_mac">Wake-on-LAN (endereço MAC)</string>
     <string name="remote_mac_title">Wake-on-LAN para %1$s</string>
-    <string name="remote_mac_note">Digite o endereço MAC da TV (a lista de dispositivos do seu roteador mostra) para o botão Ligar/Desligar acordar a TV do modo de espera. A TV também precisa estar com a espera de rede / Wake-on-LAN ativada. Deixe vazio para remover.</string>
+    <string name="remote_mac_note">Digite o endereço MAC da TV (aparece na lista de dispositivos do roteador) para que Ligar possa despertar a TV da espera. A TV também precisa da configuração de espera de rede / Wake-on-LAN ativada. Deixe vazio para remover.</string>
     <string name="remote_mac_hint">AA:BB:CC:DD:EE:FF</string>
     <string name="remote_mac_bad">Esse não é um endereço MAC válido.</string>
     <string name="remote_mac_saved">MAC do Wake-on-LAN salvo</string>

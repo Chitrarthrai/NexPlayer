@@ -76,7 +76,7 @@
     <string name="remote_wake_failed">वेक पैकेट नहीं भेजा जा सका — Wi-Fi जाँचें</string>
     <string name="remote_tv_menu_mac">Wake-on-LAN (MAC पता)</string>
     <string name="remote_mac_title">%1$s के लिए Wake-on-LAN</string>
-    <string name="remote_mac_note">TV का MAC पता डालें (आपके राउटर की डिवाइस सूची में दिखता है) ताकि पावर TV को स्टैंडबाय से जगा सके। TV में नेटवर्क स्टैंडबाय / Wake-on-LAN सेटिंग भी चालू होनी चाहिए। हटाने के लिए खाली छोड़ें।</string>
+    <string name="remote_mac_note">TV का MAC पता लिखें (राउटर की डिवाइस सूची में दिखता है), ताकि पावर TV को स्टैंडबाय से जगा सके। TV में नेटवर्क स्टैंडबाय / Wake-on-LAN सेटिंग भी चालू होनी चाहिए। हटाने के लिए खाली छोड़ें।</string>
     <string name="remote_mac_hint">AA:BB:CC:DD:EE:FF</string>
     <string name="remote_mac_bad">यह सही MAC पता नहीं है।</string>
     <string name="remote_mac_saved">Wake-on-LAN MAC सहेजा गया</string>

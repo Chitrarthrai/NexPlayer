@@ -76,7 +76,7 @@
     <string name="remote_wake_failed">ওয়েক প্যাকেট পাঠানো যায়নি — Wi-Fi দেখুন</string>
     <string name="remote_tv_menu_mac">Wake-on-LAN (MAC ঠিকানা)</string>
     <string name="remote_mac_title">%1$s-এর জন্য Wake-on-LAN</string>
-    <string name="remote_mac_note">পাওয়ার দিয়ে স্ট্যান্ডবাই থেকে TV জাগাতে TV-র MAC ঠিকানা লিখুন (রাউটারের ডিভাইস তালিকায় এটি দেখা যাবে)। TV-তে নেটওয়ার্ক স্ট্যান্ডবাই / Wake-on-LAN সেটিংও চালু থাকতে হবে। সরাতে খালি রাখুন।</string>
+    <string name="remote_mac_note">TV-র MAC ঠিকানা লিখুন (রাউটারের ডিভাইস তালিকায় দেখা যায়), যাতে পাওয়ার দিয়ে স্ট্যান্ডবাই থেকে TV জাগানো যায়। TV-তে নেটওয়ার্ক স্ট্যান্ডবাই / Wake-on-LAN সেটিংও চালু থাকতে হবে। সরাতে খালি রাখুন।</string>
     <string name="remote_mac_hint">AA:BB:CC:DD:EE:FF</string>
     <string name="remote_mac_bad">এটি সঠিক MAC ঠিকানা নয়।</string>
     <string name="remote_mac_saved">Wake-on-LAN MAC সংরক্ষণ করা হয়েছে</string>

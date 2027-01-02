@@ -472,6 +472,8 @@
     <string name="home_usb_otg">USB OTG</string>
     <string name="home_usb_connected">সংযুক্ত</string>
     <string name="home_usb_connect_hint">USB ড্রাইভ সংযোগ করুন</string>
+    <string name="home_usb_attached_unmounted">USB লাগানো আছে, মাউন্ট হয়নি</string>
+    <string name="home_usb_attached_unmounted_hint">Android এখনো এটিকে স্টোরেজ হিসেবে মাউন্ট করেনি</string>
     <string name="home_usb_used">%2$s-এর মধ্যে %1$s ব্যবহৃত</string>
     <string name="home_usb_free">%1$s খালি</string>
     <string name="home_usb_size_unknown">আকার জানা যাচ্ছে না</string>

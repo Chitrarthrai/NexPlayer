@@ -500,6 +500,8 @@
     <string name="home_usb_otg">USB OTG</string>
     <string name="home_usb_connected">متصل</string>
     <string name="home_usb_connect_hint">وصّل محرك USB</string>
+    <string name="home_usb_attached_unmounted">USB موصّل، غير مُركّب</string>
+    <string name="home_usb_attached_unmounted_hint">لم يُركّبه Android كوحدة تخزين بعد</string>
     <string name="home_usb_used">تم استخدام %1$s من %2$s</string>
     <string name="home_usb_free">%1$s حرة</string>
     <string name="home_usb_size_unknown">الحجم غير متاح</string>

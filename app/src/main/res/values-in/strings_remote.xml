@@ -76,7 +76,7 @@
     <string name="remote_wake_failed">Tidak bisa mengirim paket bangun — periksa Wi-Fi</string>
     <string name="remote_tv_menu_mac">Wake-on-LAN (alamat MAC)</string>
     <string name="remote_mac_title">Wake-on-LAN untuk %1$s</string>
-    <string name="remote_mac_note">Masukkan alamat MAC TV (daftar perangkat router menampilkannya) agar Daya bisa membangunkan TV dari siaga. TV juga perlu pengaturan siaga jaringan / Wake-on-LAN menyala. Kosongkan untuk menghapus.</string>
+    <string name="remote_mac_note">Masukkan alamat MAC TV (terlihat di daftar perangkat router) agar Daya dapat membangunkan TV dari siaga. TV juga memerlukan pengaturan siaga jaringan / Wake-on-LAN aktif. Kosongkan untuk menghapus.</string>
     <string name="remote_mac_hint">AA:BB:CC:DD:EE:FF</string>
     <string name="remote_mac_bad">Itu bukan alamat MAC yang valid.</string>
     <string name="remote_mac_saved">MAC Wake-on-LAN disimpan</string>

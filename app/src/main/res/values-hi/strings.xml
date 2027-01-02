@@ -472,6 +472,8 @@
     <string name="home_usb_otg">USB OTG</string>
     <string name="home_usb_connected">कनेक्ट है</string>
     <string name="home_usb_connect_hint">USB ड्राइव कनेक्ट करें</string>
+    <string name="home_usb_attached_unmounted">USB लगा है, माउंट नहीं हुआ</string>
+    <string name="home_usb_attached_unmounted_hint">Android ने अभी इसे स्टोरेज के रूप में माउंट नहीं किया</string>
     <string name="home_usb_used">%2$s में से %1$s इस्तेमाल</string>
     <string name="home_usb_free">%1$s खाली</string>
     <string name="home_usb_size_unknown">आकार उपलब्ध नहीं</string>

@@ -76,7 +76,7 @@
     <string name="remote_wake_failed">No se pudo enviar el paquete de activación: revisa el Wi-Fi</string>
     <string name="remote_tv_menu_mac">Wake-on-LAN (dirección MAC)</string>
     <string name="remote_mac_title">Wake-on-LAN para %1$s</string>
-    <string name="remote_mac_note">Escribe la dirección MAC de la TV (la lista de dispositivos de tu router la muestra) para que Encendido pueda despertar la TV desde el modo de espera. La TV también necesita activado su ajuste de espera en red / Wake-on-LAN. Déjalo en blanco para quitarla.</string>
+    <string name="remote_mac_note">Escribe la dirección MAC de la TV (aparece en la lista de dispositivos del router) para que Encendido pueda despertar la TV desde el modo de espera. La TV también necesita activado su ajuste de espera en red / Wake-on-LAN. Déjala en blanco para quitarla.</string>
     <string name="remote_mac_hint">AA:BB:CC:DD:EE:FF</string>
     <string name="remote_mac_bad">Esa no es una dirección MAC válida.</string>
     <string name="remote_mac_saved">MAC de Wake-on-LAN guardada</string>
